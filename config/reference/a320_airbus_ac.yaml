@@ -1,0 +1,49 @@
+# A320ceo / A320neo reference data read from Airbus, "A320 Aircraft Characteristics -
+# Airport and Maintenance Planning" (AC), revision of 1 May 2023
+# (https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf),
+# read on 14 Dec 2026. Payload-range points were extracted from the vector paths of the
+# figures (ISA conditions); accuracy is that of the figure (about +/-0.1 t and +/-10 nm).
+# Airbus note on those curves: "given for information only".
+
+source:
+  document: Airbus A320 AC, rev. May 01/23
+  read_on: 2026-12-14
+
+nacelle_ground_clearance_m:   # section 2-3-0, nacelle low point (N1)
+  ceo_cfm56_5b:
+    light_oew_41244kg_mid_cg: 0.672
+    mrw_range: [0.568, 0.592]  # MRW 73 900 kg and 78 400 kg, FWD/AFT CG
+  ceo_v2500:
+    light_oew_41244kg_mid_cg: 0.854
+    mrw_range: [0.750, 0.769]
+  neo_leap_1a:                 # same values for PW1100G
+    light_41000kg_mid_cg: 0.56
+    mrw_fwd_cg: 0.46
+    mrw_aft_cg: 0.47
+    jacked: 1.13
+
+final_approach_speed_kt:       # section 3-5-0, IAS at threshold, max flap, MLW, ISA
+  ceo: {vapp: 136.0, mlw_kg: 66000}
+  neo: {vapp: 131.5, mlw_kg: 67400}
+
+dimensions_m:                  # section 2-2-0 (ceo, wing tip fence version)
+  span_fences: 34.10
+  span_sharklets: 35.80
+  length: 37.57
+  wheelbase: 12.64
+  track: 7.59
+
+# Payload-range, ISA (section 3-2-1). Points: A = max payload, B = MTOW with full tanks,
+# C = zero payload. payload in tonnes, range in nautical miles.
+payload_range:
+  ceo_sharklet:                # FIGURE-3-2-1-991-017
+    mtow_73500: {A: [18.04, 1738], B: [11.62, 3128]}
+    mtow_78000: {A: [19.55, 2201], B: [16.06, 2920], C: [0.0, 3774]}
+    mtow_78000_1act: {A: [18.97, 2206], B: [13.13, 3433], C: [0.0, 4217]}
+  ceo_wingtip_fence:           # FIGURE-3-2-1-991-016
+    mtow_73500: {A: [18.20, 1668], B: [11.68, 3019]}
+    mtow_78000: {A: [19.73, 2115], B: [16.19, 2810], C: [0.0, 3667]}
+  neo:                         # FIGURE-3-2-1-991-018
+    mtow_73500: {A: [17.72, 1709], B: [9.86, 3717]}
+    mtow_79000: {A: [19.28, 2450], B: [15.13, 3416], C: [0.0, 4292]}
+    mtow_79000_1act: {A: [18.61, 2450], B: [12.18, 4001], C: [0.0, 4771]}

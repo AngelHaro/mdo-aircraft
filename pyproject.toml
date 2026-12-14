@@ -1,0 +1,76 @@
+# =====================================================================
+# mdo-aircraft
+# Package definition, dependencies and tool configuration.
+# =====================================================================
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mdo"
+dynamic = ["version"]
+description = "Small multidisciplinary design optimisation framework, applied to the A320ceo → A320neo re-engining"
+readme = "README.md"
+# Same interpreter as the start-up repository (Windows, VS Code): Python 3.13.
+requires-python = ">=3.13,<3.14"
+authors = [{ name = "Ángel Haro Solís" }]
+classifiers = [
+    "Programming Language :: Python :: 3.13",
+    # Prevents this package from ever being uploaded to PyPI by mistake.
+    "Private :: Do Not Upload",
+]
+# Runtime dependencies: only the approved stack (SPECIFICATIONS §5), pinned or with an upper bound.
+dependencies = []
+
+[project.optional-dependencies]
+# ruff is pinned: ruff format changes between versions, so CI and the laptop would disagree.
+dev = [
+    "ruff==0.17.6",
+    "pytest>=8.4",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "mdo.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# ---------------------------------------------------------------------
+# Ruff: formatter + linter
+# ---------------------------------------------------------------------
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+# Jaro copies and records are not our code (added by /jaro:init too).
+extend-exclude = [".jaro", "plans", "log", "decisions"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # pyflakes
+    "I",    # import sorting
+    "B",    # bugbear
+    "UP",   # pyupgrade
+    "N",    # pep8 naming
+    "SIM",  # simplifications
+    "D",    # pydocstyle: docstrings are mandatory (Sphinx-ready)
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D103"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+# ---------------------------------------------------------------------
+# pytest: the package is collected for doctests (docstring Examples run)
+# ---------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests", "src"]
+addopts = "-ra --doctest-modules"

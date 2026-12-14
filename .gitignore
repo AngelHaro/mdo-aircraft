@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Documentation and report builds
+docs/sphinx/_build/
+docs/sphinx/api/generated/
+report/build/
+
+# Results and data: commit only small reference summaries
+results/
+*.log
+
+# Editors and OS
+.vscode/*
+!.vscode/tasks.json
+.idea/
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# LaTeX builds of the knowledge primer
+docs/primer/build/

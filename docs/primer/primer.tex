@@ -1,0 +1,845 @@
+% Conocimientos para el proyecto mdo-aircraft — guía técnica viva.
+% Build: latexmk primer.tex  (PDF en build/). Números ilustrativos: python docs/primer/scripts/make_artifacts.py
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{babel}
+\babelprovide[import,main]{spanish}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={\,},group-minimum-digits=4}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\crefname{figure}{figura}{figuras}\Crefname{figure}{Figura}{Figuras}
+\crefname{table}{tabla}{tablas}\Crefname{table}{Tabla}{Tablas}
+\crefname{equation}{ecuación}{ecuaciones}\Crefname{equation}{Ecuación}{Ecuaciones}
+\crefname{section}{sección}{secciones}\Crefname{section}{Sección}{Secciones}
+\crefname{subsection}{sección}{secciones}\Crefname{subsection}{Sección}{Secciones}
+\setlength{\emergencystretch}{2em}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+
+\graphicspath{{generated/}}
+\input{generated/values.tex}
+
+% Caja de idea clave
+\newcommand{\idea}[1]{\par\smallskip\noindent\fcolorbox{black!25}{black!4}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small #1}}\par\smallskip}
+% Marca de procedencia
+\newcommand{\src}[1]{\textsuperscript{\scriptsize[#1]}}
+\newcommand{\pend}{\textcolor{orange!80!black}{\textbf{(pendiente)}}}
+\newcommand{\rev}{\textcolor{orange!80!black}{\textbf{(a verificar)}}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\title{Conocimientos para el proyecto \texttt{mdo-aircraft}\\\large Optimización multidisciplinar del compromiso TSFC--$L/D$--peso: del A320ceo al A320neo}
+\author{Ángel Haro Solís\\\small Technical University of Munich}
+\date{Versión 0.8 · 15 de diciembre de 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este documento reúne lo que hay que saber para llevar a cabo el proyecto: no es el plan del proyecto, sino la base técnica que lo sostiene. Parte de los apuntes de \emph{Aircraft Design Advanced} y de la lista de ecuaciones de diseño de aeronaves de la TUM, de los apuntes de Aeronaves de Ala Fija y de Certificación de la ETSIAE (UPM), y de fuentes técnicas buscadas aparte. Se cubren la ecuación de Breguet y el compromiso entre consumo específico, eficiencia aerodinámica y peso; los modelos de propulsión, aerodinámica y pesos al nivel del diseño conceptual; las restricciones reales (certificación CS-25, geometría y operación); los fundamentos de la optimización multidisciplinar (MDA, MDF, IDF, derivadas, condiciones KKT); y los datos del caso A320ceo--A320neo. Es un documento vivo: las partes marcadas \pend{} se completarán con los apuntes de Aerorreactores (UPM) y de optimización multidisciplinar, y las marcadas \rev{} son datos de memoria o de fuentes secundarias que hay que contrastar antes de usarlos en el código.
+\end{abstract}
+
+\tableofcontents
+
+%======================================================================
+\section{Cómo usar este documento}\label{sec:uso}
+Cada concepto aparece en orden de dependencia: primero el problema (\cref{sec:breguet}), después las tres disciplinas que lo forman (\cref{sec:prop,sec:aero,sec:pesos}), las restricciones que lo acotan (\cref{sec:restr}), el método que las une (\cref{sec:mdo}) y, por último, el caso real (\cref{sec:caso}). La procedencia se indica con una marca:
+\begin{itemize}
+  \item \src{TUM-ADA}: apuntes de \emph{Aircraft Design Advanced} (Prof. Hornung), lecciones 1--3 y tutorías del ATR~72 \cite{tum_ada_l1,tum_ada_l2,tum_ada_l3,tum_ada_atr}.
+  \item \src{TUM-EQ}: lista de ecuaciones del examen de diseño de aeronaves de la Cátedra de Diseño de Aeronaves \cite{tum_eq}.
+  \item \src{TUM-FP}: \emph{Flight Propulsion 1 and Gas Turbines} (Prof. Gümmer), capítulos 3 (ciclo), 4 (actuaciones) y 6 (adaptación de componentes) y su formulario \cite{tum_fp}. Solo se usa el nivel de ciclo; el diseño de componentes (capítulos 7--10) queda fuera del alcance.
+  \item \src{UPM-TOC}: \emph{Técnicas de Optimización y Control para el Diseño de Aerorreactores}, máster de la ETSIAE: temas 1--3, optimización con gradiente sin y con restricciones y optimización multiobjetivo \cite{upm_toc}; y el trabajo de optimización del grupo 18 sobre Starship, como ejemplo resuelto de MDO \cite{g18_starship}.
+  \item \src{UPM-AAF}: diapositivas de Aeronaves de Ala Fija de 4.º de la ETSIAE, temas 5 a 16 \cite{upm_aaf}.
+  \item \src{UPM-Cert}: apuntes de Certificación de 4.º de la ETSIAE \cite{upm_cert}.
+  \item \src{web}: fuentes técnicas consultadas para este documento, citadas en la bibliografía.
+\end{itemize}
+Los números de los ejemplos salen de \texttt{scripts/make\_artifacts.py} con entradas redondeadas y declaradas; son ilustrativos, no resultados del proyecto.
+
+\idea{Los apuntes de Aircraft Design Advanced aplican este compromiso a aviones eléctricos e híbridos. De ellos se toma solo lo que vale para el turbofán: Breguet, la descomposición de rendimientos, los acoplamientos y los efectos de bola de nieve. Lo de baterías se deja fuera.}
+
+%======================================================================
+\section{El problema: el alcance y el compromiso}\label{sec:breguet}
+
+\subsection{La ecuación de Breguet}
+La masa del avión disminuye al quemar combustible\src{TUM-EQ}:
+\begin{equation}
+  \mathrm{d}w = -\dot m_f\, g\, \mathrm{d}t, \label{eq:dw}
+\end{equation}
+con $w$ el peso [N] y $\dot m_f$ el gasto de combustible [kg/s]. En crucero estabilizado $L=w$ y $T=D$, y por definición de consumo específico de empuje $\dot m_f = \mathrm{TSFC}\cdot T$ [TSFC en kg/(N\,s)]. Con $\mathrm{d}s = V\,\mathrm{d}t$:
+\begin{equation}
+  \mathrm{d}s = -\frac{V}{g\,\mathrm{TSFC}}\,\frac{L}{D}\,\frac{\mathrm{d}w}{w}
+  \quad\Longrightarrow\quad
+  R = \frac{V}{g\,\mathrm{TSFC}}\,\frac{L}{D}\,\ln\frac{w_i}{w_f}, \label{eq:breguet}
+\end{equation}
+integrada suponiendo $V$, $L/D$ y TSFC constantes (vuelo en crucero ascendente, $C_L$ constante). La lista de la cátedra la escribe de forma general para un tramo $x$\src{TUM-EQ}:
+\begin{equation}
+  \Delta s = \frac{V^{\,n_V+1}}{g\,\mathrm{SFC}_x}\left(\frac{C_L}{C_D}\right)_x \ln\frac{w_i}{w_{i+1}}, \qquad
+  \begin{cases} \text{turbofán: } \mathrm{SFC}_x=\mathrm{TSFC}_x,\ n_V\approx 0\\ \text{turbohélice: } \mathrm{SFC}_x=\mathrm{PSFC}_x,\ n_V\approx -1 \end{cases}
+\end{equation}
+En Aeronaves de Ala Fija\src{UPM-AAF} la misma integral se escribe con el \emph{parámetro de alcance} $K=\dfrac{V}{g\,c_e}\dfrac{L}{D}$, evaluado en un punto medio del crucero por el teorema del valor medio, de modo que $R=K\ln(W_i/W_f)$ \cite{upm_aaf}. Esa $K$ es la que se puede medir en un diagrama de carga de pago--alcance real (\cref{sec:pr}).
+
+El exponente $n_V$ recoge si el motor consume en proporción al empuje (turbofán) o a la potencia $TV$ (turbohélice). En este proyecto, $n_V=0$ y se recupera \eqref{eq:breguet}.
+
+La lección 1 de Aircraft Design Advanced\src{TUM-ADA} plantea exactamente el problema del proyecto: para aumentar la eficiencia hay tres palancas, reducir TSFC (mejor sistema propulsivo), aumentar $L/D$ (mejor aerodinámica) y mejorar $w_1/w_2$ (reducir el peso en vacío respecto al de despegue); pero los efectos no son independientes y el diseño óptimo es el mejor compromiso \cite{tum_ada_l1}.
+
+\subsection{Forma con el rendimiento global}
+Si el combustible tiene poder calorífico $h_f$ [J/kg], el rendimiento global del grupo propulsor es la potencia útil de empuje entre la potencia química:
+\begin{equation}
+  \eta_0 = \frac{T\,V}{\dot m_f\, h_f} = \frac{V}{\mathrm{TSFC}\; h_f}
+  \quad\Longrightarrow\quad
+  R = \eta_0\,\frac{h_f}{g}\,\frac{L}{D}\,\ln\frac{w_i}{w_f}. \label{eq:breguet_eta}
+\end{equation}
+Esta forma separa limpiamente las tres disciplinas: $\eta_0$ es propulsión, $L/D$ es aerodinámica y $\ln(w_i/w_f)$ es pesos (y misión). También explica por qué la velocidad no aparece explícitamente: entra a través de $\eta_0$, porque la TSFC crece con el Mach. Lo que se maximiza en la práctica es el \emph{factor de alcance} $V\,(L/D)/\mathrm{TSFC}$, o su forma adimensional $M\,(L/D)/\mathrm{TSFC}$.
+
+\subsection{Ejemplo numérico y sensibilidades}
+Con valores del orden de un A320 en crucero (FL350, $M=0{,}78$, ISA): $V=\num{\ValVcruiseMS}$~m/s, $\mathrm{TSFC}=\num{\ValTSFCgkNs}$~g/(kN\,s) ($\approx \num{\ValTSFClbh}$~lb/(lbf\,h)), $L/D=\num{\ValLD}$, y un tramo de crucero de \num{\ValWi}~t a \num{\ValWf}~t. El factor de alcance vale \num{\ValRangeFactorKm}~km, el alcance de crucero $R\approx\num{\ValRangeKm}$~km (\num{\ValRangeNm}~NM) y $\eta_0=\num{\ValEtaZero}$ con $h_f=43$~MJ/kg.
+
+\begin{table}[h]
+\centering
+\caption{Efecto de un cambio del 1\,\% en cada palanca sobre el alcance del ejemplo, con la misma masa de combustible a bordo.}\label{tab:sens}
+\begin{tabular}{lr}
+\toprule
+Cambio & $\Delta R/R$ [\%] \\
+\midrule
+TSFC $+1$\,\% & \num{\ValdRtsfc} \\
+$L/D$ $+1$\,\% & \num{\ValdRld} \\
+Peso en vacío $+1$\,\% (\num{\ValdOEW}~kg sobre \num{\ValOEW}~t) & \num{\ValdRoew} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\Cref{tab:sens} enseña la asimetría: un 1\,\% de TSFC o de $L/D$ vale un 1\,\% de alcance, mientras que un 1\,\% de peso en vacío cuesta menos de un 1\,\%, porque entra dentro de un logaritmo. Por eso un motor más eficiente compensa aunque pese más, hasta cierto punto. Un ejemplo de juguete del cambio de motor: si la TSFC baja un 15\,\% sin nada más, el alcance sube un \num{\ValdRneoSfcOnly}\,\%; si además la resistencia de crucero sube un 2\,\% por las góndolas más grandes y el avión pesa 1,5~t más con el mismo combustible, la ganancia se queda en \num{\ValdRneo}\,\%. Cuantificar bien ese descuento es la pregunta 1 del proyecto (\cref{sec:caso}).
+
+\idea{Breguet separa las disciplinas en un producto, pero las variables de diseño (BPR, alargamiento, superficie, espesor, Mach) entran en los tres factores a la vez. Ahí está la MDO: no se optimiza cada factor por separado, sino su producto con todas sus dependencias cruzadas.}
+
+\subsection{Qué precisión cabe esperar}
+Los apuntes de Aeronaves de Ala Fija\src{UPM-AAF} dan el orden de precisión de cada nivel de método: conceptual, aproximadamente $\pm10$\,\%; preliminar, $\pm5$\,\%; detallado, entre $\pm0{,}5$ y $\pm1$\,\% \cite{upm_aaf}. Este proyecto trabaja en el nivel conceptual, así que un error del 10\,\% en valores absolutos es lo esperable. La mejora del neo (en torno al 15\,\%) es del mismo orden, por lo que la validación se hará por \emph{diferencias}: se calibra el modelo con el ceo y se mide cuánto cambia al poner el motor nuevo. Los errores sistemáticos se cancelan en gran parte en la diferencia.
+
+\subsection{Por qué no es trivial: los acoplamientos}
+\Cref{tab:acop} recoge los efectos cruzados de cada palanca. La columna de efectos secundarios es justo lo que un análisis disciplina a disciplina ignoraría.
+
+\begin{table}[h]
+\centering
+\caption{Palancas del alcance y sus efectos cruzados.}\label{tab:acop}
+\begin{tabularx}{\linewidth}{lYY}
+\toprule
+Palanca & Cómo se consigue & Lo que se paga \\
+\midrule
+TSFC $\downarrow$ & Más BPR (menor velocidad de chorro, mayor $\eta_p$); más OPR y temperatura de turbina (mayor $\eta_{th}$) & Fan y góndola más grandes: más peso de motor y pilón, más resistencia de góndola, menos distancia al suelo, más momento en el ala \\
+$L/D\uparrow$ & Más envergadura y alargamiento (menos inducida); menos superficie mojada; perfiles más finos & Ala más pesada (más flexión), límite de envergadura en aeropuertos, menos volumen de combustible en el ala, peor comportamiento a baja velocidad \\
+$w_i/w_f\uparrow$ (menos peso en vacío) & Materiales, sistemas, dimensionado ajustado & Limitado por las cargas de certificación; cada kilo ahorrado se multiplica por la bola de nieve (\cref{sec:snowball}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%======================================================================
+\section{Propulsión}\label{sec:prop}
+
+\subsection{Consumo específico y rendimientos}
+Las definiciones de la lista de la cátedra son\src{TUM-EQ}
+\begin{equation}
+  \mathrm{TSFC}=\frac{\dot m_f}{T}, \qquad \mathrm{PSFC}=\frac{\dot m_f}{P}.
+\end{equation}
+El rendimiento global se descompone en un rendimiento de conversión de energía (térmico, $\eta_{th}$) y uno propulsivo ($\eta_p$). En los apuntes, siguiendo a Seitz \cite{seitz2012}, la descomposición general es $\eta_{ov}=\eta_{ec}\,\eta_{tr}\,\eta_{pr}$: conversión, transmisión y propulsión, con $\eta_{ov}=F_0V_0/P_{supply}$\src{TUM-ADA} \cite{tum_ada_l3}. Para un turbofán basta con
+\begin{equation}
+  \eta_0 = \eta_{th}\,\eta_p, \qquad \eta_p \simeq \frac{2}{1+V_j/V_0}, \label{eq:froude}
+\end{equation}
+donde la segunda es el rendimiento propulsivo de Froude para un chorro único de velocidad $V_j$. Como el empuje específico vale $F/\dot m = V_j - V_0$, para dar un empuje con poca velocidad de chorro hay que acelerar mucho gasto másico: un fan grande. Ese es el origen físico del BPR alto (\cref{fig:etap}).
+
+\begin{figure}[h]
+\centering
+\includegraphics{eta_p.pdf}
+\caption{Rendimiento propulsivo de Froude, \cref{eq:froude}. Bajar $V_j/V_0$ sube $\eta_p$, a costa de más gasto másico y más diámetro de fan.}\label{fig:etap}
+\end{figure}
+
+En el estudio de Seitz que recogen los apuntes (empuje de dimensionado 30~kN, FL350, $M=0{,}78$), el rendimiento global máximo es del 38,5\,\% para un turbofán de transmisión directa y del 41,2\,\% para uno con reductora\src{TUM-ADA} \cite{tum_ada_l3}. El mismo estudio muestra que el consumo específico baja al subir el BPR mientras el diámetro de fan crece deprisa, que es la mitad propulsiva del compromiso.
+
+\subsection{Variación del empuje con la velocidad y la altitud}
+Para las actuaciones fuera del punto de diseño, la lista de la cátedra da un modelo de caída de empuje\src{TUM-EQ}:
+\begin{equation}
+  \frac{T}{T_i} = \eta_e \left(\frac{v}{v_i}\right)^{n_v}\left(\frac{\rho}{\rho_i}\right)^{n_\rho}\left(\frac{n}{n_i}\right)^{3{,}5},
+\end{equation}
+con exponentes que dependen del tipo de motor. Este modelo es el que conecta el empuje de despegue (que dimensiona el motor por las restricciones de \cref{sec:restr}) con el empuje disponible en crucero.
+
+\subsection{Modelo de consumo para el proyecto}\label{sec:prop_model}
+Hay dos niveles de modelo, y el proyecto debería pasar del primero al segundo:
+\begin{enumerate}
+  \item \textbf{Correlación estadística.} Raymer da un \emph{rubber engine} con TSFC de crucero $c\approx 0{,}88\,e^{-0{,}05\,\mathrm{BPR}}$~lb/(lbf\,h) \cite{raymer2018} \rev. Es útil para arrancar, pero no distingue las causas de la mejora (BPR, OPR, temperatura de turbina, tecnología).
+  \item \textbf{Ciclo termodinámico.} Un ciclo de turbofán de flujos separados en el punto de diseño (FPR, OPR, $T_{t4}$, rendimientos de componentes) da TSFC y empuje específico, y del empuje específico sale el gasto y el diámetro del fan. Es la forma correcta de hacer que BPR y TSFC estén acoplados por la física y no por una regresión. Se desarrolla en \cref{sec:ciclo} y es el modelo que usará el proyecto.
+\end{enumerate}
+
+\subsection{Ciclo del turbofán en el punto de diseño}\label{sec:ciclo}
+\paragraph{Qué se toma del curso y qué no.} Del curso de propulsión de la TUM\src{TUM-FP} basta con el ciclo de Joule--Brayton real, la ecuación del empuje y los parámetros característicos del motor. Los mapas de compresor y turbina, la línea de funcionamiento y el diseño de componentes sirven para diseñar el motor, no el avión: aquí el motor es una caja con cuatro parámetros de ciclo y unos rendimientos de tecnología.
+
+\paragraph{Estaciones.} Con la numeración del curso\src{TUM-FP} \cite{tum_fp}: 0 corriente libre, 2 cara del fan, 13 salida del fan (secundario), 3 salida del compresor de alta, 4 entrada de turbina, 5 salida de turbina de baja, 9 y 19 salidas de las toberas primaria y secundaria.
+
+\paragraph{Ecuaciones.} Con gas perfecto, $c_p=\SI{1004.5}{J/(kg\,K)}$ y $\kappa=1{,}4$ constantes (las hipótesis del curso para el ciclo real) y rendimientos isentrópicos de fan, compresor y turbina:
+\begin{align}
+  T_{t0} &= T_0\left(1+\tfrac{\kappa-1}{2}M_0^2\right), \qquad p_{t2}=\pi_d\,p_0\left(\tfrac{T_{t0}}{T_0}\right)^{\frac{\kappa}{\kappa-1}},\\
+  T_{t13} &= T_{t0}\left[1+\frac{\mathrm{FPR}^{\frac{\kappa-1}{\kappa}}-1}{\eta_{is,F}}\right], \qquad
+  T_{t3} = T_{t0}\left[1+\frac{\mathrm{OPR}^{\frac{\kappa-1}{\kappa}}-1}{\eta_{is,C}}\right],\\
+  \alpha_f &= \frac{c_p\,(T_{t4}-T_{t3})}{\eta_b\,h_u-c_p\,T_{t4}}, \label{eq:far}\\
+  T_{t5} &= T_{t4}-\frac{(T_{t3}-T_{t0})+\mathrm{BPR}\,(T_{t13}-T_{t0})}{\eta_m\,(1+\alpha_f)}, \label{eq:turb}
+\end{align}
+donde \cref{eq:turb} es el balance de potencia: la turbina mueve el compresor del núcleo y el fan, que comprime $\mathrm{BPR}$ veces más aire. La presión de salida de turbina sale del rendimiento isentrópico de expansión, y con toberas adaptadas ($p_9=p_{19}=p_0$)
+\begin{equation}
+  c_9=\sqrt{2c_pT_{t5}\left[1-\left(\tfrac{p_0}{p_{t5}}\right)^{\frac{\kappa-1}{\kappa}}\right]},\qquad
+  c_{19}=\sqrt{2c_pT_{t13}\left[1-\left(\tfrac{p_0}{p_{t13}}\right)^{\frac{\kappa-1}{\kappa}}\right]}.
+\end{equation}
+El empuje neto es el de la ecuación de cantidad de movimiento del curso, $F_N=\dot m_{19}c_{19}+\dot m_9c_9-\dot m_0c_0$ \cite{tum_fp}, y por unidad de gasto total
+\begin{equation}
+  \frac{F_N}{\dot m_0}=\frac{(1+\alpha_f)\,c_9+\mathrm{BPR}\,c_{19}-(1+\mathrm{BPR})\,c_0}{1+\mathrm{BPR}},\qquad
+  \mathrm{TSFC}=\frac{\alpha_f}{(1+\mathrm{BPR})\,F_N/\dot m_0}. \label{eq:tsfc_cycle}
+\end{equation}
+El rendimiento global sale de la definición del formulario, $\eta_0=F_Nc_0/(\dot m_fh_u)$, y el propulsivo como cociente entre la potencia propulsiva y la variación de energía cinética de los dos chorros.
+
+\paragraph{Por qué hay un FPR óptimo para cada BPR.} Para $T_{t4}$, OPR y BPR dados, la energía disponible tras mover el compresor se reparte entre los dos chorros a través del FPR. El consumo es mínimo cuando $c_{19}/c_9$ es del orden de $\eta_{is,T}\,\eta_{is,F}$ (0,74--0,76 en los casos de \cref{tab:ciclo}), es decir, cuando los chorros salen con velocidades parecidas; por eso el modelo elige el FPR por barrido para cada BPR. Así el BPR queda como única variable de diseño propulsiva y el FPR es una variable de estado del motor.
+
+\paragraph{Comprobación con los dos motores.} Crucero a FL350 y $M=0{,}78$, entradas redondeadas y declaradas (\cref{tab:ciclo}). Rendimientos base: $\eta_{is,F}=0{,}90$, $\eta_{is,C}=0{,}88$, $\eta_{is,T}=0{,}90$, $\pi_d=0{,}99$, $\pi_b=0{,}96$, $\eta_m=0{,}99$, $\eta_b=0{,}995$, $h_u=\SI{43}{MJ/kg}$. Los valores de OPR y $T_{t4}$ de crucero son estimaciones de orden de magnitud, no datos del fabricante \rev.
+
+\begin{table}[h]
+\centering\small
+\caption{Ciclo de punto de diseño en crucero (FL350, $M=0{,}78$). Salida de \texttt{make\_artifacts.py}.}\label{tab:ciclo}
+\begin{tabular}{lccc}
+\toprule
+ & tipo CFM56-5B & tipo LEAP-1A & tipo LEAP-1A \\
+ & rendim. base & rendim. base & rendim. $+2$ puntos \\
+\midrule
+BPR / OPR / $T_{t4}$ [K] & 5,7 / 32 / 1450 & 11 / 40 / 1550 & 11 / 40 / 1550 \\
+FPR óptimo & \num{\ValCycceoFPR} & \num{\ValCycneoFPR} & \num{\ValCycneoTFPR} \\
+$F_N/\dot m_0$ [m/s] & \num{\ValCycceoFs} & \num{\ValCycneoFs} & \num{\ValCycneoTFs} \\
+TSFC [g/(kN\,s)] & \num{\ValCycceoTSFC} & \num{\ValCycneoTSFC} & \num{\ValCycneoTTSFC} \\
+TSFC [lb/(lbf\,h)] & \num{\ValCycceoTSFCimp} & \num{\ValCycneoTSFCimp} & \num{\ValCycneoTTSFCimp} \\
+$\eta_p$ / $\eta_0$ & \num{\ValCycceoetap} / \num{\ValCycceoetazero} & \num{\ValCycneoetap} / \num{\ValCycneoetazero} & \num{\ValCycneoTetap} / \num{\ValCycneoTetazero} \\
+$\Delta$TSFC frente al ceo & --- & \num{\ValCycDeltaCycle}\,\% & \num{\ValCycDeltaTech}\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El orden de magnitud es correcto: la TSFC de crucero del CFM56-5B se suele dar en torno a 0,55~lb/(lbf\,h) \rev, y el modelo da \num{\ValCycceoTSFCimp}. Lo interesante es la descomposición. Solo con el cambio de ciclo (BPR, OPR y $T_{t4}$) la TSFC cambia un \num{\ValCycDeltaCycle}\,\%; con dos puntos más de rendimiento en fan, compresor y turbina, el cambio llega al \num{\ValCycDeltaTech}\,\%, cerca del 15\,\% que anuncia el fabricante. Es decir, el salto ceo$\to$neo es aproximadamente dos tercios ciclo y un tercio tecnología de componentes, y el modelo lo puede separar. Es la respuesta de la parte propulsiva a la pregunta~1.
+
+\begin{figure}[h]
+\centering
+\includegraphics{cycle_bpr.pdf}
+\caption{Variación de la TSFC y del diámetro del fan (mismo empuje de crucero) respecto al motor de BPR~5,7, con el FPR óptimo en cada punto, OPR~40 y $T_{t4}=\SI{1550}{K}$. La TSFC mejora cada vez menos mientras el fan sigue creciendo: ese es el compromiso.}\label{fig:cyclebpr}
+\end{figure}
+
+\paragraph{Del empuje específico al tamaño del fan.} El gasto necesario es $\dot m_0=F_N/(F_N/\dot m_0)$, y el área de la cara del fan sale de la continuidad del formulario, $\dot m=\rho\,c\,A$, con un Mach axial de $\approx0{,}6$ y una relación de cubo $\approx0{,}3$:
+\begin{equation}
+  D_{fan}=\sqrt{\frac{4A_2}{\pi\,(1-\nu^2)}},\qquad A_2=\frac{\dot m_0}{\rho_2\,M_2\,a_2}.
+\end{equation}
+Con el mismo empuje de crucero por motor (\SI{\ValCycFcr}{kN}: 70~t, $L/D=17$, dos motores) el gasto pasa de \num{\ValCycMdceo} a \num{\ValCycMdneo}~kg/s y el diámetro, de \num{\ValCycDceo} a \num{\ValCycDneo}~m, un 23\,\% más. Los valores absolutos son menores que los reales (1,73 y 1,98~m) porque el fan real se dimensiona en el final de subida y con margen, no en crucero; lo que vale para el proyecto es la tendencia. El diámetro alimenta la góndola ($1{,}22\,D_{fan}$, \cref{sec:engine_weight}), su resistencia, su peso y la distancia al suelo (\cref{sec:clearance}). Ese es el lazo de la pregunta~2: la TSFC baja con el BPR según la \cref{fig:cyclebpr}, pero el diámetro sube y con él la resistencia, el peso y el tren.
+
+\paragraph{Fuera del punto de diseño.} El curso muestra cómo cambian los parámetros con el Mach a $T_{t4}$ constante: el empuje específico baja al principio porque crece la resistencia de admisión $\dot m_0c_0$ y después lo compensa el efecto ram\src{TUM-FP} \cite{tum_fp}. Calcular bien esto exige mapas de componentes y su línea de funcionamiento, y eso no compensa aquí. Para despegue, segundo segmento y techo, el proyecto usará la ley de caída de empuje de la lista de la cátedra (\cref{sec:prop}) con sus exponentes calibrados para el BPR de cada motor, y el ciclo solo en el punto de diseño. Es el reparto habitual en diseño conceptual.
+
+\idea{Con el ciclo, el motor deja de ser un dato y pasa a ser un modelo con una variable de diseño (BPR), unos parámetros de tecnología (OPR, $T_{t4}$, rendimientos) y dos salidas que acoplan con el resto del avión: TSFC con Breguet y diámetro del fan con peso, resistencia y restricciones geométricas.}
+
+\subsection{Peso y tamaño del motor}\label{sec:engine_weight}
+Las correlaciones estadísticas de peso tienen una trampa que conviene ver con números. La forma de Raymer, $W=0{,}084\,T^{1{,}1}e^{-0{,}045\,\mathrm{BPR}}$ (lb) \cite{raymer2018} \rev, predice para dos motores de \num{27000}~lbf un motor de BPR~11 \emph{más ligero} que uno de BPR~5,7: \num{\ValRaymerWneo}~kg frente a \num{\ValRaymerWceo}~kg. Los certificados de tipo dicen lo contrario: el CFM56-5B pesa en seco \num{2454.8}~kg \cite{tcds_cfm56_5b} y el LEAP-1A, \num{2990}~kg \cite{tcds_leap1a}, unos \num{\ValTCDSDelta}~kg más por motor. Ojo: la cifra del LEAP es la del motor básico \emph{con aceite y combustible} (EASA E.110), así que la diferencia real en seco es algo menor; habrá que homogeneizarla antes de calibrar.
+
+La razón es que la regresión mezcla BPR y año de diseño: los motores de BPR alto son además más modernos y ligeros por tecnología. A tecnología fija, subir el BPR aumenta el peso del fan, de la turbina de baja y de la góndola.
+
+\idea{Una correlación estadística no sirve para estudiar el compromiso que se quiere optimizar si confunde la variable de diseño con la tecnología. Para la pregunta del BPR óptimo hace falta un modelo de peso que crezca con el tamaño del fan, calibrado con los dos motores reales.}
+
+Para la geometría, NASA usa en sus estudios de motores para aviones de pasillo único un diámetro máximo de góndola de $1{,}22$ veces el diámetro del fan, y modela la resistencia de góndola como proporcional al cuadrado de ese diámetro \cite{guynn2014}. En esos estudios, continuación de \cite{guynn2009}, la TSFC baja hasta el 16--27\,\% respecto a un motor tipo CFM56-7B, pero el FPR óptimo para el combustible de misión (1,4--1,5) no es el de menor TSFC: el peso del motor y la resistencia de la góndola fijan el óptimo, y los autores advierten de que un cambio en la sensibilidad de la resistencia lo desplaza con facilidad \cite{guynn2014}. Es exactamente la pregunta 2 del proyecto.
+
+%======================================================================
+\section{Aerodinámica}\label{sec:aero}
+
+\subsection{Polar y descomposición de la resistencia}
+Las fuerzas y la descomposición de la resistencia según la cátedra son\src{TUM-EQ}
+\begin{gather}
+  L=\tfrac12\rho V^2 C_L S_{ref},\qquad D=\tfrac12\rho V^2 C_D S_{ref},\\
+  C_D = C_{D0} + C_{Di},\qquad C_{D0}=C_f + C_{Dfi}+C_{DW},\qquad
+  C_{D0,j}=c_{f,j}F_j,\qquad f_j=c_{f,j}F_jS_j, \label{eq:buildup}
+\end{gather}
+donde la cátedra incluye en $C_{D0}$ la fricción $C_f$, la interferencia $C_{Dfi}$ y la resistencia de onda $C_{DW}$ al Mach de vuelo, y $f_j$ es el área de resistencia parásita de cada componente (ala, fuselaje, góndolas, colas), $F_j$ su factor de forma y $S_j$ su superficie mojada; la resistencia parásita total es $\sum f_j$ referida a $S_{ref}$. Para el coeficiente de fricción turbulento se usa habitualmente
+\begin{equation}
+  c_f = \frac{0{,}455}{(\log_{10}Re)^{2{,}58}\,(1+0{,}144M^2)^{0{,}65}},\qquad Re=\frac{\rho V l}{\mu},
+\end{equation}
+y factores de forma empíricos: para el ala, $F=\left[1+\frac{0{,}6}{(x/c)_m}\frac tc+100\left(\frac tc\right)^4\right]\left[1{,}34M^{0{,}18}(\cos\Lambda_m)^{0{,}28}\right]$; para una góndola de esbeltez $l/d$, $F=1+0{,}35/(l/d)$; y un factor de interferencia $Q\approx1{,}3$--$1{,}5$ para góndolas cercanas al ala \cite{raymer2018} \rev.
+
+Aeronaves de Ala Fija\src{UPM-AAF} usa la misma analogía de la placa plana modificada, con un factor final que recoge onda, antenas y protuberancias \cite{upm_aaf}:
+\begin{equation}
+  C_{D0}=\left(\sum_{i=1}^{n} c_{f_i}\,\frac{S_{wet,i}}{S_{ref}}\,FF_i\,FI_i\right)F_{otros},
+\end{equation}
+y, para el conjunto ala--fuselaje, la forma de Roskam
+\begin{equation}
+\begin{split}
+  (C_{D0})_{WB}={}&R_{WB}R_{LS}\,c_{fW}\left[1+L\frac tc+100\left(\frac tc\right)^4\right]\frac{S_{wet,W}}{S}\\
+  &+c_{fB}\left[1+\frac{60}{(l/d)^3}+0{,}0025\frac ld\right]\frac{S_{wet,B}}{S}+C_{DB}\frac{S_B}{S},
+\end{split}
+\end{equation}
+con $L$ entre 1,2 y 2,0 según el tipo de perfil, $R_{WB}$ y $R_{LS}$ poco mayores que 1, y un término de resistencia de base del cono de cola. Para la góndola se usa la expresión del fuselaje con un matiz importante: con el motor funcionando, la esbeltez $l/d$ no se calcula con el diámetro de la góndola sino con el espesor del labio de la toma, porque la toma no produce resistencia (con el motor parado habría que usar el diámetro y añadir resistencia de base)\src{UPM-AAF}.
+
+\Cref{tab:polar_tipica} recoge los órdenes de magnitud de los apuntes para comprobar el modelo.
+
+\begin{table}[h]
+\centering
+\caption{Valores típicos para un reactor de transporte subsónico alto\src{UPM-AAF}.}\label{tab:polar_tipica}
+\begin{tabular}{lc}
+\toprule
+Magnitud & Valor \\
+\midrule
+$C_{D0}$ & 0,014--0,020 \\
+$\varphi$ (factor de eficiencia de la resistencia inducida) & 0,75--0,85 \\
+$C_F$ equivalente, motores en góndolas & 0,0035--0,0045 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\idea{La góndola entra en $C_{D0}$ a través de su área mojada, que crece con el diámetro del fan. Este es el canal por el que el BPR empeora la $L/D$.}
+
+\subsection{Resistencia inducida y factor de Oswald}
+\begin{equation}
+  C_{Di}=k\,C_L^2,\qquad k=\frac{1}{\pi\,AR\,e},\qquad AR=\frac{b^2}{S_{ref}} \quad\text{\src{TUM-EQ}}.
+\end{equation}
+En la notación de Aeronaves de Ala Fija\src{UPM-AAF} el factor que multiplica a $\pi A$ se llama $\varphi$ e incluye además la parte de la resistencia del perfil que crece con $C_L^2$: $C_L^2/(\pi A\varphi)\approx C_L^2/(\pi Ae)+k_pC_L^2$. Para $e$ hay métodos sencillos y precisos a partir de la geometría (alargamiento, estrechamiento, flecha, fuselaje y Mach), como el de Niță y Scholz, con desviaciones por debajo del 4\,\% \cite{nita2012}. Conviene escribir la inducida en forma dimensional:
+\begin{equation}
+  D_i = \frac{w^2}{q\,\pi\,e\,b^2},\qquad q=\tfrac12\rho V^2,
+\end{equation}
+que muestra que a peso dado lo que reduce la inducida es la \emph{envergadura}, no el alargamiento por sí mismo. Por eso el límite de envergadura es una restricción tan importante (\cref{sec:restr}).
+
+\subsection{Compresibilidad}
+A $M\approx0{,}78$ hay resistencia de onda. Un modelo conceptual muy usado es la ecuación de Korn con flecha para el Mach de divergencia, y la ley de cuarta potencia de Lock para la resistencia de onda \cite{mason_transonic}:
+\begin{gather}
+  M_{DD}=\frac{\kappa_A}{\cos\Lambda}-\frac{t/c}{\cos^2\Lambda}-\frac{C_L}{10\cos^3\Lambda},\qquad
+  M_{crit}=M_{DD}-\left(\frac{0{,}1}{80}\right)^{1/3},\\
+  C_{DW}=20\,(M-M_{crit})^4\quad (M>M_{crit}),
+\end{gather}
+con $\kappa_A\approx0{,}95$ para perfiles supercríticos y $0{,}87$ para perfiles NACA serie~6 \cite{mason_transonic}. Los apuntes de la UPM usan la definición del Mach de divergencia como aquel en que la resistencia de onda alcanza $\Delta C_D=0{,}002$, y una ley del tipo\src{UPM-AAF}
+\begin{equation}
+  \Delta C_D=0{,}002\left[1+\frac{M-M_{DD}}{\Delta M}\right]^n,
+\end{equation}
+cuyos parámetros $\Delta M$ y $n$ hay que ajustar con datos \rev.
+
+Para relacionar el espesor con el Mach, Torenbeek propone (ecuación 7-38 de su libro, recogida en los apuntes)\src{UPM-AAF}
+\begin{gather}
+  \frac tc=\frac{0{,}30}{M}\left(\frac{1}{M\cos\Lambda_{1/4}}-M\cos\Lambda_{1/4}\right)^{1/3}\left[1-\left(\frac{5+M^2\cos^2\Lambda_{1/4}}{5+M'^2\cos^2\Lambda_{1/4}}\right)^{3{,}5}\right]^{2/3},\\
+  M'=M^*-\frac{C_L}{4\cos^2\Lambda_{1/4}},
+\end{gather}
+con $M^*=1$ para perfiles convencionales y entre 1,12 y 1,15 para supercríticos. Para $M_{DD}=0{,}78$, $C_L=0{,}55$, $\Lambda_{1/4}=25^\circ$ y $M^*=1{,}15$ da $t/c=\num{\ValTorenbeekTC}$\,\%, del orden del espesor medio del ala del A320. Esta relación puede servir de restricción explícita entre $t/c$, flecha, Mach y $C_L$ en el optimizador. Este término es el que limita el espesor relativo y obliga a la flecha: más espesor aligera el ala (\cref{sec:wing_weight}) pero adelanta la divergencia. Es otro compromiso aeroestructural dentro del problema.
+
+\subsection{Puntos óptimos de la polar}
+Con la polar parabólica $C_D=C_{D0}+kC_L^2$ (incompresible):
+\begin{equation}
+  \left(\frac LD\right)_{max}=\frac12\sqrt{\frac{\pi\,AR\,e}{C_{D0}}}\ \text{ en }\ C_L^*=\sqrt{\frac{C_{D0}}{k}},\qquad
+  \max\, V\frac LD\ \text{ en }\ C_L=\frac{C_L^*}{\sqrt3},\ \frac LD=\frac{\sqrt3}{2}\left(\frac LD\right)_{max}.
+\end{equation}
+En un reactor con TSFC casi constante, el alcance máximo pide maximizar $V\,L/D$, no $L/D$: se vuela más deprisa y con menos $C_L$ que en el punto de máxima eficiencia (\cref{fig:polar}). Los apuntes de la UPM generalizan este resultado con un modelo de consumo $c_e=c_{ref}\sqrt\theta\,M^\beta$, con $\theta$ la temperatura relativa\src{UPM-AAF}:
+\begin{equation}
+  C_{L,opt}=\sqrt{\frac{C_{D0}}{k}}\sqrt{\frac{1+\beta}{3-\beta}},\qquad \frac{M}{M_{opt}}=\sqrt{\frac{3-\beta}{1+\beta}}.
+\end{equation}
+Con $\beta=0$ (TSFC independiente del Mach) se recupera $C_L^*/\sqrt3$; con $\beta=1$ (TSFC proporcional al Mach, es decir, $\eta_0$ constante) el óptimo vuelve a $C_L^*$, el de máxima $L/D$. Un turbofán real está entre ambos, y por eso el valor de $\beta$ del motor nuevo cambia el punto óptimo de crucero: es otro acoplamiento entre propulsión y aerodinámica. En transónico la compresibilidad corta este razonamiento y el óptimo real es el máximo de $M\,(L/D)/\mathrm{TSFC}$ en Mach y altitud. Los apuntes lo ilustran con el Ce-Liner: el óptimo global con restricciones está en $M=0{,}71$ y FL310, mientras que la técnica elegida ($M=0{,}75$, FL330) es un 1,3\,\% peor\src{TUM-ADA} \cite{tum_ada_l2}.
+
+\begin{figure}[h]
+\centering
+\includegraphics{polar.pdf}
+\caption{$L/D$ frente a $C_L$ para una polar ilustrativa ($C_{D0}=\num{\ValPolarCDzero}$, $AR=9{,}5$, $e=0{,}80$): $(L/D)_{max}=\num{\ValLDmax}$ en $C_L^*=\num{\ValCLstar}$; el máximo de $V\,L/D$ está en $C_L=\num{\ValCLrange}$.}\label{fig:polar}
+\end{figure}
+
+\subsection{Pendiente de sustentación}
+Para relacionar $C_L$ con el ángulo de ataque y la estabilidad, la cátedra da la fórmula de Polhamus\src{TUM-EQ}:
+\begin{equation}
+  C_{L\alpha}=\frac{2\pi AR}{2+\sqrt{\dfrac{AR^2\beta^2}{K^2}\left(1+\dfrac{\tan^2\Lambda_{50}}{\beta^2}\right)+4}},\qquad \beta=\sqrt{1-M^2}.
+\end{equation}
+No interviene en Breguet, pero sí en las cargas de ráfaga y en el centrado (\cref{sec:restr}).
+
+%======================================================================
+\section{Pesos}\label{sec:pesos}
+
+\subsection{Desglose}
+\begin{equation}
+  w_{TO}=w_{OE}+w_{fuel}+w_{PL},\qquad w_L=w_{OE}+w_{PL}\quad\text{\src{TUM-EQ}}.
+\end{equation}
+El peso en vacío operativo se descompone en estructura (ala, fuselaje, colas, tren), grupo propulsor (motores, góndolas, pilones), sistemas y equipamiento operativo. En este proyecto solo varían con las variables de diseño el ala y el grupo propulsor; el resto se fija con los datos del A320.
+
+Los apuntes de la UPM\src{UPM-AAF} dan las relaciones que debe cumplir cualquier combinación de pesos y las estimaciones de primera mano \cite{upm_aaf}:
+\begin{gather}
+  MTOW\ge OEW+PL+FW,\qquad MRW\ge MTOW\ge MLW,\qquad MFW\ge TF+RF,\\
+  OEW=\alpha\,MTOW,\ \ \alpha\approx0{,}45\text{--}0{,}60;\qquad\text{o mejor}\qquad OEW\approx0{,}2\,MTOW+W_{eng}+f(l_f,b_f),\\
+  MTOW=\frac{PL}{1-\dfrac{OEW}{MTOW}-\dfrac{FW}{MTOW}},\qquad \frac{FW}{W_{to}}=1-\prod_j\frac{W_{j+1}}{W_j}. \label{eq:mtow_upm}
+\end{gather}
+La segunda forma del OEW es especialmente útil aquí porque separa el peso del motor $W_{eng}$, que es justo lo que cambia del ceo al neo. Las fases cortas se cuentan con fracciones de peso de Roskam \cite{roskam1986}; para reactores de transporte\src{UPM-AAF}: arranque 0,990; rodaje 0,990; despegue 0,995; subida 0,980; descenso 0,990; aterrizaje y rodaje 0,992. El crucero y la espera se calculan con Breguet ($W_f/W_i=e^{-R/K}$), y las reservas como fracción del peso de aterrizaje, $RF=\alpha_{RF}\,LW$, que depende menos del tamaño del avión.
+
+\subsection{Peso del ala}\label{sec:wing_weight}
+Para transporte, Raymer da \cite{raymer2018}:
+\begin{equation}
+  W_{wing}=0{,}0051\,(W_{dg}N_z)^{0{,}557}\,S_w^{0{,}649}\,AR^{0{,}5}\,(t/c)^{-0{,}4}\,(1+\lambda)^{0{,}1}\,(\cos\Lambda)^{-1}\,S_{csw}^{0{,}1} \label{eq:wwing}
+\end{equation}
+en lb y ft$^2$, con $W_{dg}$ el peso de diseño, $N_z$ el factor de carga último, $\lambda$ el estrechamiento y $S_{csw}$ la superficie de mandos en el ala; la forma está implementada así en AeroSandbox \cite{aerosandbox}. Los exponentes cuentan el compromiso aeroestructural: el peso sube con $\sqrt{AR}$ y con $(t/c)^{-0{,}4}$, justo lo que mejora la aerodinámica. El factor de carga sale de la certificación (\cref{sec:restr_struct}): $N_z=1{,}5\,n_{lim}$.
+
+Un efecto de acoplamiento que recogen los apuntes: el combustible en el ala alivia el momento flector en la raíz; quitarlo (en hidrógeno o baterías) se estima que sube la masa del ala seca un 5--6\,\%\src{TUM-ADA} \cite{tum_ada_atr}. En sentido contrario, motores más pesados colgados del ala también alivian la flexión, pero mueven el centro de gravedad.
+
+\subsection{La bola de nieve}\label{sec:snowball}
+Cuando el MTOW no está fijo (diseño desde cero), un incremento de peso se amplifica: más peso exige más ala, más motor y más combustible, que a su vez pesan. Si el peso en vacío tiene una parte que escala con el MTOW, $w_{OE}=w_{OE,fijo}+\phi\,w_{TO}$, y el combustible es una fracción $f$ del MTOW,
+\begin{equation}
+  w_{TO}=\frac{w_{PL}+w_{OE,fijo}}{1-\phi-f}
+  \quad\Longrightarrow\quad
+  \frac{\partial w_{TO}}{\partial w_{OE,fijo}}=\frac{1}{1-\phi-f}>1. \label{eq:snowball}
+\end{equation}
+\begin{sloppypar}La cátedra\src{TUM-EQ} lo expresa como el factor de crecimiento de masa, $\partial m_{TO}=(m_{TO}/m_{PL})_\%\,\partial m_{PL}$. Los apuntes muestran su peso real con el estudio CENTRELINE de fuselaje propulsivo: la mejora ideal de $-9{,}9$\,\% de combustible pasa a $-3{,}2$\,\% cuando se añaden paso a paso las pérdidas, los pesos y los efectos de dimensionado\src{TUM-ADA} \cite{tum_ada_l2}.\end{sloppypar}
+
+\idea{Hay dos modos de análisis y hay que elegir cuál en cada pregunta. \textbf{Avión fijo} (el neo real): el MTOW y el ala no cambian; un motor más pesado se paga en carga de pago o combustible a igual MTOW. \textbf{Avión de goma} (diseño desde cero): el MTOW flota con la bola de nieve de \cref{eq:snowball}.}
+
+%======================================================================
+\section{Diagrama carga de pago--alcance}\label{sec:pr}
+Es la forma natural de comparar el ceo y el neo, porque muestra a la vez el efecto del consumo y el del peso. Sus puntos característicos son\src{UPM-AAF}: A, alcance con carga de pago máxima; B, alcance con MTOW y depósitos llenos; C, alcance máximo con la carga de pago que quede, sin consumir las reservas. Si las reservas son una fracción $\alpha$ del peso de aterrizaje, $LW=ZFW/(1-\alpha)$ y Breguet da \cite{upm_aaf}:
+\begin{gather}
+  R_A=K\ln\frac{MTOW(1-\alpha)}{OEW+MPL},\qquad
+  R_B=K\ln\frac{MTOW(1-\alpha)}{MTOW-MFW},\\
+  R_C=K\ln\frac{(OEW+MFW)(1-\alpha)}{OEW}.
+\end{gather}
+Con dos puntos del tramo A--B del diagrama real se despeja el parámetro de alcance:
+\begin{equation}
+  K=\frac{R_2-R_1}{\ln\dfrac{OEW+PL_1}{OEW+PL_2}}. \label{eq:K_from_pr}
+\end{equation}
+\idea{\Cref{eq:K_from_pr} da una forma de calibrar el modelo con datos públicos: el documento de características del A320 trae los diagramas de carga de pago--alcance del ceo y del neo \cite{airbus_ac_a320}. De ellos sale la $K$ de cada avión, y su cociente mide la mejora de $V(L/D)/\mathrm{TSFC}$ separada del efecto del peso, que es justo la descomposición de la pregunta 1.}
+
+\Cref{tab:pr_airbus} recoge los puntos de los diagramas de Airbus, leídos de los trazos vectoriales de las figuras \cite{airbus_ac_2023}; están guardados en \texttt{config/reference/a320\_airbus\_ac.yaml}.
+
+\begin{table}[h]
+\centering
+\caption{Diagramas carga de pago--alcance de Airbus (ISA). Carga de pago en t, alcance en NM.}\label{tab:pr_airbus}
+\small
+\begin{tabular}{llccc}
+\toprule
+Avión & MTOW & A & B & C \\
+\midrule
+A320ceo, sharklets & \num{73500}~kg & (18,04; 1738) & (11,62; 3128) & --- \\
+A320ceo, sharklets & \num{78000}~kg & (19,55; 2201) & (16,06; 2920) & (0; 3774) \\
+A320ceo, aletas & \num{78000}~kg & (19,73; 2115) & (16,19; 2810) & (0; 3667) \\
+A320neo & \num{73500}~kg & (17,72; 1709) & (9,86; 3717) & --- \\
+A320neo & \num{79000}~kg & (19,28; 2450) & (15,13; 3416) & (0; 4292) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Con las variantes básicas de \num{73500}~kg, cuyo MZFW se conoce (\num{60500} y \num{62800}~kg), y suponiendo que el punto A está limitado por el MZFW, el peso en vacío implícito es de \num{\ValOEWceo}~t en el ceo y \num{\ValOEWneo}~t en el neo, y \cref{eq:K_from_pr} da $K=\num{\ValKceo}$~NM para el ceo con sharklets y $K=\num{\ValKneo}$~NM para el neo: un \num{\ValKratio}\,\% más. Es la mejora del factor $V(L/D)/\mathrm{TSFC}$ separada del peso, y cae en el rango esperado del 15--20\,\%. Es una primera calibración: depende de la hipótesis sobre el punto A, de que los dos diagramas usen las mismas reservas, y de la lectura de las figuras.
+
+Los apuntes muestran también cómo se deforma el diagrama al cambiar cada peso: un OEW mayor baja el tramo A--B y reduce el alcance a carga máxima; un MTOW mayor alarga el tramo B; más capacidad de combustible desplaza el punto C\src{UPM-AAF}. El neo cambia a la vez $K$ (motor), OEW (motor más pesado) y MLW y MZFW (\cref{tab:datos}), así que su diagrama es un buen caso para interpretar cada efecto.
+
+%======================================================================
+\section{Restricciones}\label{sec:restr}
+Las restricciones son lo que hace que el óptimo sea realista. \Cref{tab:restr} las reúne; las subsecciones dan su forma.
+
+\begin{table}[h]
+\centering
+\caption{Restricciones del problema. CAS: velocidad calibrada.}\label{tab:restr}
+\small
+\begin{tabularx}{\linewidth}{lYl}
+\toprule
+Restricción & Forma & Fuente \\
+\midrule
+2.º segmento, motor inoperativo & gradiente $\ge2{,}4$\,\% (bimotor) a $V_2$, tren arriba & CS~25.121(b) \src{UPM-Cert} \\
+1.\textsuperscript{er} segmento & gradiente $>0$ (bimotor) a $V_{LOF}$, tren abajo & CS~25.121(a) \src{UPM-Cert} \\
+Despegue final & gradiente $\ge1{,}2$\,\% a $V_{FTO}$ & CS~25.121(c) \src{UPM-Cert} \\
+Subida en aproximación & gradiente $\ge2{,}1$\,\%, motor inoperativo, MLW & CS~25.121(d) \src{UPM-Cert} \\
+Subida en aterrizaje & gradiente $\ge3{,}2$\,\%, todos los motores & 25.119 \cite{cfr25_119} \\
+Velocidades de despegue & $V_2\ge1{,}13V_{SR}$; $V_{FTO}\ge1{,}18V_{SR}$ & CS~25.107 \src{UPM-Cert} \\
+Distancia de despegue & máx.(motor inop. hasta 35~ft; 115\,\% de la de todos los motores) & 25.113 \cite{cfr25_113} \\
+Aproximación & $V_{REF}\ge1{,}23\,V_{SR0}$ \rev; limita $w/S$ & CS~25.125 \\
+Factor de carga límite & $n=2{,}1+\frac{24\,000}{W+10\,000}$, entre 2,5 y 3,8 ($W$ en lb) & CS~25.337 \src{UPM-Cert} \\
+Factor de seguridad & 1,5 sobre la carga límite & CS~25.303 \src{UPM-Cert} \\
+Envergadura & $b\le36$~m (aeropuerto código C) & OACI Anexo 14 \src{TUM-ADA} \\
+Distancia góndola--suelo & $\ge$ valor del avión de referencia & \cref{sec:clearance} \\
+Volumen de combustible & combustible de misión $\le$ volumen del ala & \cref{sec:restr_geom} \\
+Bataneo & margen de 1,3\,g sobre el inicio del bataneo en crucero & \src{TUM-ADA} \\
+Mach máximo operativo & $M_{MO}=0{,}82$ (A320neo) & \cite{airbus_a320neo} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Prestaciones: el segundo segmento dimensiona el motor}
+En subida estabilizada con ángulo pequeño, $\gamma\simeq(T-D)/w$. Con un motor de dos parado queda la mitad del empuje total $T_{tot}$, de modo que
+\begin{equation}
+  \frac{T_{tot}}{w}\ \ge\ 2\left(\gamma_{min}+\frac{1}{L/D}\right),\qquad \gamma_{min}=0{,}024, \label{eq:2seg}
+\end{equation}
+evaluado a $V_2$, con flaps de despegue y tren arriba.
+Con $L/D\approx 10$ en configuración de despegue, sale $T_{tot}/w\gtrsim0{,}25$ a la velocidad $V_2$, y con la caída del empuje con la velocidad, algo más en estático. Esta restricción, no el crucero, suele fijar el tamaño del motor de un bimotor; por eso cualquier aumento de peso o de resistencia a baja velocidad empuja el motor hacia arriba y realimenta el problema.
+
+La aproximación limita la carga alar: a MLW, con $V_{REF}=1{,}23\,V_{SR0}$ y $V_{SR0}=\sqrt{2w/(\rho_0 S\,C_{L,max,L})}$,
+\begin{equation}
+  \frac wS\ \le\ \frac12\,\rho_0\,C_{L,max,L}\left(\frac{V_{REF}}{1{,}23}\right)^2 .
+\end{equation}
+Los apuntes de la UPM escriben las cuatro restricciones del dimensionado inicial en el plano $T_{to}/W_{to}$--$W_{to}/S_w$\src{UPM-AAF}:
+\begin{gather}
+  \text{despegue:}\quad \frac{T_{to}}{W_{to}}=\frac{K_{to}}{s_{to}}\,\frac{W_{to}/S_w}{\sigma\,C_{L,max,to}},\qquad
+  \text{aterrizaje:}\quad \frac{W_{to}}{S_w}=\frac{\sigma\,C_{L,max,l}\,s_l}{K_l}\,\frac{W_{to}}{W_l},\\
+  \text{2.º segmento:}\quad \frac{T_{to}}{W_{to}}=\frac{N_e}{N_e-1}\,\frac{T_{to,1e}}{T_{2,1e}}\,\frac{W_2}{W_{to}}\left(\gamma_2+\frac{1}{E_2}\right),\\
+  \text{crucero:}\quad \frac{T_{to}}{W_{to}}=\frac{T_{to}}{T}\left[\frac{\tfrac12\rho V^2C_{D0}}{W_{to}/S_w}+\left(\frac{W}{W_{to}}\right)^2\frac{2\,W_{to}/S_w}{\pi A\varphi\,\rho V^2}\right],
+\end{gather}
+donde $K_{to}$ y $K_l$ se ajustan con aviones semejantes y $E_2$ es la eficiencia aerodinámica en el segundo segmento. La segunda generaliza \cref{eq:2seg} a $N_e$ motores e incluye la caída de empuje y el peso consumido hasta el segundo segmento. Para el proyecto, $K_{to}$ y $K_l$ se calibrarán con las longitudes de pista del documento de características de Airbus \cite{airbus_ac_a320} \pend.
+
+Los coeficientes de sustentación máximos de \cref{tab:clmax} son los de los apuntes\src{UPM-AAF}; el A320 tiene flaps Fowler de una ranura y slats, de modo que su valor estará entre las filas de Fowler y de birranurado con slat. El incremento de cada dispositivo pasa del perfil al ala con $\Delta C_{L,max}=0{,}92\,(S_{fw}/S_w)\cos\Lambda_{1/4}\,\Delta c_{l,max}$.
+
+\begin{table}[h]
+\centering
+\caption{$C_{L,max}/\cos\Lambda_{1/4}$ según el dispositivo hipersustentador\src{UPM-AAF}.}\label{tab:clmax}
+\small
+\begin{tabular}{llcccc}
+\toprule
+\multicolumn{2}{c}{Dispositivo} & \multicolumn{2}{c}{Deflexión del flap} & \multicolumn{2}{c}{$C_{L,max}/\cos\Lambda_{1/4}$}\\
+Borde de salida & Borde de ataque & Despegue & Aterrizaje & Despegue & Aterrizaje \\
+\midrule
+Fowler & --- & $15^\circ$ & $40^\circ$ & 2,00--2,20 & 2,50--2,90 \\
+Birranurado & --- & $20^\circ$ & $50^\circ$ & 1,70--1,95 & 2,30--2,70 \\
+Birranurado & slat & $20^\circ$ & $50^\circ$ & 2,30--2,60 & 2,80--3,20 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Los apuntes señalan además una razón para preferir carga alar alta, aparte de la de peso: el incremento de factor de carga por ráfaga, $\Delta n=K_g\,\rho_0UV\,C_{L\alpha}/(2\,W/S_w)$, baja al subir $W/S_w$, lo que mejora el confort\src{UPM-AAF}.
+
+\subsection{Rangos de las variables de diseño}
+Los apuntes de diseño de alas dan los rangos habituales para un reactor en subsónico alto\src{UPM-AAF}, que sirven directamente como cotas $\underline x\le x\le\overline x$ del optimizador (\cref{tab:rangos}). Los criterios que los fijan son los mismos compromisos de este proyecto: el alargamiento mejora la eficiencia pero aumenta el momento flector y el peso; la flecha retrasa la divergencia pero baja $C_{L\alpha}$ y complica la estructura; el espesor aligera el ala y aumenta el volumen de combustible pero adelanta la divergencia.
+
+\begin{table}[h]
+\centering
+\caption{Rangos de diseño del ala para reactores en subsónico alto\src{UPM-AAF}.}\label{tab:rangos}
+\begin{tabular}{lc}
+\toprule
+Parámetro & Rango \\
+\midrule
+Alargamiento $A$ & 7--10 \\
+Flecha $\Lambda_{1/4}$ & preferiblemente $<30^\circ$ \\
+Espesor relativo $t/c$ & 10--12\,\% \\
+Estrechamiento $\lambda$ & 0,2--0,4 \\
+Torsión geométrica & $-3^\circ$ a $-6^\circ$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Velocidad y altitud de crucero}\label{sec:crucero}
+Cuando el Mach y la altitud de crucero entran como variables de diseño, el optimizador busca su óptimo a la vez que el del ala y el motor. Eso es lo correcto (el motor y el ala definen dónde vuela mejor el avión, \cref{sec:aero}), pero obliga a acotar el problema con los mismos criterios que se usan en operación.
+
+\begin{table}[h]
+\centering
+\caption{Cotas y restricciones de velocidad y altitud de crucero.}\label{tab:crucero}
+\small
+\begin{tabularx}{\linewidth}{lYl}
+\toprule
+Magnitud & Cota o restricción & Fuente \\
+\midrule
+Mach de crucero & $0{,}70\le M\le0{,}80$; restricción $M\le M_{MO}-0{,}02=0{,}80$ & \cite{tcds_a064}, \rev \\
+Velocidad máxima & $V_{MO}=350$~kt CAS: limita por debajo de la altitud de cruce entre CAS y Mach & \cite{tcds_a064} \\
+Altitud de crucero & FL290--FL390, en escalones de 1000~ft & \cite{rvsm_faa,tcds_a064} \\
+Techo certificado & \num{39100}~ft (\num{41000}~ft con la mod. 162744) & \cite{tcds_a064} \\
+Bataneo & margen de 1,3\,$g$: $C_{L,crucero}\le C_{L,buffet}(M)/1{,}3$ & \cite{airbus_sf_hamf,skybrary_hafo} \\
+Techo de empuje & empuje máximo de subida $\ge D+W\,\dot h_{min}/V$, con $\dot h_{min}\approx300$~ft/min \rev & \cite{skybrary_hafo} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Notas sobre cada cota:
+\begin{itemize}
+  \item \textbf{Mach.} El límite certificado es $M_{MO}=0{,}82$ \cite{tcds_a064}. En operación no se vuela pegado a él: el Mach económico de Airbus se limita a $M_{MO}-0{,}02$, que en la familia A320 es 0,80 (dato de fuente secundaria que cita a Airbus \rev). El A320 cruza típicamente a $M\approx0{,}78$ \rev. La cota inferior de 0,70 no es física, sino económica (punto siguiente).
+  \item \textbf{Por qué hace falta una cota inferior o un coste del tiempo.} Si el objetivo es solo el combustible, el optimizador tiende a velocidades bajas: el máximo de alcance específico está por debajo del Mach de operación. Los apuntes lo muestran con el Ce-Liner, cuyo óptimo con restricciones estaba en $M=0{,}71$ y FL310\src{TUM-ADA} \cite{tum_ada_l2}. En operación se vuela más deprisa porque el tiempo también cuesta. La velocidad de largo alcance se define como la que da el 99\,\% del alcance específico máximo y suele ser un 3--5\,\% más rápida \cite{wiki_cruise}. La velocidad ECON minimiza el coste con el índice de coste, que es el cociente entre coste del tiempo y coste del combustible \cite{wiki_cruise}. Hay dos formas de recogerlo en la MDO:
+  \begin{enumerate}
+    \item minimizar el combustible con una restricción de tiempo de bloque (o $M\ge M_{min}$);
+    \item minimizar un coste $C=c_f\,m_{fuel}+c_t\,t_{bloque}$, que es la forma del índice de coste.
+  \end{enumerate}
+  La segunda es más honesta, pero obliga a fijar el cociente $c_t/c_f$, que es una decisión de aerolínea.
+
+  \textbf{Decisión del proyecto.} El objetivo principal será el combustible de misión con una restricción de tiempo de bloque: $t_{bloque}\le t_{ref}$, con $t_{ref}$ el tiempo del avión de referencia volando la misma misión a $M=0{,}78$. Así se comparan diseños al mismo servicio para el pasajero y no hace falta inventar costes. Como estudio complementario se trazará el frente de Pareto combustible--tiempo, barriendo $t_{ref}$ ($\varepsilon$-restricción). Ese frente contiene todas las respuestas de la segunda forma: para cada índice de coste $c_t/c_f$, el óptimo de coste es el punto del frente donde la pendiente vale $\mathrm{d}m_{fuel}/\mathrm{d}t=-c_t/c_f$. Así el mismo cálculo responde a cualquier aerolínea, y el multiplicador de la restricción de tiempo es justamente el índice de coste implícito de cada diseño (\cref{sec:kkt}).
+  \item \textbf{Altitud.} Entre FL290 y FL410 la separación vertical reducida (RVSM) es de 1000~ft \cite{rvsm_faa}, así que en la práctica se vuela en niveles discretos y se sube por escalones. El techo certificado es de \num{39100}~ft. Las aerolíneas suelen volar entre unos \num{31000} y \num{38000}~ft \cite{wiki_cruise} \rev. En el modelo, la altitud puede tratarse como continua y redondearse al nivel más cercano al final.
+  \item \textbf{Restricciones activas de altitud.} La altitud óptima la limitan dos techos que dependen del peso: el de bataneo, que exige poder llegar a 1,3\,$g$ sin entrar en bataneo \cite{skybrary_hafo}, y el de empuje, que exige una velocidad ascensional residual mínima \cite{skybrary_hafo}. Por certificación, hasta $M_{MO}$ y a cualquier peso, el avión debe tener al menos 0,3\,$g$ de margen de bataneo \cite{airbus_sf_hamf}. Ambos son acoplamientos directos: el techo de empuje depende del motor (empuje a altitud y caída con el Mach) y el de bataneo del ala (carga alar, flecha, perfil).
+  \item \textbf{Crucero ascendente.} Breguet con $C_L$ constante supone que el avión sube a medida que pierde peso. Con niveles discretos, el modelo puede hacerse a altitud constante por tramos.
+\end{itemize}
+
+\idea{Con el Mach y la altitud libres, el optimizador ya no compara aviones a igual condición de vuelo: cada diseño vuela en su propio óptimo. Por eso hay que fijar con cuidado el objetivo (combustible o coste) y las cotas; si no, el «mejor» avión puede ser uno que vuela despacio y bajo.}
+
+\subsection{Diagrama de diseño}
+Las restricciones de prestaciones se dibujan en el plano $T/w$--$w/S$, el diagrama de diseño\src{TUM-EQ}: cada una es una curva y el espacio factible es la intersección. En la MDO del proyecto estas mismas desigualdades entran como restricciones $g_j(x)\le0$ del optimizador (\cref{sec:mdo}).
+
+\subsection{Estructura}\label{sec:restr_struct}
+Para un avión del peso del A320, la fórmula de CS~25.337 da el mínimo, $n_{lim}=2{,}5$, y el factor último es $N_z=1{,}5\times2{,}5=3{,}75$\src{UPM-Cert}. Las cargas de ráfaga (fórmula de Pratt, $\Delta n=K_g\rho_0U_{de}V\,C_{L\alpha}/(2w/S)$ con $K_g=0{,}88\mu/(5{,}3+\mu)$) pueden superar a la maniobra en alas de carga alar baja\src{UPM-Cert}; en este proyecto se comprobará cuál manda al cambiar $S$ y $AR$.
+
+\subsection{Distancia de la góndola al suelo}\label{sec:clearance}
+Es la restricción geométrica central de la pregunta 2. Con un fan de 78 pulgadas en lugar de 68, el punto más bajo de la góndola pasó de 0,568--0,592~m (CFM56-5B) a 0,46--0,47~m (LEAP-1A) con el avión a su peso máximo de rampa, según la sección 2-3 del documento de características de Airbus \cite{airbus_ac_2023}; en vacío, de 0,672~m a 0,56~m. El neo perdió unos 11~cm de margen, y esa es la referencia para $h_{min}$. Un modelo mínimo:
+\begin{equation}
+  h_{clear}=h_{ala}(y_{mot})-\Delta h_{\text{pilón}}-\tfrac12 D_{nac}\ \ge\ h_{min},\qquad D_{nac}\approx1{,}22\,D_{fan},
+\end{equation}
+donde la altura del ala en la posición del motor depende del tren y del diedro. Esta restricción es la que hace que un óptimo de BPR \emph{sin restricciones} pueda no ser alcanzable: si queda activa, el multiplicador de Lagrange asociado dice cuánto alcance compraría cada centímetro de tren más alto (\cref{sec:kkt}).
+
+\subsection{Otras restricciones geométricas y operativas}\label{sec:restr_geom}
+\begin{itemize}
+  \item \textbf{Envergadura.} Los aeropuertos de código C limitan la envergadura a 36~m; los apuntes lo usan como requisito de alto nivel\src{TUM-ADA} \cite{tum_ada_l2}. El A320 con sharklets mide 35,80~m \cite{airbus_ac_a320}: está prácticamente en el límite, y eso condiciona cualquier aumento de alargamiento.
+  \item \textbf{Volumen de combustible.} El volumen disponible escala como $S^{1{,}5}AR^{-0{,}5}(t/c)$ (correlación de Torenbeek \cite{torenbeek1982} \rev). Un ala más fina o más pequeña puede no llevar el combustible de la misión.
+  \item \textbf{Bataneo.} El crucero debe mantener un margen de 1,3\,g sobre el inicio del bataneo, como en los estudios de los apuntes\src{TUM-ADA} \cite{tum_ada_l3}: $C_{L,crucero}\le C_{L,buffet}/1{,}3$.
+  \item \textbf{Control con un motor parado.} La cola vertical se dimensiona con el coeficiente de volumen $S_vl_v/(S_wb)$ y con su función principal en un bimotor: compensar el momento de guiñada de un motor parado a la velocidad mínima de control\src{UPM-AAF}. Si el motor nuevo tiene más empuje o va más separado del plano de simetría, la cola o la $V_{MC}$ cambian. En el A320neo el empuje es similar, así que queda como comprobación.
+  \item \textbf{Centrado y estabilidad.} El margen estático de un avión de transporte está entre el $-5$ y el $-10$\,\% de la cuerda media\src{TUM-ADA} \cite{tum_ada_atr}. Motores más pesados adelantan el centro de gravedad y cambian la carga de cola. Queda fuera de las primeras fases, pero es un acoplamiento real.
+\end{itemize}
+
+%======================================================================
+\section{Optimización multidisciplinar}\label{sec:mdo}
+Las bases son el libro de Martins y Ning \cite{martins2022}, de descarga gratuita, y la asignatura de optimización del máster de la ETSIAE\src{UPM-TOC} \cite{upm_toc}, que sigue el mismo libro y el de Nocedal y Wright \cite{nocedal2006}. El trabajo del grupo~18 sobre Starship \cite{g18_starship} sirve de ejemplo resuelto: es otro vehículo, pero los problemas numéricos que encontraron son los que aparecerán aquí.
+
+\subsection{El proceso}\label{sec:mdo_proceso}
+La asignatura propone un flujo de nueve pasos\src{UPM-TOC}: (1) requisitos; (2) variables de diseño, objetivos y restricciones; (3) descomposición en módulos; (4) modelo de cada módulo, ejecutable por separado; (5) integración; (6) validación con un caso conocido; (7) exploración del espacio de diseño (DoE) para ver qué variables pesan; (8) optimización formal; y (9) análisis post-óptimo: sensibilidades, multiplicadores e incertidumbre. Se itera entre los pasos 1 y 8 cuando el optimizador devuelve algo insensato o nada.
+
+Dos herramientas de los pasos 2 y 3 que conviene escribir antes de programar:
+\begin{itemize}
+  \item \textbf{Tabla maestra}: cada símbolo con su unidad y su papel (variable de diseño, restricción, objetivo, variable dependiente o parámetro fijo). En el proyecto: BPR, $S$, $AR$, $\Lambda$, $t/c$, $M$, $h$ son variables de diseño; carga de pago, alcance de diseño y tecnología del motor son parámetros; $D_{fan}$, $L/D$, TSFC y $w_{OE}$ son dependientes.
+  \item \textbf{Matriz de influencia}: qué variable afecta a qué objetivo y restricción. Sirve para detectar variables que no influyen en nada (fuera) y restricciones que ninguna variable puede mover (mal planteadas).
+\end{itemize}
+Un mismo requisito puede ser objetivo o restricción, y las dos formulaciones dan diseños distintos\src{UPM-TOC}. Es lo que se decidió para el tiempo de bloque en \cref{sec:crucero}.
+
+La asignatura distingue también dos tipos de diseño: \emph{incremental}, cerca de un diseño conocido, con métodos locales y modelos de más fidelidad; y \emph{conceptual}, lejos de cualquier referencia, con métodos globales y modelos baratos. Las preguntas 1 y 2 del proyecto son incrementales (el ceo es el punto de partida); la 3 es conceptual y pide explorar antes de optimizar.
+
+\subsection{Formulación}
+\begin{equation}
+  \min_{x}\ f(x)\quad\text{s.a.}\quad g_j(x)\le0,\ \ h_k(x)=0,\ \ \underline x\le x\le\overline x. \label{eq:opt}
+\end{equation}
+En el proyecto, $f=-R$ (o el combustible de misión), $x$ son las variables de diseño (BPR, $S$, $AR$, $t/c$, $\Lambda$, Mach y altitud de crucero, estas dos con las cotas de \cref{sec:crucero}) y $g_j$ son las restricciones de \cref{tab:restr}.
+
+Hay tres tipos de variables que no se deben confundir:
+\begin{itemize}
+  \item \textbf{De diseño} $x$: las elige el optimizador.
+  \item \textbf{De estado} $u_i$: las calcula cada disciplina resolviendo sus ecuaciones (residuos $r_i(x,u_i)=0$).
+  \item \textbf{De acoplamiento} $y_{ij}$: salidas de una disciplina que son entradas de otra (el MTOW que sale de pesos y entra en aerodinámica, el empuje requerido que sale de aerodinámica y entra en propulsión).
+\end{itemize}
+
+\subsection{El análisis multidisciplinar (MDA)}
+Evaluar un solo diseño exige que las disciplinas sean consistentes entre sí: cada salida de acoplamiento debe coincidir con la entrada que supuso la otra disciplina. \Cref{fig:coupling} muestra el bucle del proyecto.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=1.1cm and 1.4cm, every node/.style={font=\small},
+  disc/.style={draw, rounded corners=2pt, fill=blue!6, minimum width=2.6cm, minimum height=0.9cm, align=center},
+  arr/.style={-{Stealth[length=2mm]}, thick}]
+  \node[disc] (aero) {Aerodinámica\\ $C_D,\ L/D$};
+  \node[disc, right=4.2cm of aero] (prop) {Propulsión\\ TSFC, $D_{fan}$, $W_{mot}$};
+  \node[disc, below=2.2cm of prop] (wts) {Pesos\\ $w_{OE},\ w_{TO}$};
+  \node[disc, below=2.2cm of aero] (mis) {Misión\\ $R$, combustible};
+  \draw[arr] (aero) -- node[above]{$T_{req}=D$} (prop);
+  \draw[arr] (prop) -- node[right, align=left]{$W_{mot},\ D_{nac}$} (wts);
+  \draw[arr] (wts) -- node[below]{$w_{TO}$} (mis);
+  \draw[arr] (wts.north west) -- node[right, pos=0.12, xshift=2pt]{$w\Rightarrow C_L$} (aero.south east);
+  \draw[arr] (prop.south west) -- node[left, pos=0.12, xshift=-2pt]{TSFC} (mis.north east);
+  \draw[arr] (aero) -- node[left]{$L/D$} (mis);
+  \draw[arr, dashed] (prop.north) .. controls +(0,1) and +(0,1) .. node[above]{$D_{nac}\Rightarrow C_{D0}$} (aero.north);
+  \draw[arr, dashed] (mis.west) .. controls +(-1.2,0) and +(-1.2,0) .. node[left, align=right]{$w_{fuel}$\\$\Rightarrow w_{TO}$} (aero.west);
+\end{tikzpicture}
+\caption{Acoplamientos del problema. Las flechas discontinuas son las realimentaciones que cierran el bucle: la góndola cambia la resistencia y el combustible cambia el peso, que cambia el $C_L$ y el empuje requerido.}\label{fig:coupling}
+\end{figure}
+
+Resolver el MDA es resolver un sistema no lineal $y=F(y)$ en las variables de acoplamiento. Los métodos básicos son:
+\begin{itemize}
+  \item \textbf{Gauss--Seidel no lineal}: se evalúan las disciplinas en orden, cada una con los datos más recientes, hasta que el cambio es menor que una tolerancia. Es la iteración de punto fijo, converge si la aplicación es contractiva y es lo primero que se implementará.
+  \item \textbf{Jacobi}: igual, pero todas las disciplinas con los datos de la iteración anterior; se paraleliza pero converge más despacio.
+  \item \textbf{Newton}: resuelve $r(y)=y-F(y)=0$ con el jacobiano de los acoplamientos; converge cuadráticamente cerca de la solución y necesita derivadas.
+  \item \textbf{Broyden}: Newton con el jacobiano aproximado por actualizaciones de secante, sin derivadas. En el trabajo de Starship cerró los dos lazos del problema con una mediana de 9 simulaciones por punto, frente a 22 con iteración simple \cite{g18_starship}. Es la opción natural si Gauss--Seidel converge despacio.
+\end{itemize}
+La matriz de estructura de diseño (DSM) o diagrama N$^2$ coloca las disciplinas en la diagonal y los acoplamientos fuera: lo que queda por debajo de la diagonal son realimentaciones, y cada una obliga a iterar. Reordenar los módulos para reducirlas acelera el MDA \cite{martins2022}\src{UPM-TOC}; en Starship, once bloques pasaron de 12 a 8 realimentaciones \cite{g18_starship}. Cada módulo debe tener mucho acoplamiento interno y poco externo, una entrada y una salida, y poder probarse aislado con datos ficticios; después se integran uno a uno siguiendo la diagonal del N$^2$\src{UPM-TOC}. Es justo la estructura de \texttt{Discipline} prevista para el núcleo del proyecto.
+
+\subsection{Arquitecturas: MDF e IDF}
+\begin{itemize}
+  \item \textbf{MDF} (\emph{multidisciplinary feasible}): el optimizador solo ve $x$, y en cada evaluación se resuelve el MDA completo. Cada punto que visita es consistente, así que si se para antes de tiempo el diseño es válido. Es la arquitectura más sencilla de entender y la primera del proyecto.
+  \item \textbf{IDF} (\emph{individual discipline feasible}): el optimizador ve también copias de las variables de acoplamiento $\hat y$ y añade restricciones de consistencia $\hat y_{ij}-y_{ij}(x,\hat y)=0$. Las disciplinas se evalúan una vez por iteración, sin bucle interno, y la consistencia solo se alcanza en el óptimo.
+\end{itemize}
+Comparar ambas en el mismo problema (número de evaluaciones, robustez, tiempo) es uno de los objetivos de aprendizaje de la fase 4.
+
+\subsection{Derivadas}
+Los optimizadores basados en gradiente (SLSQP, IPOPT) necesitan $\mathrm{d}f/\mathrm{d}x$ y $\mathrm{d}g/\mathrm{d}x$ a través del MDA:
+\begin{itemize}
+  \item \textbf{Diferencias finitas}: $f'(x)\approx[f(x+h)-f(x)]/h$; el error de truncamiento es $O(h)$ y el de cancelación es $O(\varepsilon/h)$, así que hay un $h$ óptimo y la precisión es limitada, peor aún con un MDA convergido solo hasta una tolerancia.
+  \item \textbf{Paso complejo}: $f'(x)\approx\mathrm{Im}[f(x+ih)]/h$, sin cancelación; permite $h=10^{-30}$ y da derivadas exactas a precisión de máquina si el código acepta números complejos.
+  \item \textbf{Analíticas}: método directo (coste proporcional al número de variables de diseño) o adjunto (proporcional al número de funciones). Para sistemas acoplados se resuelve el sistema lineal de las derivadas acopladas en lugar de derivar el bucle. Es lo que hacen OpenMDAO y OpenAeroStruct \cite{jasa2018}.
+\end{itemize}
+
+\subsection{Algoritmos con gradiente}
+Sin restricciones, cada iteración elige una dirección $p_k$ y un paso $\alpha_k$\src{UPM-TOC} \cite{upm_toc}:
+\begin{itemize}
+  \item \textbf{Dirección}: máximo descenso ($-\nabla f$, lento si la curvatura cambia mucho entre direcciones), gradiente conjugado, Newton ($H p=-\nabla f$) o cuasi-Newton, que aproxima el hessiano con la ecuación secante $\tilde H_{k+1}s_k=y_k$, $y_k=\nabla f_{k+1}-\nabla f_k$. La actualización BFGS es la más eficaz y la que usan SLSQP y \texttt{fminunc}.
+  \item \textbf{Globalización}: búsqueda lineal con las condiciones de Wolfe (descenso suficiente con $c_1\approx10^{-4}$ y curvatura con $c_1<c_2<1$) o región de confianza, que minimiza el modelo cuadrático dentro de un radio que crece o encoge según el cociente entre la reducción real y la prevista.
+\end{itemize}
+Con restricciones, SQP aplica el método de Newton a las condiciones KKT: en cada iteración resuelve un problema cuadrático con el lagrangiano aproximado y las restricciones linealizadas, y trata las desigualdades con un conjunto activo de trabajo. Los métodos de punto interior (IPOPT) sustituyen las desigualdades por variables de holgura con una barrera logarítmica\src{UPM-TOC}. SLSQP es la primera opción del proyecto: pocas variables, restricciones no lineales y derivadas baratas.
+
+\subsection{Condiciones de optimalidad y multiplicadores}\label{sec:kkt}
+En un óptimo con restricciones se cumplen las condiciones KKT:
+\begin{equation}
+  \nabla f+\sum_j\lambda_j\nabla g_j+\sum_k\mu_k\nabla h_k=0,\qquad \lambda_j\ge0,\qquad \lambda_jg_j=0.
+\end{equation}
+Son necesarias si se cumple una cualificación de restricciones, normalmente la independencia lineal de los gradientes de las restricciones activas (LICQ), que además hace únicos los multiplicadores. No son suficientes: hace falta que el hessiano del lagrangiano sea definido positivo en las direcciones del cono crítico\src{UPM-TOC} \cite{upm_toc}. La asignatura escribe las desigualdades como $c_i\ge0$ y el lagrangiano como $f-\sum\lambda_ic_i$; con $g=-c$ es la misma condición. Los signos de los multiplicadores de igualdad no tienen significado físico; los de desigualdad deben ser no negativos, y uno negativo indica que esa restricción no debería estar activa.
+
+El multiplicador $\lambda_j$ de una restricción activa es la sensibilidad del objetivo óptimo a relajarla: $\mathrm{d}f^*/\mathrm{d}c_j=-\lambda_j$ para $g_j\le c_j$. Si el desplazamiento se mide como distancia en el espacio de diseño, el factor es $\lambda_j\lVert\nabla g_j\rVert$\src{UPM-TOC}. En Starship, la reserva de combustible de la nave tenía $\lambda=0{,}877$ y la presión dinámica máxima $0{,}402$: la primera es la que más vale relajar \cite{g18_starship}. Comprobar que el residuo de KKT es pequeño y los signos correctos es el test de que el óptimo es de verdad un óptimo. Es la herramienta para responder preguntas de diseño como «cuánto alcance vale un centímetro más de distancia al suelo» o «cuánto cuesta el límite de 36~m de envergadura».
+
+\idea{El valor de una MDO no es solo el punto óptimo: son los multiplicadores. Dicen qué restricción manda y cuánto vale moverla, que es lo que un ingeniero de diseño quiere saber.}
+
+\subsection{Óptimo local y óptimo global}
+SLSQP es local: converge deprisa desde un buen arranque y no garantiza nada fuera de él. La asignatura y el trabajo de Starship coinciden en el reparto\src{UPM-TOC} \cite{upm_toc,g18_starship}:
+\begin{enumerate}
+  \item \textbf{DoE} (hipercubo latino u otro muestreo) para ordenar las variables por su efecto y elegir el punto de arranque. En Starship, de 300 puntos solo uno era factible: el DoE también dice cuánto espacio factible hay.
+  \item \textbf{Multiarranque} del método de gradiente. La dispersión de los óptimos mide lo plano que es el valle: en Starship, 10 arranques acabaron dentro de 5~t sobre 4460~t.
+  \item \textbf{Heurísticos} (algoritmo genético, evolución diferencial, enjambre de partículas) solo para comprobar que no hay un óptimo mejor en otra región; costaron de 3 a 18 veces más evaluaciones para llegar a menos del 1,2\,\%.
+\end{enumerate}
+Una variable entera (allí el número de motores) se trata mejor enumerando sus valores y optimizando las continuas para cada uno que metiéndola en un heurístico.
+
+\subsection{Varios objetivos}
+Alcance, peso al despegue y ruido compiten. Un punto es eficiente (óptimo de Pareto) si no se puede mejorar un objetivo sin empeorar otro; el frente de Pareto es la imagen de esos puntos en el espacio de objetivos\src{UPM-TOC}. Tres formas de obtenerlo:
+\begin{itemize}
+  \item \textbf{Suma ponderada}, $\min\,w f_1+(1-w)f_2$: sencilla, pero no encuentra las partes no convexas del frente y reparte mal los puntos.
+  \item \textbf{$\varepsilon$-restricción}, $\min f_1$ con $f_2\le\varepsilon$: encuentra todo el frente y cada punto trae su multiplicador, que es la pendiente del frente. Es la elegida en \cref{sec:crucero}. Cuidado con encadenar los puntos por continuación: en Starship una cadena quedó atrapada en un mínimo local \cite{g18_starship}.
+  \item \textbf{NSGA-II} (\texttt{gamultiobj} en MATLAB, \texttt{pymoo} en Python): población clasificada por frentes de no dominancia y distancia de aglomeración. Encuentra frentes no conexos, pero el resultado necesita un pulido final con gradiente.
+\end{itemize}
+La asignatura usa un ejemplo muy cercano al proyecto \cite{brooks2020}: optimización aeroestructural de un ala con $f=\beta\,\mathrm{FB}+(1-\beta)\,\mathrm{ZFW}$, donde el combustible sale de Breguet como $\mathrm{FB}=\mathrm{ZFW}\left[\exp\!\left(\frac{R\,\mathrm{TSFC}}{V\,(L/D)}\right)-1\right]$. El combustible y el peso sin combustible hacen allí de sustitutos del coste directo de operación y del coste de adquisición. Es el compromiso combustible--peso del proyecto con otra variable de diseño.
+
+\subsection{Buenas prácticas}
+Escalar variables, objetivo y restricciones a magnitudes de orden unidad; empezar por un problema de juguete con solución conocida, como el problema de Sellar \cite{sellar1996}, antes que el avión; comprobar las derivadas contra diferencias finitas; y verificar que el MDA converge en todo el espacio de diseño antes de optimizar.
+
+El trabajo de Starship añade cinco lecciones prácticas que valen tal cual aquí \cite{g18_starship}:
+\begin{itemize}
+  \item \textbf{Escalado}: en unidades SI, SLSQP se paró en un punto peor (4486~t) \emph{indicando convergencia}. Un óptimo que depende de las unidades no es un óptimo.
+  \item \textbf{Paso de las diferencias finitas}: barrer el paso y elegir uno dentro de la meseta en que la derivada no cambia (allí entre $10^{-7}$ y $10^{-3}$ del rango de cada variable), lejos del truncamiento y del ruido del MDA.
+  \item \textbf{Funciones suaves}: un máximo a lo largo de la misión (presión dinámica, carga) no es derivable; se sustituye por un agregado suave como Kreisselmeier--Steinhauser (KS). En el avión pasa lo mismo con el máximo de un perfil de esfuerzos o con un mínimo de distancia al suelo en varias configuraciones.
+  \item \textbf{Validación cruzada}: validar con otro vehículo sin reajustar nada (allí el Falcon~9, con un 8,9\,\% de error). Aquí, el A321ceo/neo con los mismos parámetros calibrados en el A320.
+  \item \textbf{Alcance del resultado}: decir qué no demuestra el modelo. Un óptimo en el borde del rango estudiado es una cota, no un resultado.
+\end{itemize}
+
+\subsection{Herramientas}
+OpenMDAO es el entorno de código abierto de la NASA para MDO, con derivadas acopladas, solvers no lineales y drivers; su última versión publicada es la 3.43.0, de mayo de 2026 \cite{openmdao}. OpenAeroStruct resuelve la optimización aeroestructural de un ala con VLM y elementos finitos de viga y usa justo Breguet para el combustible \cite{jasa2018}. AeroSandbox es una alternativa con diferenciación automática \cite{aerosandbox}. El plan del proyecto es escribir primero un núcleo propio pequeño (para entender) y después reproducirlo en OpenMDAO (para comparar).
+
+%======================================================================
+\section{El caso A320ceo--A320neo}\label{sec:caso}
+
+\subsection{Datos de referencia}
+\begin{table}[h]
+\centering
+\caption{Pareja de referencia: A320-214 (CFM56-5B4) y A320-251N (LEAP-1A26). Datos oficiales verificados el 14/12/2026 salvo los marcados.}\label{tab:datos}
+\footnotesize
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.6cm}Y}
+\toprule
+Magnitud & A320ceo & A320neo & Fuente \\
+\midrule
+Motor & CFM56-5B4 (o -5B4/2) & LEAP-1A26 & \cite{tcds_a064} \\
+Empuje de despegue & \num{12010}~daN (-5B4/P) & \num{26000}~lbf \rev & \cite{tcds_cfm56_5b,ac2021} \\
+BPR & 5,7 & 11,0 & \cite{ac2021} \\
+Diámetro de fan & 68,3~in & 78~in & \cite{ac2019} \\
+Peso del motor & \num{2454.8}~kg (seco) & \num{2990}~kg (con aceite y combustible) & \cite{tcds_cfm56_5b,tcds_leap1a} \\
+Longitud / altura total & \multicolumn{2}{c}{37,57~m / 11,76~m} & \cite{airbus_a320neo,airbus_a320ceo} \\
+Anchura de fuselaje / cabina & \multicolumn{2}{c}{3,95~m / 3,70~m} & \cite{airbus_a320neo,airbus_a320ceo} \\
+Vía / batalla & \multicolumn{2}{c}{7,59~m / 12,64~m} & \cite{airbus_a320neo,airbus_a320ceo} \\
+Envergadura & 34,10~m (aletas); 35,80~m (sharklets) & 35,80~m & \cite{airbus_ac_a320,airbus_a320ceo} \\
+Superficie alar de referencia & \multicolumn{2}{c}{122,4~m$^2$} & \cite{airbus_ata57,jenkinson1999} \\
+Envergadura del ala sin puntas / alargamiento & \multicolumn{2}{c}{33,91~m / 9,40} & \cite{jenkinson1999,airbus_ata57} \\
+Cuerdas raíz / quiebro / punta; CMA & \multicolumn{2}{c}{6,07 / 3,76 / 1,50~m; 4,19~m} & \cite{airbus_ata57} \\
+Estrechamiento / flecha en $c/4$ & \multicolumn{2}{c}{0,25 / 24°58$'$} & \cite{airbus_ata57,lh_ata57} \\
+Espesor relativo raíz / quiebro / punta & \multicolumn{2}{c}{15,15 / 11,75 / 10,84\,\% (medio 11,9\,\%)} & \cite{airbus_ata57,lh_ata57} \\
+MTOW / MLW / MZFW, variante básica & \num{73500} / \num{64500} / \num{60500}~kg & \num{73500} / \num{66300} / \num{62800}~kg & \cite{airbus_ac_a320} (WV000, WV050) \\
+MTOW / MLW / MZFW, máximos & \num{78000} / \num{66000} / \num{62500}~kg & \num{79000} / \num{68400} / \num{65300}~kg & \cite{tcds_a064,airbus_a320ceo,airbus_a320neo} \\
+Combustible utilizable, 3 depósitos & \num{23859}--\num{24209}~l & \num{23725}~l & \cite{tcds_a064,airbus_ac_a320} \\
+$M_{MO}$ / $V_{MO}$ & \multicolumn{2}{c}{0,82 / 350~kt} & \cite{tcds_a064} \\
+Altitud máxima de operación & \multicolumn{2}{c}{\num{39100}~ft (\num{41000}~ft con la mod. 162744)} & \cite{tcds_a064} \\
+Velocidad final de aproximación & 136~kt a MLW de \num{66000}~kg & 131,5~kt a MLW de \num{67400}~kg & \cite{airbus_ac_2023} \\
+Alcance comercial & \num{6200}~km (3350~NM), con sharklets & \num{6300}~km (3400~NM) & \cite{airbus_a320ceo,airbus_a320neo} \\
+Asientos máx. / típicos 2 clases & 180 / 140--170 & 194 / 150--180 & \cite{airbus_a320ceo,airbus_a320neo} \\
+Distancia góndola--suelo, en vacío & 0,672~m & 0,56~m & \cite{airbus_ac_2023} \\
+Distancia góndola--suelo, a MRW & 0,568--0,592~m & 0,46--0,47~m & \cite{airbus_ac_2023} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sobre la mejora real: con datos de aerolínea de 2018, el LEAP consumió un 16,7\,\% menos de combustible por asiento y hora que el CFM56 en la flota de Frontier \cite{airinsight2019}; Airbus anuncia al menos un 20\,\% menos por asiento, pero esa cifra incluye la cabina más densa y los sharklets \cite{airbus_a320neo}. Para validar el modelo, la referencia útil es del orden del 15\,\% a igualdad de cabina, y conviene separar el efecto de los sharklets, que Airbus cifra en un 3,5\,\% en vuelos largos \rev.
+
+\subsection{Las tres preguntas como problemas de optimización}
+\begin{table}[h]
+\centering
+\caption{Formulación de las preguntas del proyecto.}\label{tab:preguntas}
+\footnotesize
+\begin{tabularx}{\linewidth}{lYYY}
+\toprule
+ & 1. Validación & 2. BPR óptimo & 3. Rediseño desde cero \\
+\midrule
+Modo & Avión fijo & Avión fijo & Avión de goma \\
+Variables & Ninguna (análisis) & BPR (y FPR, OPR si el ciclo lo permite) & BPR, $S$, $AR$, $t/c$, $\Lambda$, $M$, altitud \\
+Objetivo & Reproducir $\approx15$\,\% y descomponerlo & máx. $R$ a igual MTOW & mín. combustible a igual misión y $t_{bloque}\le t_{ref}$; frente de Pareto combustible--tiempo \\
+Restricciones & --- & góndola--suelo, 2.º segmento, MTOW & todas las de \cref{tab:restr} \\
+Lo que se aprende & MDA, calibración & KKT, multiplicadores & MDF frente a IDF, bola de nieve, Pareto \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+%======================================================================
+\section{Lo que falta y lo que hay que verificar}\label{sec:pend}
+\begin{itemize}
+  \item \rev{} OPR y $T_{t4}$ de crucero del CFM56-5B y del LEAP-1A en \cref{tab:ciclo}, y TSFC de crucero del CFM56-5B: estimaciones; buscar datos publicados para calibrar.
+  \item \pend{} Curvas de longitud de pista del documento de características del A320 \cite{airbus_ac_2023} (páginas 169--183), para calibrar $K_{to}$ y $K_l$. Se pueden extraer de los trazos vectoriales igual que las de carga de pago--alcance.
+  \item \rev{} Parámetros $\Delta M$ y $n$ de la ley de resistencia de onda de la UPM.
+  \item \rev{} Ecuaciones de Raymer citadas de memoria (TSFC y peso del motor, factores de forma, fricción): contrastar con la edición del libro antes de programarlas.
+  \item \rev{} Distancia góndola--suelo de 0,56 y 0,46~m: fuente secundaria; contrastar con la sección 2-3 de \cite{airbus_ac_a320}.
+  \item \rev{} Empuje de despegue del LEAP-1A26: está en el certificado E.110, pero su tabla no se puede leer de forma fiable en texto.
+  \item \rev{} Velocidad ascensional residual de 300~ft/min para el techo de empuje, Mach típico de 0,78 y límite ECON de $M_{MO}-0{,}02$: fuentes secundarias.
+  \item \rev{} $V_{REF}\ge1{,}23V_{SR0}$ (CS~25.125) y la correlación de volumen de combustible de Torenbeek: de memoria.
+  \item \rev{} Efecto de los sharklets (3,5\,\% en vuelos de más de \num{2800}~km): dato de Airbus citado en fuentes secundarias.
+\end{itemize}
+
+%======================================================================
+\section{Resumen}
+El alcance de un reactor es el producto de un rendimiento propulsivo, una eficiencia aerodinámica y un logaritmo de pesos (\cref{eq:breguet_eta}), y las variables de diseño mueven los tres factores a la vez: el BPR baja la TSFC pero agranda la góndola, que pesa, resiste y se acerca al suelo; el alargamiento sube la $L/D$ pero pesa y choca con el límite de envergadura. La optimización multidisciplinar resuelve ese producto de forma consistente (MDA), lo optimiza respetando la certificación y la geometría (MDF o IDF) y, con los multiplicadores, dice qué restricción manda.
+
+Siguientes ampliaciones posibles: el ciclo del turbofán paso a paso con la notación de la UPM; las derivadas acopladas del MDA del proyecto escritas explícitamente; y el problema de Sellar resuelto a mano como primer ejercicio.
+
+%======================================================================
+\begin{thebibliography}{99}\small
+\bibitem{tum_ada_l1} M. Hornung, \emph{Aircraft Design Advanced}, lección 1 (Radical Aircraft Concepts). Cátedra de Diseño de Aeronaves, TUM, curso 2025.
+\bibitem{tum_ada_l2} M. Hornung, \emph{Aircraft Design Advanced}, lección 2 (Hybrid Electric Aircraft, parte 1). TUM, curso 2026.
+\bibitem{tum_ada_l3} M. Hornung, \emph{Aircraft Design Advanced}, lección 3 (Hybrid Electric Aircraft, parte 2). TUM, curso 2026.
+\bibitem{tum_ada_atr} Aircraft Design Advanced, \emph{Design Challenge 1: ATR 72-500 full-electric retrofit}, tutorías semanas 1 y 2. TUM, 2026.
+\bibitem{tum_fp} V. Gümmer, \emph{Flight Propulsion 1 and Gas Turbines}, capítulos 2--4 y 6 y formulario. Cátedra de Turbomáquinas y Propulsión, TUM, curso 2026.
+\bibitem{upm_toc} I. Gómez, M. Higuera, J. M. Perales, Á. Velázquez y J. M. Vega, \emph{Técnicas de Optimización y Control para el Diseño de Aerorreactores}: temas 1--3; M. Higuera y J. M. Perales, \emph{Unconstrained} y \emph{Constrained Gradient-Based Optimization}; M. Higuera, \emph{Optimización multiobjetivo}. Máster Universitario en Ingeniería Aeronáutica, ETSIAE, UPM, curso 2025--2026.
+\bibitem{g18_starship} D. Castillo García, C. Chatonnat-Losas, L. Á. Fraile Gervás y T. Herranz Pastora, \emph{Starship: optimización multidisciplinar del sistema Starship}, trabajo de la asignatura de optimización (grupo 18), ETSIAE, UPM, 2026.
+\bibitem{nocedal2006} J. Nocedal y S. J. Wright, \emph{Numerical Optimization}, 2.ª ed. Springer, 2006.
+\bibitem{brooks2020} T. R. Brooks, J. R. R. A. Martins y G. J. Kennedy, \emph{Aerostructural trade-offs for tow-steered composite wings}. Journal of Aircraft, 57(5):787--799, 2020. doi:10.2514/1.C035699.
+\bibitem{airbus_ata57} Airbus, \emph{A318/A319/A320/A321 (CFM56) ATA 57 Wings}, manual de formación, edición 1, 17 de julio de 2013 (copia en Scribd).
+\bibitem{lh_ata57} Lufthansa Technical Training, \emph{A319/A320/A321 ATA 51--57 Structures}, 57-00 Wings general (copia en pdfcoffee).
+\bibitem{jenkinson1999} L. R. Jenkinson, P. Simpkin y D. Rhodes, \emph{Civil Jet Aircraft Design}. Arnold, 1999; Data A, tabla 1 (web complementaria de Elsevier).
+\bibitem{tum_eq} Cátedra de Diseño de Aeronaves, \emph{Aircraft Design Exam: list of equations}. TUM.
+\bibitem{upm_aaf} \emph{Aeronaves de Ala Fija}, diapositivas de los temas 5 (polar), 6 (actuaciones de crucero), 8 (pesos), 9 (punto de diseño), 10 (carga de pago--alcance), 11--12 (diseño de alas), 13 (hipersustentadores) y 15--16 (colas). 4.º curso, ETSIAE, Universidad Politécnica de Madrid.
+\bibitem{roskam1986} J. Roskam, «Rapid sizing method for airplanes», \emph{Journal of Aircraft}, 23:554--560, 1986.
+\bibitem{upm_cert} J. M. Iglesias Rubio, apuntes de \emph{Certificación}, 4.º curso, ETSIAE, Universidad Politécnica de Madrid.
+\bibitem{martins2022} J. R. R. A. Martins y A. Ning, \emph{Engineering Design Optimization}. Cambridge University Press, 2022. doi:10.1017/9781108980647. PDF gratuito en \url{https://mdobook.github.io}.
+\bibitem{raymer2018} D. P. Raymer, \emph{Aircraft Design: A Conceptual Approach}, 6.ª ed. AIAA, 2018.
+\bibitem{torenbeek1982} E. Torenbeek, \emph{Synthesis of Subsonic Airplane Design}. Delft University Press, 1982.
+\bibitem{seitz2012} A. Seitz, O. Schmitz, A. T. Isikveren y M. Hornung, «Electrically powered propulsion: comparison and contrast to gas turbines», DLRK 2012, Berlín, ID 281358.
+\bibitem{guynn2009} M. D. Guynn et al., \emph{Engine Concept Study for an Advanced Single-Aisle Transport}, NASA/TM-2009-215784, 2009.
+\bibitem{guynn2014} M. D. Guynn, J. J. Berton, M. T. Tong y W. J. Haller, «Advanced single-aisle transport propulsion design options revisited», NASA NTRS 20140001089.
+\bibitem{jasa2018} J. P. Jasa, J. T. Hwang y J. R. R. A. Martins, «Open-source coupled aerostructural optimization using Python», \emph{Structural and Multidisciplinary Optimization}, 57(4):1815--1827, 2018.
+\bibitem{openmdao} OpenMDAO, documentación y notas de versión, \url{https://openmdao.org} (consultado el 14/12/2026).
+\bibitem{aerosandbox} P. D. Sharpe, \emph{AeroSandbox: A Differentiable Framework for Aircraft Design Optimization}, tesis de máster, MIT, 2021; código en \url{https://github.com/peterdsharpe/AeroSandbox}.
+\bibitem{nita2012} M. Niță y D. Scholz, «Estimating the Oswald factor from basic aircraft geometrical parameters», DLRK 2012, Berlín. doi:10.48441/4427.2602.
+\bibitem{mason_transonic} W. H. Mason, \emph{Configuration Aerodynamics}, cap. 7 (Transonic Aerodynamics of Airfoils and Wings), Virginia Tech.
+\bibitem{sellar1996} R. S. Sellar, S. M. Batill y J. E. Renaud, «Response surface based, concurrent subspace optimization for multidisciplinary system design», AIAA 96-0714, 1996.
+\bibitem{airbus_ac_a320} Airbus, \emph{A320 Aircraft Characteristics: Airport and Maintenance Planning}, rev. 44, junio de 2024.
+\bibitem{airbus_ac_2023} Airbus, \emph{A320 Aircraft Characteristics: Airport and Maintenance Planning}, rev. 42, 1 de mayo de 2023, \url{https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf}; secciones 2-2, 2-3, 3-2 y 3-5 leídas el 14/12/2026.
+\bibitem{airbus_sf_hamf} Airbus, «High altitude manual flying», \emph{Safety First}, \url{https://safetyfirst.airbus.com/high-altitude-manual-flying/}.
+\bibitem{skybrary_hafo} SKYbrary, «High-altitude flight operations», \url{https://skybrary.aero/index.php/High_Altitude_Flight_Operations}.
+\bibitem{rvsm_faa} FAA, \emph{Reduced Vertical Separation Minimum (RVSM)}, \url{https://www.faa.gov/air_traffic/separation_standards/rvsm}; ICAO Doc 9574.
+\bibitem{wiki_cruise} «Cruise (aeronautics)», Wikipedia (consultada el 14/12/2026), con referencias a Boeing y Airbus.
+\bibitem{airbus_a320neo} Airbus, página del A320neo, \url{https://www.aircraft.airbus.com/en/aircraft/a320-family/a320neo} (consultada el 14/12/2026).
+\bibitem{tcds_a064} EASA, \emph{Type-Certificate Data Sheet EASA.A.064, Airbus A318/A319/A320/A321}, issue 60, 1 de octubre de 2025.
+\bibitem{airbus_a320ceo} Airbus, página del A320ceo, \url{https://aircraft.airbus.com/en/aircraft/a320/a320ceo} (consultada el 14/12/2026).
+\bibitem{tcds_cfm56_5b} UK CAA, \emph{Type-Certificate Data Sheet UK.TC.E.00105, CFM56-5B and CFM56-5C series engines}, issue 01, 2024.
+\bibitem{tcds_leap1a} EASA, \emph{Type-Certificate Data Sheet EASA.E.110, LEAP-1A \& LEAP-1C}, issue 13, 2024; y Japan Civil Aviation Bureau, \emph{TADS No. 778, LEAP-1A}, rev. 2, 2023.
+\bibitem{ac2019} Aircraft Commerce, «LEAP-1A and PW1100G maintenance», n.º 123, 2019.
+\bibitem{ac2021} Aircraft Commerce, «Fuel burn performance of the A320neo, A321neo, 737-8 and 737-9», n.º 137, 2021.
+\bibitem{airinsight2019} AirInsight, «Airbus A320neo family fuel burn numbers», 2019.
+\bibitem{airlinegeeks2017} AirlineGeeks, «The ‘neo’ kid in the fleet: what's new for the pilot?», 2017.
+\bibitem{cfr25_119} 14 CFR §25.119, \emph{Landing climb: all-engines-operating} (equivalente a CS~25.119).
+\bibitem{cfr25_113} 14 CFR §25.113, \emph{Takeoff distance and takeoff run} (equivalente a CS~25.113).
+\end{thebibliography}
+
+\end{document}
