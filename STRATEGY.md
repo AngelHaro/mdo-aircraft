@@ -1,20 +1,125 @@
 # Strategy
 
-Implementations in order, **one line per step issue**. The exact design of each step lives in its
-step spec (`plans/<issue>-<slug>.md`, written in a design session; method:
-`.jaro/method/METHOD.md`). Keep this file compact: no plans here. Source: blueprint v1.2,
-*Implementations* (issue order, gates and hours stay in the blueprint).
+Order of the work: one table per implementation, **one line per issue**, in the order of blueprint
+v1.3 (*Implementations* and *Issue order*). The exact design of each step lives in its step spec
+(`plans/<issue>-<slug>.md`, written in a design session; method: `.jaro/method/METHOD.md`). Keep this
+file compact: no plans here. Gates, freeze rules and hour estimates stay in the blueprint.
 
-| ID | Implementation | Done when | Depends | Step spec | Status |
-|---|---|---|---|---|---|
-| S0 | Environment and skeleton | repository on GitHub, CI green, Sphinx skeleton builds, Jaro installed, issues created | – | — | in progress |
-| S1 | MDO core | Sellar solved with MDF and IDF, every MDA solver tested | S0 | — | planned |
-| S2 | Common, data and geometry | ISA, loader and geometry tested; ceo clearance reproduced | S0 | — | planned |
-| S3 | Propulsion | cycle, sizing, weight and lapse tested; CFM56-like and LEAP-like engines reproduced | S2 | — | planned |
-| S4 | Aerodynamics, weights, mission, constraints | each discipline passes its standalone test | S2, S3 | — | planned |
-| S5 | Aircraft model and ceo calibration | gate G2 | S1, S4 | — | planned |
-| S6 | Question 1 | gate G3 | S5 | — | planned |
-| S7 | Question 2 (MVP) | gate G4 | S6 | — | planned |
-| S8 | Question 3: remodelled A320 | MDF vs IDF table and Pareto front produced; active identity bounds reported | S7 | — | planned |
-| S9 | OpenMDAO check | comparison table produced | S5 | — | planned |
-| S10 | Report, documentation, publication | gate G6 | S8, S9 | — | planned |
+Kinds: *step* is built by Jaro; *design* is a design session that writes the contract or step specs;
+*task* is done by Ángel. Status: `done`, `open` (GitHub issue open), `closed`, `in progress`.
+
+## S0 · Environment and skeleton (#4)
+
+Done when: repository on GitHub, CI green, Sphinx skeleton builds, Jaro installed, issues created. Depends on: –. Touches: `.github/`, `docs/sphinx/`, root files.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| — | task | Create the repository: delete the `.tgz` leftovers, `.venv`, `git init`, `gh repo create --private`, push | none | G0 | — | done |
+| — | task | Approve this blueprint (v1.1, 15 Dec 2026) | none | G0 | — | done |
+| #5 | task | `/jaro:init`; copy blueprint chapters into SPECIFICATIONS, AGENTS, STRATEGY, COMMANDS (`/daily:sphinx-docs` done in f5c17ac) | none | G0 | — | in progress |
+| — | task | `/daily:blueprint-to-issues` for all gates (PR #51) | none | G0 | — | done |
+| #6 | step | Runtime dependencies (numpy, scipy, pyyaml, matplotlib), optional extras `[moo]`, `[omdao]`, `results/` layout and ignore rules | #5 | G0 | — | open |
+
+## S1 · MDO core (#7)
+
+Done when: Sellar solved with MDF and IDF, every MDA solver tested. Depends on: S0. Touches: `src/mdo/core/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #8 | design (major) | Core contracts: `Variable`, `Discipline`, `Problem` YAML schema, `OptResult` | #5 | G1 | — | open |
+| #9 | step | Variables, disciplines, Gauss–Seidel and Jacobi MDA with N² feedback report; Sellar MDA test | #8, #6 | G1 | — | open |
+| #10 | step | Broyden and Newton MDA; `MDANotConverged`; convergence diagnostics | #9 | G1 | — | open |
+| #11 | step | MDF driver on SLSQP: scaling, FD step study, multistart, KKT residual and multipliers; Sellar MDF optimum | #9 | G1 | — | open |
+| #12 | step | IDF formulation; Sellar IDF optimum equals MDF | #11 | G1 | — | open |
+
+## S2 · Common, data and geometry (#13)
+
+Done when: ISA, loader and geometry tested; ceo clearance reproduced. Depends on: S0. Touches: `src/mdo/common/`, `config/reference/`, `geometry.py`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #14 | step | `mdo.common`: units, ISA to 20 km, constants, sourced YAML loader | #6 | G1 | — | open |
+| #15 | step | Reference YAMLs for ceo, neo, engines, mission and `a320_identity.yaml` (§1.5); loader rejects unsourced values | #14 | G1 | — | open |
+| #16 | step | Geometry: cranked wing (A320 root, kink, tip proportions scaled with $S$, $AR$), equivalent trapezoid, wetted areas, nacelle, clearance (eq. 44) calibrated to the ceo | #15 | G1 | — | open |
+
+## S3 · Propulsion (#17)
+
+Done when: cycle, sizing, weight and lapse tested; CFM56-like and LEAP-like engines reproduced. Depends on: S2. Touches: `propulsion/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #18 | step | Cycle module from the primer prototype; reproduces primer Table 3 | #14 | G1 | — | open |
+| #19 | design (minor) | Fan sizing condition and engine weight law: which condition, which exponent, dry-weight homogenisation | #18 | G1 | — | open |
+| #20 | step | Fan sizing, engine and nacelle weight, thrust lapse; propulsion discipline wrapper; CFM56-like 68.3 in reproduced, LEAP-like 78 in checked | #19, #9 | G1 | — | open |
+
+## S4 · Aerodynamics, weights, mission, constraints (#21)
+
+Done when: each discipline passes its standalone test. Depends on: S2, S3. Touches: `aero.py`, `weights.py`, `mission.py`, `performance.py`, `constraints.py`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #22 | step | Aerodynamics: build-up, Oswald, wave drag, polar, $C_{L,max}$, buffet onset; primer Table 4 ranges | #16 | G2 | — | open |
+| #23 | step | Weights: OEW split, Raymer wing weight, propulsion group, fixed and remodelled modes | #16, #20 | G2 | — | open |
+| #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | open |
+| #25 | step | Mission: Roskam fractions, Breguet cruise, reserves, payload–range A/B/C, $K$, block time | #22, #23, #24 | G2 | — | open |
+| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet, KS aggregation | #25 | G2 | — | open |
+
+## S5 · Aircraft model and ceo calibration (#27)
+
+Done when: gate G2. Depends on: S1, S4. Touches: `model.py`, `calibration.py`, `config/calibration/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #28 | design (major) | Calibration design: knobs, targets, identifiability, which data are kept for validation | #25 | G2 | — | open |
+| #29 | step | Aircraft model assembly (MDA of all disciplines), ceo and neo variants; convergence on a 5-level grid | #26, #10 | G2 | — | open |
+| #30 | step | Calibration routine and report; `config/calibration/ceo.yaml`; ceo within $\pm 3$ % | #28, #29 | G2 | — | open |
+
+## S6 · Question 1 (#31)
+
+Done when: gate G3. Depends on: S5. Touches: `studies/q1_validation/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | — | open |
+| #33 | step | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | — | open |
+
+## S7 · Question 2 (MVP) (#34)
+
+Done when: gate G4. Depends on: S6. Touches: `studies/q2_bpr/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #35 | design (major) | Question 2 formulation: objective, design mission, fixed engine technology, $h_{min}$ sweep | #32 | G4 | — | open |
+| #36 | step | BPR sweep and SLSQP multistart; active constraints, clearance multiplier (range per cm); figures | #35, #11 | G4 | — | open |
+| #37 | task | MVP review: read Q1 and Q2 results; go or change before question 3 | #33, #36 | G4 | — | open |
+
+## S8 · Question 3: remodelled A320 (#38)
+
+Done when: MDF vs IDF table and Pareto front produced; active identity bounds reported. Depends on: S7. Touches: `studies/q3_remodelled/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #39 | design (major) | Question 3 formulation: final bounds, remodelled mode, $t_{bloque}\le t_{ref}$, DoE plan | #37 | G5 | — | open |
+| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #39 | G5 | — | open |
+| #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | — | open |
+| #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | — | open |
+
+## S9 · OpenMDAO check (#43)
+
+Done when: comparison table produced. Depends on: S5. Touches: `src/mdo/omdao/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #44 | step | OpenMDAO components; Sellar and aircraft MDF; comparison table | #29, #12 | G5 | — | open |
+
+## S10 · Report, documentation, publication (#45)
+
+Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`.
+
+| Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
+|---|---|---|---|---|---|---|
+| #46 | step | A321ceo/neo cross-check with the A320 calibration | #30 | G6 | — | open |
+| #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
+| #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | open |
+| #49 | step | Technical report with figures from the studies | #48, #46 | G6 | — | open |
+| #50 | task | Publication: licence, copyright review of data and primer, consent of the Starship authors, make public | #49 | G6 | — | open |
