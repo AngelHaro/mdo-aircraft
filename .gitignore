@@ -28,3 +28,6 @@ results/
 
 # LaTeX builds of the knowledge primer
 docs/primer/build/
+.jaro/runs/
+.jaro/state/
+.env

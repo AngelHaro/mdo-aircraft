@@ -1,0 +1,306 @@
+"""Jaro projects of this environment, and the `jaro` command across them (1.1, B). 0 tokens.
+
+  projects.py list                         the registered projects (~/.jaro/projects.json)
+  projects.py add --path P [--name N]      register a repository (/jaro:init and /jaro:sync do it)
+  projects.py remove --name N
+  projects.py status                       per project: queued, in progress, blocked, open PRs,
+                                           whether its queue is running (GitHub REST, no model)
+  projects.py launch [args...]             what the `jaro` shell command runs:
+      jaro                    the queue of the repository you are in (as before)
+      jaro <texto>            idem, with the text for the queue ("solo el 12", "cloud", …)
+      jaro <proyecto> [texto] the queue of that project, from any folder
+      jaro <p1> <p2> …        one after the other: the preflight of each project first, with
+                              Ángel present; then the queues run in that order, never in parallel
+      jaro status             projects.py status
+
+The registry and the chain live in ~/.jaro/ (JARO_HOME overrides it), outside every repository.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+
+def home() -> Path:
+    d = Path(os.environ.get("JARO_HOME") or Path.home() / ".jaro")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _load(name: str) -> dict:
+    try:
+        return json.loads((home() / name).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(name: str, data: dict) -> None:
+    (home() / name).write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def registry() -> dict:
+    return _load("projects.json").get("projects", {})
+
+
+def add(path: Path, name: str = "") -> dict:
+    path = Path(path).resolve()
+    name = name or path.name
+    reg = registry()
+    for other, info in list(reg.items()):
+        if Path(info["path"]) == path and other != name:
+            del reg[other]  # one name per repository
+    reg[name] = {"path": str(path)}
+    _save("projects.json", {"projects": reg})
+    return {"ok": True, "name": name, "path": str(path)}
+
+
+def remove(name: str) -> dict:
+    reg = registry()
+    found = reg.pop(name, None)
+    _save("projects.json", {"projects": reg})
+    return {"ok": bool(found), "removed": name if found else None}
+
+
+def _repo_slug(path: Path) -> str:
+    url = subprocess.run(
+        ["git", "-C", str(path), "remote", "get-url", "origin"],
+        capture_output=True, text=True, check=False,
+    ).stdout.strip()  # fmt: skip
+    url = url.removesuffix(".git")
+    for sep in ("github.com/", "github.com:"):
+        if sep in url:
+            return url.split(sep, 1)[1]
+    return ""
+
+
+def _queue_running(path: Path) -> bool:
+    pid_f = path / ".jaro" / "runs" / "daemon.pid"
+    if not pid_f.exists():
+        return False
+    try:
+        pid = int(pid_f.read_text(encoding="utf-8").strip())
+    except ValueError:
+        return False
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from jaro_step import _alive
+
+    return _alive(pid)
+
+
+def _count(slug: str, label: str) -> int:
+    import gh_rest as gh
+
+    items = (
+        gh.api("GET", f"repos/{slug}/issues?state=open&labels={label}&per_page=100")
+        or []
+    )
+    return sum(1 for i in items if "pull_request" not in i)
+
+
+def status() -> dict:
+    rows = []
+    for name, info in sorted(registry().items()):
+        path = Path(info["path"])
+        row = {"project": name, "path": str(path), "exists": path.is_dir()}
+        if path.is_dir():
+            row["queue_running"] = _queue_running(path)
+            slug = _repo_slug(path)
+            try:
+                if slug:
+                    import gh_rest as gh
+
+                    row["queued"] = _count(slug, "queued")
+                    row["in_progress"] = _count(slug, "in-progress")
+                    row["blocked"] = _count(slug, "blocked-jaro")
+                    row["open_prs"] = len(
+                        gh.api("GET", f"repos/{slug}/pulls?state=open&per_page=100")
+                        or []
+                    )
+            except Exception as exc:  # noqa: BLE001 - one row's error never hides the others
+                row["error"] = str(exc)[:120]
+            try:
+                q = json.loads(
+                    (path / ".jaro/runs/queue.json").read_text(encoding="utf-8")
+                )
+                row["last_event"] = (q.get("log") or [{}])[-1].get("text", "")
+            except (OSError, ValueError):
+                pass
+        rows.append(row)
+    return {"ok": True, "projects": rows}
+
+
+# --------------------------------------------------------------------------- launching
+def _claude_env(root: Path) -> dict:
+    env = dict(os.environ)
+    env.update(
+        JARO_QUEUE_SESSION="1",
+        CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS="1",
+        CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX=f"jaro-{root.name}",
+    )
+    return env
+
+
+def _queue_session(root: Path, text: str) -> int:
+    """The interactive queue session (Sonnet, don't-ask mode) in `root`, as `jaro` always did."""
+    cmd = [
+        "claude",
+        "--model",
+        "sonnet",
+        "--permission-mode",
+        "dontAsk",
+        f"/jaro:queue {text}".strip(),
+    ]
+    return subprocess.call(cmd, cwd=root, env=_claude_env(root))
+
+
+def _git_root() -> Path | None:
+    out = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return (
+        Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
+    )
+
+
+def plan(args: list[str]) -> dict:
+    """What `jaro <args>` means: {'mode': 'status'|'here'|'one'|'chain', ...}."""
+    reg = registry()
+    if args[:1] == ["status"]:
+        return {"mode": "status"}
+    names = []
+    for a in args:
+        if a in reg and a not in names:
+            names.append(a)
+        else:
+            break
+    rest = " ".join(args[len(names) :])
+    if not names:
+        return {"mode": "here", "text": " ".join(args)}
+    if len(names) == 1:
+        return {
+            "mode": "one",
+            "project": names[0],
+            "path": reg[names[0]]["path"],
+            "text": rest,
+        }
+    return {
+        "mode": "chain",
+        "projects": [{"name": n, "path": reg[n]["path"]} for n in names],
+        "text": rest,
+    }
+
+
+def _python_for(root: Path) -> str:
+    try:
+        import re
+
+        cfg = (root / ".jaro" / "config.yml").read_text(encoding="utf-8")
+        m = re.search(r"(?m)^python_cmd:\s*['\"]?([^'\"\n#]+)", cfg)
+        if m:
+            return m.group(1).strip()
+    except OSError:
+        pass
+    return sys.executable
+
+
+def start_daemon(root: Path) -> dict:
+    """Start the queue process of a project whose run was prepared by its preflight."""
+    out = subprocess.run(
+        [_python_for(root), str(root / ".jaro" / "bin" / "jaro_queue.py"), "daemon", "start"],
+        cwd=root, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    try:
+        return json.loads(out.stdout or "{}")
+    except ValueError:
+        return {"ok": False, "error": (out.stderr or out.stdout)[-300:]}
+
+
+def chain_advance(root: Path) -> dict:
+    """Called by a project's queue process when its run ends: start the next project's queue."""
+    chain = _load("chain.json")
+    order = chain.get("order") or []
+    root = Path(root).resolve()
+    idx = next(
+        (i for i, p in enumerate(order) if Path(p["path"]).resolve() == root), None
+    )
+    if idx is None:
+        return {}
+    if idx + 1 >= len(order):
+        (home() / "chain.json").unlink(missing_ok=True)
+        return {"chain": "done"}
+    nxt = order[idx + 1]
+    chain["current"] = idx + 1
+    _save("chain.json", chain)
+    return {"chain": nxt["name"], **start_daemon(Path(nxt["path"]))}
+
+
+def launch(args: list[str]) -> int:
+    p = plan(args)
+    if p["mode"] == "status":
+        print(json.dumps(status(), indent=2, ensure_ascii=False))
+        return 0
+    if p["mode"] == "here":
+        root = _git_root()
+        if not root:
+            print(
+                "jaro: run it inside a repository, or name a project (jaro status lists them)"
+            )
+            return 1
+        return _queue_session(root, p["text"])
+    if p["mode"] == "one":
+        return _queue_session(Path(p["path"]), p["text"])
+    # chain: every preflight first, with Ángel present; then the queues one after the other
+    for proj in p["projects"]:
+        print(f"jaro: preflight de {proj['name']}")
+        code = _queue_session(Path(proj["path"]), f"preflight-only {p['text']}".strip())
+        if code != 0:
+            print(
+                f"jaro: el preflight de {proj['name']} terminó con código {code}; paro la cadena"
+            )
+            return code
+    _save("chain.json", {"order": p["projects"], "current": 0})
+    first = p["projects"][0]
+    res = start_daemon(Path(first["path"]))
+    names = " → ".join(x["name"] for x in p["projects"])
+    print(f"jaro: cola en cadena {names}; arranca {first['name']}: {json.dumps(res)}")
+    return 0 if res.get("ok") else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["launch"]:
+        return launch(argv[1:])
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list")
+    a_ = sub.add_parser("add")
+    a_.add_argument("--path", default=".")
+    a_.add_argument("--name", default="")
+    r_ = sub.add_parser("remove")
+    r_.add_argument("--name", required=True)
+    sub.add_parser("status")
+    a = ap.parse_args(argv)
+    if a.cmd == "list":
+        res = {"ok": True, "projects": registry()}
+    elif a.cmd == "add":
+        res = add(Path(a.path), a.name)
+    elif a.cmd == "remove":
+        res = remove(a.name)
+    else:
+        res = status()
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0 if res.get("ok") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
