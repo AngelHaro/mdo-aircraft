@@ -4,7 +4,7 @@
 # =====================================================================
 
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -26,8 +26,8 @@ dependencies = []
 [project.optional-dependencies]
 # ruff is pinned: ruff format changes between versions, so CI and the laptop would disagree.
 dev = [
-    "ruff==0.17.6",
-    "pytest>=8.4",
+    "ruff==0.17.7",
+    "pytest>=9.2.0",
 ]
 
 [tool.setuptools.dynamic]
