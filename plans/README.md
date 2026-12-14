@@ -1,0 +1,1 @@
+Step specs: `<issue>-<slug>.md`, one per step issue, written in the design session (template and method in `.jaro/method/`). The queue copies the spec from the issue to this folder on the step branch; it arrives on main with the step PR.

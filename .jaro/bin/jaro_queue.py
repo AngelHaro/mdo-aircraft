@@ -1,0 +1,1165 @@
+"""The queue's execution loop, in Python, so that it chains steps by itself. Deterministic: 0 tokens.
+
+  jaro_queue.py begin [--cloud] [--only 7,8]    new queue run: .jaro/runs/queue.json with the
+                                                preflight time, the filters and no processed steps
+  jaro_queue.py preflighted --issue N           record that the spec of #N, as it is now in the
+                                                issue, passed the spec reviewer (by hash)
+  jaro_queue.py drive [--max 540]               run the queue for up to --max s: start the next
+                                                step, wait for its builder, read its result, post
+                                                its metrics and go on with the next one, until
+                                                nothing is processable, a stop or the time budget
+  jaro_queue.py show                            the queue run's state
+  jaro_queue.py session                         whether this session was started by `jaro` (Sonnet)
+  jaro_queue.py daemon start|run|status|stop    1.1: the same loop as its own detached process, so
+                                                the queue goes on whatever its session does
+
+`drive` returns {"state": "running", ...} while there is work left (call it again at once) and
+{"state": "ended", "reason", "summary"} at the end, after the final phone notification. Before 1.0.4
+the session model ran this loop and ended its turn after each PR, so a stacked step only started
+when Ángel wrote again (commonroad-planner #13 → #12 → #94).
+
+1.1: a block does not end the run (it waits for Ángel's answer and resumes the step), the usage
+limit pauses a step until the reset (`paused-limit`), and `plan-step-done` starts the next plan
+step in a new builder session. Waiting costs no tokens.
+
+1.1.1: `begin` warns about open PRs measured on an older `main` (`queue_state.py stale`); at the
+end of a run with PRs, a chain report (one row per step: PR, base, gate, CI, cost, long runs,
+follow-ups, then the merge order and the repository's `commands.chain_summary`) goes to the
+milestone's "Queue reports" issue and its link to the phone.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+from jaro_lib import emit, load_config, repo_root, run, runs_dir
+
+QUEUE_FILE = "queue.json"
+PREFLIGHT_FILE = "preflight.json"
+MIN_START_S = (
+    120  # a step starts only with this much of the call's budget left (base checks)
+)
+
+
+def _now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _load(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save(path: Path, data: dict) -> None:
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def queue_path(root: Path) -> Path:
+    return runs_dir(root) / QUEUE_FILE
+
+
+# --------------------------------------------------------------------------- preflight cache
+def spec_hash(body: str) -> str:
+    """Hash of a step issue body without its footer: the header fields (Blocked by, Touches) and
+    the step spec, everything the spec reviewer judged."""
+    from queue_state import strip_footer
+
+    text = strip_footer((body or "").replace("\r\n", "\n"))
+    norm = "\n".join(ln.rstrip() for ln in text.strip().splitlines())
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:16]
+
+
+def preflight_cache(root: Path) -> dict:
+    return _load(runs_dir(root) / PREFLIGHT_FILE)
+
+
+def is_preflighted(root: Path, issue: int, body: str) -> bool:
+    return preflight_cache(root).get(str(issue)) == spec_hash(body)
+
+
+def mark_preflighted(root: Path, issue: int, body: str) -> dict:
+    cache = preflight_cache(root)
+    cache[str(issue)] = spec_hash(body)
+    _save(runs_dir(root) / PREFLIGHT_FILE, cache)
+    return {"ok": True, "issue": issue, "hash": cache[str(issue)]}
+
+
+# --------------------------------------------------------------------------- the queue session
+def session_info(root: Path) -> dict:
+    """Whether this queue session was started by `jaro` (Sonnet, no git snapshot, named for Remote
+    Control) and the model its transcript shows. 1.0.5: in commonroad-planner #14–#16 the queue and
+    its preflight ran on Opus and only the metrics said so, afterwards."""
+    import os
+
+    via = os.environ.get("JARO_QUEUE_SESSION") == "1" or os.environ.get(
+        "CLAUDE_REMOTE_CONTROL_SESSION_NAME_PREFIX", ""
+    ).startswith("jaro-")
+    model = ""
+    try:
+        from jaro_metrics import project_dir
+
+        base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        files = sorted(
+            project_dir(base / "projects", root).glob("*.jsonl"),
+            key=lambda f: f.stat().st_mtime,
+            reverse=True,
+        )
+        for line in reversed(
+            files[0].read_text(encoding="utf-8", errors="replace").splitlines()
+            if files
+            else []
+        ):
+            try:
+                msg = json.loads(line).get("message") or {}
+            except ValueError:
+                continue
+            if (
+                isinstance(msg, dict)
+                and msg.get("role") == "assistant"
+                and msg.get("model")
+            ):
+                model = msg["model"]
+                break
+    except Exception:  # noqa: BLE001 - unknown is not an error
+        model = ""
+    sonnet = ("sonnet" in model) if model else None
+    return {
+        "ok": via and sonnet is not False,
+        "via_jaro": via,
+        "model": model or "unknown",
+    }
+
+
+# --------------------------------------------------------------------------- run state
+def begin(root: Path, cloud: bool, only: list[int]) -> dict:
+    # 1.1 (D1): the spec reviewers' questions of an earlier run are never asked again.
+    for f in (runs_dir(root) / "preflight").glob("*.json"):
+        f.unlink(missing_ok=True)
+    state = {
+        "preflight_at": _now(),
+        "cloud": cloud,
+        "only": only,
+        "processed": [],
+        "current": None,
+        "log": [],
+        "first_step_done": False,
+        "blocked": {},
+    }
+    _save(queue_path(root), state)
+    try:
+        import queue_state
+
+        state["retargeted"] = queue_state.retarget(root).get("retargeted", [])
+    except Exception:  # noqa: BLE001 - housekeeping never stops the queue
+        state["retargeted"] = []
+    try:  # 1.1.1: an open PR whose measurement no longer matches main
+        import queue_state
+
+        stale = queue_state.stale_measurements(root, load_config(root))
+        if stale:
+            from notify import notify_event
+
+            state["stale"] = stale
+            notify_event(
+                root,
+                "queue",
+                None,
+                ("Medición desfasada: " + queue_state.stale_text(stale))[:400],
+            )
+    except Exception:  # noqa: BLE001, S110 - a warning never stops the queue
+        pass
+    _save(queue_path(root), state)
+    return {"ok": True, **state}
+
+
+def _event(state: dict, issue: int, kind: str, text: str, **extra) -> dict:
+    ev = {"issue": issue, "kind": kind, "text": text, "time": _now(), **extra}
+    state.setdefault("log", []).append(ev)
+    return ev
+
+
+def _metrics(root: Path, state: dict, cur: dict, pr_number) -> bool:
+    """Post the step's metrics on its PR (never blocks the queue)."""
+    n = cur["issue"]
+    since = cur["started_at"] if state.get("first_step_done") else state["preflight_at"]
+    try:  # 1.1 (A5): a step resumed in a later run counts from its first start
+        if datetime.fromisoformat(cur["started_at"]) < datetime.fromisoformat(since):
+            since = cur["started_at"]
+    except (KeyError, ValueError, TypeError):
+        pass
+    step_json = runs_dir(root) / str(n) / "step.json"
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve().parent / "jaro_metrics.py"),
+        "--issue", str(n), "--since", since, "--step-start", cur["started_at"],
+        "--base", f"origin/{cur['base']}", "--label", f"#{n}",
+        "--out", str(runs_dir(root) / str(n) / "metrics.md"),
+    ]  # fmt: skip
+    if step_json.exists():
+        cmd += ["--step-json", str(step_json)]
+    if pr_number:
+        cmd += ["--post-pr", str(pr_number)]
+    try:
+        res = subprocess.run(
+            cmd, cwd=root, capture_output=True, text=True, timeout=300, check=False
+        )
+        return res.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _clean_tree(root: Path, issue: int) -> str:
+    """A failed step's leftovers belong to its branch: stash them so the next step starts clean."""
+    dirty = [
+        ln
+        for ln in run(
+            ["git", "status", "--porcelain"], cwd=root, check=False
+        ).splitlines()
+        if ln[3:] and not ln[3:].startswith(".jaro/runs")
+    ]
+    if not dirty:
+        return ""
+    run(
+        ["git", "stash", "push", "-u", "-m", f"jaro #{issue} leftovers"],
+        cwd=root,
+        check=False,
+    )
+    return f"jaro #{issue} leftovers"
+
+
+def _handle_result(root: Path, cfg: dict, state: dict, cur: dict) -> str:
+    """Act on a finished builder. Returns '' to go on, or the reason to end the run."""
+    import ci_check
+    import jaro_step
+    import queue_state
+    from notify import notify_event
+
+    n = cur["issue"]
+    res = jaro_step.result(root, n)
+    status = res.get("status")
+    if status == "pr_opened":
+        if res.get("gate"):
+            cur["gate"] = res["gate"]
+        cur["pr_number"] = res.get("pr_number") or cur.get("pr_number")
+        cur["pr_url"] = res.get("pr_url") or cur.get("pr_url", "")
+        if (
+            cur["pr_number"]
+            and ci_check.settings(cfg)["wait"]
+            and not state.get("cloud")
+        ):
+            cur["phase"] = "ci"  # 1.0.5: the step ends when its CI is known
+            cur["ci_since"] = time.time()
+            cur.setdefault("ci_fixes", 0)
+            return ""
+        _finish_pr(root, state, cur, {"state": "off"})
+        return ""
+    if cur.get("ci_fixes") and status not in ("waiting-long-run",):
+        # The CI fix round did not end in a PR update: the PR stays red, with its warning.
+        state.setdefault("ci_red", []).append(n)
+        _ci_warn(cur, cur.get("ci_last") or {}, cur["ci_fixes"])
+        _metrics(root, state, cur, cur.get("pr_number"))
+    if status == "plan-step-done":
+        # 1.1 (E1): the next plan step runs in a new session with the hand-off, not in this one.
+        after = res.get("after_plan_step", "?")
+        r = jaro_step.fresh_session(root, cfg, n, HANDOFF_NOTE.format(n=n, after=after))
+        if r.get("ok"):
+            _event(
+                state,
+                n,
+                "plan-step",
+                f"#{n}: P{after} hecho; sigue en una sesión nueva",
+            )
+            cur["phase"] = "building"
+            return ""
+        res = {
+            "status": "error",
+            "where": f"cannot start the next session: {r.get('error')}",
+        }
+        status = "error"
+    if status == "paused-limit":
+        return _pause_for_limit(root, state, cur, res)
+    if status == "blocked":
+        state["first_step_done"] = True
+        state.setdefault("blocked", {})[str(n)] = _now()
+        _event(state, n, "blocked", f"#{n} bloqueado ({res.get('kind', '?')})")
+    elif status == "paused":
+        after = res.get("after_plan_step", "?")
+        notify_event(
+            root,
+            "queue",
+            n,
+            f"Pausado #{n} tras P{after}; se retoma desde el siguiente paso.",
+        )
+        _event(state, n, "paused", f"#{n} pausado tras P{after}")
+        state["current"] = None
+        return "paused"
+    elif status == "waiting-long-run":
+        cur["phase"] = "long_run"
+        cur["long_run"] = res.get("long_run") or ""
+        return ""
+    else:
+        where = res.get("where") or res.get("error") or "unknown"
+        queue_state.block(
+            root,
+            n,
+            "error",
+            f"Internal error: {where} {res.get('builder_result', '')}",
+            wip=True,
+            message=f"Error interno en #{n}; revisa la sesión.",
+        )
+        state["first_step_done"] = True
+        state.setdefault("blocked", {})[str(n)] = _now()
+        _event(state, n, "error", f"#{n} error interno: {where}"[:200])
+    stash = _clean_tree(root, n)
+    if stash:
+        _event(state, n, "stash", f"cambios sueltos de #{n} guardados en git stash")
+    state["current"] = None
+    return ""
+
+
+def _ci_warn(cur: dict, st: dict, attempts: int) -> None:
+    import ci_check
+
+    try:
+        ci_check.warn(cur["pr_number"], ci_check.warn_text(st, attempts))
+    except Exception:  # noqa: BLE001, S110 - the phone notification still says it
+        pass
+
+
+def _finish_pr(root: Path, state: dict, cur: dict, ci: dict) -> None:
+    """The step is done: metrics on the PR, its phone notification (deferred until CI is known)
+    and the event for the final summary."""
+    from notify import notify_event
+
+    n = cur["issue"]
+    ok = _metrics(root, state, cur, cur.get("pr_number"))
+    state["first_step_done"] = True
+    note = {
+        "green": " · CI verde",
+        "none": " · sin CI",
+        "red": " · CI EN ROJO",
+        "timeout": " · CI sin terminar",
+    }.get(ci.get("state", ""), "")
+    if ci.get("state") in ("green", "none") and cur.get("ci_fixes"):
+        note += " (tras arreglo)"
+    if str(cur.get("gate") or "").lower() == "not met":
+        note += " · gate NO alcanzado"
+    url = cur.get("pr_url", "")
+    if ci.get("state") in ("red", "timeout"):
+        names = ", ".join(r["name"] for r in ci.get("failed", []))
+        what = "en rojo" if ci["state"] == "red" else "sin terminar"
+        msg = f"CI {what} en #{n} (PR #{cur.get('pr_number')}): {names or 'revisa el PR'}. No lo mergees aún."
+        notify_event(root, "blocker", n, msg[:300], url)
+    elif ci.get("state") != "off":
+        f = runs_dir(root) / str(n) / "pr-notify.txt"
+        text = f.read_text(encoding="utf-8").strip() if f.exists() else f"#{n}"
+        notify_event(root, "pr", n, (text + note)[:300], url)
+    _event(
+        state,
+        n,
+        "pr",
+        f"#{n} → {url}{note}",
+        metrics=ok,
+        ci=ci.get("state"),
+        gate=cur.get("gate") or "",
+        base=cur.get("base") or "",
+        pr=cur.get("pr_number"),
+        url=url,
+    )
+    stash = _clean_tree(root, n)
+    if stash:
+        _event(state, n, "stash", f"cambios sueltos de #{n} guardados en git stash")
+    state["current"] = None
+
+
+CI_FIX = """CI failed on the pull request you opened for this step (PR #{pr}, head `{sha}`): {names}.
+The failing checks and their relevant log lines are in `.jaro/runs/{n}/ci-failure.md`. Your rules
+still hold. Find the root cause before editing (`.jaro/plugin-conventions/procedures/diagnose.md`):
+usually something the laptop has and CI does not (a package, data, an environment variable) or the
+reverse. Never weaken or skip a test to make CI pass; a test that cannot run in CI is marked the way
+the repository's rules say. If the fix needs anything your rules or the repository's rules do not
+allow without approval (a new package, a download, a change to CI outside *Touches* without a clear
+reason), block (§8) with kind `blocker` instead.
+Otherwise: run `PY .jaro/bin/checks.py --full` until green, commit with
+`PY .jaro/bin/step_commit.py --issue {n} --message "<commit format, step fix>: CI" --require-green`,
+add one line to `## Review findings` of `.jaro/runs/{n}/pr-body.md` (`- CI: <what failed> — fixed
+(<sha>)`), update the PR with `PY .jaro/bin/pr_check.py open --issue {n} --title "<the same title>"
+--body-file .jaro/runs/{n}/pr-body.md --base {base} --finish --message "<Spanish line>"`, and end with
+`result.json` as in §10."""
+
+
+def _ci_fix(root: Path, cfg: dict, state: dict, cur: dict, st: dict) -> bool:
+    """One builder round on the red CI: the builder session is resumed (its cache is usually still
+    warm: CI ends a minute or two after the PR) with the failing log. False if it cannot start."""
+    import ci_check
+    import jaro_step
+    from jaro_lib import write_current_run
+
+    n = cur["issue"]
+    d = runs_dir(root) / str(n)
+    saved = _load(d / "run-state.json")
+    if not saved:
+        return False
+    try:
+        (d / "ci-failure.md").write_text(
+            ci_check.failure_log(st.get("failed", [])), encoding="utf-8"
+        )
+    except Exception:  # noqa: BLE001 - the builder can still read the links
+        (d / "ci-failure.md").write_text(
+            "\n".join(f"- {r['name']}: {r['url']}" for r in st.get("failed", [])),
+            encoding="utf-8",
+        )
+    branch = saved.get("branch") or ""
+    here = run(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, check=False
+    ).strip()
+    if branch and here != branch:
+        _clean_tree(root, n)
+        run(["git", "checkout", branch], cwd=root, check=False)
+    write_current_run(saved, root)
+    names = ", ".join(r["name"] for r in st.get("failed", [])) or "a check"
+    msg = CI_FIX.format(
+        pr=cur.get("pr_number"), sha=(st.get("sha") or "")[:7], names=names, n=n,
+        base=saved.get("base") or cur.get("base") or "main",
+    )  # fmt: skip
+    r = jaro_step.resume(root, cfg, n, msg)
+    if not r.get("ok"):
+        write_current_run(None, root)
+        return False
+    cur["ci_fixes"] = cur.get("ci_fixes", 0) + 1
+    cur["ci_last"] = {k: st.get(k) for k in ("state", "sha", "failed")}
+    cur["phase"] = "building"
+    _event(
+        state,
+        n,
+        "ci-fix",
+        f"#{n}: CI en rojo ({names}); el builder lo intenta arreglar",
+    )
+    return True
+
+
+def _after_ci(root: Path, cfg: dict, state: dict, cur: dict, st: dict) -> None:
+    import ci_check
+
+    attempts = ci_check.settings(cfg)["fix_attempts"]
+    if (
+        st["state"] == "red"
+        and cur.get("ci_fixes", 0) < attempts
+        and _ci_fix(root, cfg, state, cur, st)
+    ):
+        return
+    if st["state"] in ("red", "timeout"):
+        state.setdefault("ci_red", []).append(cur["issue"])
+        _ci_warn(cur, st, cur.get("ci_fixes", 0))
+    _finish_pr(root, state, cur, st)
+
+
+HANDOFF_NOTE = """## Next plan step in a new session
+Plan step P{after} is committed. Read `.jaro/runs/{n}/handoff.md` (written by the previous session)
+and `.jaro/runs/{n}/plan.md`, then go on with the next plan step. Do not redo committed plan steps."""
+
+LIMIT_NOTE = """## Resumed after the usage limit
+The previous session was cut by the plan's usage limit. Committed plan steps are listed above; go
+on from the next one (read `.jaro/runs/{n}/plan.md` and `.jaro/runs/{n}/handoff.md` if it exists)."""
+
+LIMIT_RESUME_MSG = (
+    "Your session was cut by the plan's usage limit; it has been renewed. Go on from exactly where "
+    "you were (check `git status` for the uncommitted work), following your rules."
+)
+
+ANSWER_POLL_S = 120.0  # GitHub labels while a step waits for Ángel's answer (0 tokens)
+LIMIT_POLL_S = 1800.0  # probe interval when the limit message gives no reset time
+LIMIT_MARGIN_S = 180.0  # after the announced reset
+NAP_S = 5.0
+_time = time.time  # injectable in tests
+_sleep = time.sleep
+
+
+def _stop_requested(root: Path) -> bool:
+    return (runs_dir(root) / DAEMON_STOP).exists()
+
+
+def _nap(root: Path, seconds: float) -> None:
+    """Sleep up to `seconds`, waking early if the daemon was asked to stop."""
+    end = _time() + max(0.0, seconds)
+    while _time() < end and not _stop_requested(root):
+        _sleep(min(NAP_S, max(0.0, end - _time())))
+
+
+def _remaining_note(root: Path, cfg: dict, state: dict) -> str:
+    """Steps left behind when nothing is processable (waiting for a blocker without PR)."""
+    import queue_state
+
+    try:
+        items = queue_state.evaluate(
+            root, cfg, state.get("cloud", False), state.get("only") or None, None
+        )
+    except Exception:  # noqa: BLE001 - the summary never fails the run
+        return ""
+    left = [
+        e
+        for e in items
+        if e["status"] in ("waiting", "stacked", "ready")
+        and e["number"] not in state.get("processed", [])
+    ]
+    parts = []
+    for e in left:
+        if e.get("waiting_for"):
+            parts.append(f"#{e['number']} espera #{e['waiting_for']}")
+        else:
+            parts.append(f"#{e['number']} {e['status']}")
+    return "; ".join(parts)
+
+
+def _step_numbers(root: Path, n: int) -> dict:
+    """Cost units, long-run minutes and follow-ups of a finished step, from its run files."""
+    import re
+
+    d = runs_dir(root) / str(n)
+    out: dict = {}
+    try:
+        text = (d / "metrics.md").read_text(encoding="utf-8")
+        m = re.search(r"\|\s*\*\*total\*\*.*?\|\s*([\d,]+)k\s*\|\s*100 %", text)
+        if m:
+            out["units_k"] = int(m.group(1).replace(",", ""))
+        m = re.search(r"long runs ([\d.]+) min", text)
+        if m:
+            out["long_min"] = float(m.group(1))
+    except OSError:
+        pass
+    try:
+        fu = json.loads((d / "follow-ups.json").read_text(encoding="utf-8"))
+        out["follow_ups"] = fu.get("lines", 0)
+        out["follow_issue"] = fu.get("issue")
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+def chain_report(root: Path, cfg: dict, state: dict) -> str:
+    """1.1.1: the run in one table, for the next design session and for merging (commonroad-planner
+    S3: after five PRs Ángel rebuilt by hand which gates passed, what to merge in which order and
+    which notes came back). Deterministic; the repository adds its own cumulative numbers with
+    `commands.chain_summary` (e.g. valid and SM1 per config)."""
+    prs = [e for e in state.get("log", []) if e["kind"] == "pr"]
+    if not prs:
+        return ""
+    lines = [
+        f"# Queue run — {state.get('preflight_at', '')[:16]}",
+        "",
+        "| Step | PR | Base | Gate | CI | Cost | Long runs | Follow-ups |",
+        "|---|---|---|---|---|--:|--:|--:|",
+    ]
+    total = 0
+    for e in prs:
+        n = e["issue"]
+        k = _step_numbers(root, n)
+        total += k.get("units_k", 0)
+        gate = str(e.get("gate") or "")
+        gate = (
+            "✘ not met" if gate.lower() == "not met" else ("✔ " + gate if gate else "—")
+        )
+        lines.append(
+            f"| #{n} | #{e.get('pr') or '?'} | `{e.get('base') or '?'}` | {gate} "
+            f"| {e.get('ci') or '—'} | {k.get('units_k', 0):,}k | {k.get('long_min', 0):.1f} min "
+            f"| {k.get('follow_ups', 0)} |"
+        )
+    lines += [
+        "",
+        f"Total cost of the steps: {total:,}k units (preflight apart, in the first step's metrics).",
+    ]
+    blocked = [e for e in state.get("log", []) if e["kind"] in ("blocked", "error")]
+    if blocked:
+        lines += ["", "Blocked: " + "; ".join(e["text"] for e in blocked)]
+    order = " → ".join(f"#{e.get('pr') or '?'}" for e in prs)
+    lines += [
+        "",
+        (
+            f"Merge order (merge commits, each after its base): {order}. "
+            "A stacked PR is reviewed after the one below it."
+        ),
+    ]
+    cmd = (cfg.get("commands") or {}).get("chain_summary")
+    if cmd:
+        try:
+            from checks import command_output
+
+            text = command_output(cmd, root, 80).strip()
+        except Exception as exc:  # noqa: BLE001 - the report never fails the run
+            text = f"(chain_summary failed: {exc})"
+        if text:
+            lines += ["", f"## `{cmd}`", "", "```text", text, "```"]
+    return "\n".join(lines) + "\n"
+
+
+def post_chain_report(root: Path, cfg: dict, state: dict) -> str:
+    """Write the report to .jaro/runs/ and post it on the milestone's "Queue reports" issue
+    (`chain_report: issue | off`). Returns the comment's issue URL, or ''."""
+    text = chain_report(root, cfg, state)
+    if not text:
+        return ""
+    stamp = (state.get("preflight_at") or _now())[:16].replace(":", "")
+    try:
+        (runs_dir(root) / f"chain-{stamp}.md").write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+    if (cfg.get("chain_report") or "issue") == "off" or state.get("cloud"):
+        return ""
+    try:
+        import gh_rest as gh
+
+        first = next(e["issue"] for e in state.get("log", []) if e["kind"] == "pr")
+        ms = gh.issue_view(first).get("milestone") or "no milestone"
+        title = f"Queue reports — {ms}"
+        found = next(
+            (i for i in gh.issue_list(label="jaro-report") if i["title"] == title), None
+        )
+        if not found:
+            gh.label_ensure("jaro-report", "bfd4f2")
+            found = gh.issue_create(
+                title,
+                "One comment per queue run: gates, merge order, cost and follow-ups.",
+                ["jaro-report"],
+            )
+        gh.issue_comment(found["number"], text)
+        return found.get("url") or f"#{found['number']}"
+    except Exception:  # noqa: BLE001 - the report never fails the run
+        return ""
+
+
+def _end(root: Path, cfg: dict, state: dict, reason: str) -> dict:
+    from notify import notify_event
+
+    log = state.get("log", [])
+    prs = [e for e in log if e["kind"] == "pr"]
+    blocked = [e for e in log if e["kind"] in ("blocked", "error")]
+    note = _remaining_note(root, cfg, state) if reason == "nothing_processable" else ""
+    msg = f"Cola terminada: {len(prs)} PRs listos, {len(blocked)} bloqueados. {reason}"
+    if note:
+        msg += f". Quedan: {note}"
+    report = post_chain_report(root, cfg, state)
+    if report:
+        msg += f". Informe: {report}"
+    notify_event(root, "queue", None, msg[:400])
+    state["ended"] = {"reason": reason, "time": _now(), "remaining": note}
+    _save(queue_path(root), state)
+    return {
+        "ok": True,
+        "state": "ended",
+        "reason": reason,
+        "remaining": note,
+        "summary": [
+            {"issue": e["issue"], "kind": e["kind"], "text": e["text"]}
+            for e in log
+            if e["kind"] != "stash"
+        ],
+        "stashed": [e["text"] for e in log if e["kind"] == "stash"],
+    }
+
+
+LIST_LAG_S = 10.0  # GitHub may list a PR a few seconds after it was created
+LIST_RETRIES = 3
+
+
+def _reentries(state: dict) -> set[int]:
+    """Blocked steps of this run whose block Ángel already answered (label removed): they may
+    start again, the only exception to "no repeats" (1.1, A2)."""
+    import queue_state
+
+    return {
+        int(n)
+        for n in (state.get("blocked") or {})
+        if queue_state.answered_since_block(int(n))
+    }
+
+
+def _next_step(root: Path, cfg: dict, state: dict) -> dict | None:
+    """First processable step. A step that waits for one whose PR this run just opened is
+    evaluated again after a short pause: the PR may not be listed yet, and the queue would end
+    instead of stacking."""
+    import queue_state
+
+    with_pr = {e["issue"] for e in state.get("log", []) if e["kind"] == "pr"}
+    back = _reentries(state)
+    skip = [n for n in state.get("processed", []) if n not in back]
+    for attempt in range(LIST_RETRIES + 1):
+        items = queue_state.evaluate(
+            root, cfg, state.get("cloud", False), state.get("only") or None, skip
+        )
+        nxt = next(
+            (e for e in items if e["status"] in ("ready", "stacked", "resume")), None
+        )
+        lagging = any(
+            e["status"] == "waiting" and e.get("waiting_for") in with_pr for e in items
+        )
+        if nxt or not lagging or attempt == LIST_RETRIES:
+            if nxt and nxt["number"] in back:
+                state["blocked"].pop(str(nxt["number"]), None)
+            return nxt
+        _sleep(LIST_LAG_S)
+    return None
+
+
+def _awaiting_answer(state: dict) -> list[int]:
+    """Steps of this run still blocked (label on): the run waits for Ángel instead of ending."""
+    back = _reentries(state)
+    return sorted(int(n) for n in (state.get("blocked") or {}) if int(n) not in back)
+
+
+def _pause_for_limit(root: Path, state: dict, cur: dict, res: dict) -> str:
+    """1.1 (A4): the builder was cut by the plan's usage limit. The step keeps its tree (no stash),
+    the run waits until the announced reset (+3 min) or probes every 30 min, then goes on alone."""
+    from notify import notify_event
+
+    n = cur["issue"]
+    resets = res.get("resets_at")
+    now = _time()
+    if resets:
+        try:
+            ts = datetime.fromisoformat(resets).timestamp() + LIMIT_MARGIN_S
+        except ValueError:
+            ts, resets = now + LIMIT_POLL_S, None
+    else:
+        ts = now + LIMIT_POLL_S
+    cur.update(
+        phase="limit",
+        resume_at=ts,
+        probe=not resets,
+        limit_kind=res.get("kind", "usage"),
+        limit_since=_now(),
+    )
+    _step_pause(root, n, {"kind": "usage-limit", "from": _now()})
+    when = datetime.fromtimestamp(ts).astimezone().strftime("%H:%M")
+    if res.get("kind") == "weekly":
+        when = datetime.fromtimestamp(ts).astimezone().strftime("%d/%m %H:%M")
+    kind = (
+        "semanal"
+        if res.get("kind") == "weekly"
+        else ("de 5 h" if "5" in str(res.get("kind")) else "de uso")
+    )
+    msg = (
+        f"Límite {kind} agotado en #{n}. Sigo sola a las {when}."
+        if resets
+        else f"Límite de uso agotado en #{n}. Pruebo de nuevo cada 30 min y sigo sola."
+    )
+    notify_event(root, "queue", n, msg)
+    _event(state, n, "limit", f"#{n} en pausa por límite de uso (hasta {when})")
+    return ""
+
+
+def _step_pause(root: Path, n: int, entry: dict, close: bool = False) -> None:
+    """Record a pause (usage limit) in step.json, for the session log and the metrics."""
+    f = runs_dir(root) / str(n) / "step.json"
+    step = _load(f)
+    if not step:
+        return
+    pauses = step.setdefault("pauses", [])
+    if close and pauses and "to" not in pauses[-1]:
+        pauses[-1]["to"] = _now()
+    elif not close:
+        pauses.append(entry)
+    _save(f, step)
+
+
+def _probe_limit(cfg: dict) -> bool:
+    """True if a tiny call goes through (the limit is over). Costs a few hundred tokens."""
+    import jaro_step
+
+    exe = jaro_step.claude_exe()
+    if not exe:
+        return True
+    model = (cfg.get("builder") or {}).get("model") or "opus"
+    try:
+        out = subprocess.run(
+            [exe, "-p", "Reply with: ok", "--model", model, "--output-format", "json"],
+            capture_output=True, text=True, timeout=180, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return not jaro_step.usage_limit((out.stdout or "") + (out.stderr or ""))
+
+
+def _limit_phase(root: Path, cfg: dict, state: dict, cur: dict, left: float) -> str:
+    """'wait' (budget over, still paused), '' (resumed, go on) or a reason to end the run."""
+    import control
+    import jaro_step
+    from notify import notify_event
+
+    n = cur["issue"]
+    target = float(cur.get("resume_at") or 0)
+    ctl = control.check(control.load(root), datetime.fromtimestamp(target).astimezone())
+    if not ctl.get("proceed"):
+        return (
+            ctl.get("reason") or "stop"
+        ) + " (usage limit: the queue ends before the reset)"
+    if _time() < target:
+        _nap(root, min(target - _time(), max(0.0, left - 5)))
+        if _time() < target:
+            return "wait"
+    if cur.get("probe") and not _probe_limit(cfg):
+        cur["resume_at"] = _time() + LIMIT_POLL_S
+        return "wait" if left < LIMIT_POLL_S else ""
+    dirty = [
+        ln
+        for ln in run(
+            ["git", "status", "--porcelain"], cwd=root, check=False
+        ).splitlines()
+        if ln[3:] and not ln[3:].startswith(".jaro/runs")
+    ]
+    if dirty:
+        r = jaro_step.resume(root, cfg, n, LIMIT_RESUME_MSG)
+    else:
+        r = jaro_step.fresh_session(root, cfg, n, LIMIT_NOTE.format(n=n))
+    _step_pause(root, n, {}, close=True)
+    if not r.get("ok"):
+        import queue_state
+
+        queue_state.block(
+            root, n, "error", f"Cannot resume after the usage limit: {r.get('error')}",
+            wip=True, message=f"No pude retomar #{n} tras el límite de uso.",
+        )  # fmt: skip
+        state.setdefault("blocked", {})[str(n)] = _now()
+        _event(state, n, "error", f"#{n} no se pudo retomar tras el límite")
+        state["current"] = None
+        return ""
+    notify_event(root, "queue", n, f"Sigo con #{n} tras el límite de uso.")
+    _event(state, n, "resume", f"#{n} retomado tras el límite de uso")
+    cur["phase"] = "building"
+    for k in ("resume_at", "probe"):
+        cur.pop(k, None)
+    return ""
+
+
+def drive(root: Path, cfg: dict, max_s: float = 540) -> dict:
+    import control
+    import jaro_step
+    import long_run
+    import queue_state
+    from notify import notify_event
+
+    state = _load(queue_path(root))
+    if not state:
+        return {"ok": False, "error": "no queue run: call `jaro_queue.py begin` first"}
+    if state.get("ended"):
+        return {"ok": True, "state": "ended", **state["ended"]}
+    state.setdefault("blocked", {})
+    deadline = _time() + max_s
+    seen = len(state.get("log", []))
+
+    def running(cur: dict | None, extra: dict) -> dict:
+        _save(queue_path(root), state)
+        return {
+            "ok": True,
+            "state": "running",
+            "issue": (cur or {}).get("issue"),
+            "phase": (cur or {}).get("phase") or extra.pop("phase", None),
+            **extra,
+            "events": [e["text"] for e in state.get("log", [])[seen:]],
+        }
+
+    while True:
+        if _stop_requested(root):
+            return running(state.get("current"), {"stopping": True})
+        cur = state.get("current")
+        left = deadline - _time()
+        if cur and cur.get("phase") == "building":
+            w = jaro_step.wait(root, cur["issue"], max(1.0, left))
+            if w.get("state") == "running":
+                return running(
+                    cur,
+                    {
+                        "elapsed_s": w.get("elapsed_s"),
+                        "progress": w.get("progress", ""),
+                    },
+                )
+            reason = _handle_result(root, cfg, state, cur)
+            _save(queue_path(root), state)
+            if reason:
+                return _end(root, cfg, state, reason)
+            continue
+        if cur and cur.get("phase") == "ci":
+            import ci_check
+
+            st = ci_check.wait(
+                root, cfg, cur["pr_number"], cur.get("ci_since"), max(1.0, left)
+            )
+            if st.get("state") == "pending":
+                return running(cur, {"ci": "pending"})
+            _after_ci(root, cfg, state, cur, st)
+            _save(queue_path(root), state)
+            continue
+        if cur and cur.get("phase") == "long_run":
+            lr = long_run.wait(
+                root, cur["issue"], cur.get("long_run", ""), max(1.0, left)
+            )
+            if lr.get("state") == "running":
+                return running(cur, {"long_run": cur.get("long_run")})
+            r = jaro_step.resume(root, cfg, cur["issue"], "")
+            if not r.get("ok"):
+                queue_state.block(
+                    root, cur["issue"], "error", f"Cannot resume the builder: {r.get('error')}",
+                    wip=True, message=f"No pude retomar #{cur['issue']}; revisa la sesión.",
+                )  # fmt: skip
+                state.setdefault("blocked", {})[str(cur["issue"])] = _now()
+                _event(
+                    state, cur["issue"], "error", f"#{cur['issue']} no se pudo retomar"
+                )
+                state["current"] = None
+            else:
+                cur["phase"] = "building"
+            _save(queue_path(root), state)
+            continue
+        if cur and cur.get("phase") == "limit":
+            r = _limit_phase(root, cfg, state, cur, left)
+            _save(queue_path(root), state)
+            if r == "wait":
+                return running(cur, {"resume_at": cur.get("resume_at")})
+            if r:
+                return _end(root, cfg, state, r)
+            continue
+        # No step running: start the next one, if any.
+        ctl = control.check(
+            control.load(root), datetime.fromtimestamp(_time()).astimezone()
+        )
+        if not ctl.get("proceed"):
+            return _end(root, cfg, state, ctl.get("reason") or "stop")
+        if left < MIN_START_S:
+            return running(None, {"phase": "between-steps"})
+        nxt = _next_step(root, cfg, state)
+        if not nxt:
+            waiting = _awaiting_answer(state)
+            if not waiting:
+                return _end(root, cfg, state, "nothing_processable")
+            # 1.1 (A2): a block does not end the run; it waits for Ángel's answer (0 tokens).
+            if state.get("waiting_answer") != waiting:
+                state["waiting_answer"] = waiting
+                note = _remaining_note(root, cfg, state)
+                ids = ", ".join(f"#{n}" for n in waiting)
+                notify_event(
+                    root, "queue", None,
+                    (f"Cola en espera de tu respuesta en {ids}" + (f". Quedan: {note}" if note else ""))[:400],
+                )  # fmt: skip
+                _save(queue_path(root), state)
+            while deadline - _time() > ANSWER_POLL_S + NAP_S and not _stop_requested(
+                root
+            ):
+                _nap(root, ANSWER_POLL_S)
+                if _reentries(state):
+                    break
+            if not _reentries(state):
+                return running(None, {"phase": "waiting-answer", "waiting": waiting})
+            state.pop("waiting_answer", None)
+            continue
+        n = nxt["number"]
+        if n not in state.setdefault("processed", []):
+            state["processed"].append(n)
+        red = set(state.get("ci_red", [])) & {nxt.get("stacked_on")}
+        if red:
+            st = jaro_step.start(
+                root, cfg, n, nxt.get("base") or "main", inherit_red=red.pop()
+            )
+        else:
+            st = jaro_step.start(root, cfg, n, nxt.get("base") or "main")
+        if st.get("status") == "blocked":
+            state.setdefault("blocked", {})[str(n)] = _now()
+            _event(state, n, "blocked", f"#{n} bloqueado ({st.get('kind', '?')})")
+        elif st.get("error") == "slots_full":
+            _save(queue_path(root), state)
+            return _end(root, cfg, state, "slots_full")
+        elif not st.get("ok"):
+            queue_state.block(
+                root, n, "error", str(st.get("error") or "start failed"),
+                message=f"Error al arrancar #{n}",
+            )  # fmt: skip
+            state.setdefault("blocked", {})[str(n)] = _now()
+            _event(
+                state, n, "error", f"#{n} error al arrancar: {st.get('error')}"[:200]
+            )
+        else:
+            state["current"] = {
+                "issue": n,
+                "phase": "building",
+                "base": st.get("base") or nxt.get("base") or "main",
+                "started_at": st.get("started_at") or _now(),
+            }
+            stacked = (
+                " (apilado)"
+                if nxt["status"] == "stacked" or nxt.get("stacked_on")
+                else ""
+            )
+            _event(state, n, "start", f"#{n} arrancado{stacked}")
+        _save(queue_path(root), state)
+
+
+# --------------------------------------------------------------------------- the daemon (1.1, A3)
+DAEMON_PID = "daemon.pid"
+DAEMON_LOG = "daemon.log"
+DAEMON_STOP = "daemon.stop"
+DAEMON_MAX_ERRORS = (
+    5  # consecutive failures of a drive call (e.g. GitHub down) before giving up
+)
+DAEMON_ERROR_WAIT_S = 60.0  # times the number of consecutive failures
+
+
+def _daemon_alive(root: Path) -> int:
+    import jaro_step
+
+    f = runs_dir(root) / DAEMON_PID
+    pid = f.read_text(encoding="utf-8").strip() if f.exists() else ""
+    return int(pid) if pid and jaro_step._alive(pid) else 0
+
+
+def daemon_start(root: Path) -> dict:
+    """Run the queue loop as its own process: the queue goes on whatever the session does
+    (1.1, A3). In 1.0.x the loop lived in the session's turns, and a message to Ángel, his answer
+    or a crash ended the turn and stopped the queue (pilot 2; commonroad-planner #17 → #18)."""
+    import jaro_step
+
+    if not _load(queue_path(root)):
+        return {"ok": False, "error": "no queue run: call `jaro_queue.py begin` first"}
+    pid = _daemon_alive(root)
+    if pid:
+        return {
+            "ok": False,
+            "error": f"the queue is already running (pid {pid})",
+            "pid": pid,
+        }
+    (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
+    log = open(runs_dir(root) / DAEMON_LOG, "ab")  # noqa: SIM115 - handed to the child
+    proc = subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), "daemon", "run"],
+        cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **jaro_step.DETACH,
+    )  # fmt: skip
+    (runs_dir(root) / DAEMON_PID).write_text(str(proc.pid), encoding="utf-8")
+    return {"ok": True, "pid": proc.pid, "log": str(runs_dir(root) / DAEMON_LOG)}
+
+
+def daemon_run(root: Path, cfg: dict) -> dict:
+    """The loop of the detached process: drive until the run ends or a stop is requested."""
+    (runs_dir(root) / DAEMON_PID).write_text(str(os.getpid()), encoding="utf-8")
+    res: dict = {}
+    errors = 0
+    try:
+        while True:
+            try:
+                res = drive(root, load_config(root), 540)
+                errors = 0
+            except Exception as exc:  # noqa: BLE001 - a network glitch must not kill the queue
+                import traceback
+
+                errors += 1
+                print(traceback.format_exc(), flush=True)
+                if errors >= DAEMON_MAX_ERRORS:
+                    from notify import notify_event
+
+                    notify_event(
+                        root, "blocker", None,
+                        f"La cola se ha parado tras {errors} errores seguidos: {exc}"[:300],
+                    )  # fmt: skip
+                    res = {"ok": False, "state": "error", "error": str(exc)[:300]}
+                    break
+                _nap(root, DAEMON_ERROR_WAIT_S * errors)
+                continue
+            print(json.dumps({"time": _now(), **{k: res.get(k) for k in ("state", "issue", "phase", "reason", "events")}}, ensure_ascii=False), flush=True)  # fmt: skip
+            if res.get("state") == "ended" or not res.get("ok", True):
+                break
+            if _stop_requested(root):
+                res = {"ok": True, "state": "stopped"}
+                break
+    finally:
+        (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
+        (runs_dir(root) / DAEMON_PID).unlink(missing_ok=True)
+    if res.get("state") == "ended":
+        _chain_next(root)
+    return res
+
+
+def daemon_status(root: Path) -> dict:
+    state = _load(queue_path(root))
+    cur = state.get("current") or {}
+    return {
+        "ok": True,
+        "running": bool(_daemon_alive(root)),
+        "pid": _daemon_alive(root) or None,
+        "ended": state.get("ended"),
+        "current": {k: cur.get(k) for k in ("issue", "phase", "resume_at")}
+        if cur
+        else None,
+        "waiting_answer": state.get("waiting_answer") or [],
+        "last_events": [e["text"] for e in state.get("log", [])[-5:]],
+    }
+
+
+def daemon_stop(root: Path) -> dict:
+    """Ask the daemon to stop at its next check (≤ 5 s while waiting; after the current call
+    otherwise). The builder is not killed (`jaro_step.py stop` does that) and the run can be
+    started again with `daemon start`: nothing is lost."""
+    if not _daemon_alive(root):
+        return {"ok": True, "stopped": False, "reason": "not running"}
+    (runs_dir(root) / DAEMON_STOP).write_text(_now(), encoding="utf-8")
+    return {"ok": True, "stopping": True}
+
+
+def _chain_next(root: Path) -> dict:
+    """1.1 (B): `jaro a b`: when this project's queue ends, start the next one's held run."""
+    try:
+        import projects
+    except ImportError:
+        return {}
+    return projects.chain_advance(root)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("begin")
+    b.add_argument("--cloud", action="store_true")
+    b.add_argument("--only", default="")
+    p = sub.add_parser("preflighted")
+    p.add_argument("--issue", type=int, required=True)
+    d = sub.add_parser("drive")
+    d.add_argument("--max", type=float, default=540)
+    sub.add_parser("show")
+    sub.add_parser("session")
+    dm = sub.add_parser("daemon")
+    dm.add_argument("action", choices=["start", "run", "status", "stop"])
+    a = ap.parse_args(argv)
+    root = repo_root()
+    cfg = load_config(root)
+    if a.cmd == "begin":
+        import re
+
+        res = begin(root, a.cloud, [int(x) for x in re.findall(r"\d+", a.only)])
+    elif a.cmd == "preflighted":
+        import gh_rest as gh
+
+        res = mark_preflighted(root, a.issue, gh.issue_view(a.issue).get("body", ""))
+    elif a.cmd == "session":
+        res = session_info(root)
+    elif a.cmd == "drive":
+        res = drive(root, cfg, min(a.max, 570))
+    elif a.cmd == "daemon":
+        res = {
+            "start": lambda: daemon_start(root),
+            "run": lambda: daemon_run(root, cfg),
+            "status": lambda: daemon_status(root),
+            "stop": lambda: daemon_stop(root),
+        }[a.action]()
+    else:
+        res = _load(queue_path(root)) or {"ok": False, "error": "no queue run"}
+    emit(res)
+    return 0 if res.get("ok", True) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
