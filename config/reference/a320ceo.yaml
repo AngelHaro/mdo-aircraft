@@ -1,0 +1,29 @@
+# A320ceo reference aircraft: A320-214 with CFM56-5B4 (primer Table 10).
+# Units in the key suffix: _kg kilograms, _l litres, _nd dimensionless, _kt knots, _ft feet,
+# _nm nautical miles. Common A320 geometry is in a320_identity.yaml and a320_airbus_ac.yaml.
+
+source:
+  document: EASA TCDS A.064; Airbus A320ceo web page (primer Table 10)
+  read_on: 2026-12-14
+
+designation: A320-214
+engine: CFM56-5B4
+
+weights_basic:                 # basic weight variant WV000
+  source:
+    document: Airbus A320 AC, rev. May 01/23
+    read_on: 2026-12-14
+    locator: section 2-1-1, weight variant WV000
+  mtow_kg: 73500
+  mlw_kg: 64500
+  mzfw_kg: 60500
+
+weights_max: {mtow_kg: 78000, mlw_kg: 66000, mzfw_kg: 62500}
+
+usable_fuel_l: [23859, 24209]  # three tanks; range of the TCDS variants
+mmo_nd: 0.82
+vmo_kt: 350
+max_altitude_ft: 39100         # 41 000 ft with mod. 162744
+range_sharklets_nm: 3350
+seats_max_nd: 180
+seats_two_class_nd: [140, 170]

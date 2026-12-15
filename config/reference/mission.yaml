@@ -1,0 +1,21 @@
+# Mission assumptions with a source. Units in the key suffix: _nd dimensionless, _fl flight
+# level. Reserves are not here: they come from the Airbus AC with step #24.
+
+segment_weight_fractions:      # W_end / W_start of each short segment, jet transport
+  source:
+    document: Roskam 1986, via UPM Aeronaves de Ala Fija (primer §5.1)
+    read_on: 2026-12-15
+  status: verified
+  engine_start_nd: 0.990
+  taxi_nd: 0.990
+  takeoff_nd: 0.995
+  climb_nd: 0.980
+  descent_nd: 0.990
+  landing_taxi_nd: 0.992
+
+reference_cruise:              # t_ref is taken at M 0.78 (blueprint decision 5)
+  source:
+    document: SPECIFICATIONS.md §1.5, class B (blueprint decision 5)
+    read_on: 2026-12-15
+  mach_nd: 0.78
+  altitude_fl: 350
