@@ -170,7 +170,8 @@ MZFW = {"ceo": 60.5, "neo": 62.8}  # t, basic weight variants WV000 / WV050 (Air
 
 def k_from_ab(curve, mzfw):
     """Range parameter K and implied OEW from payload-range points A and B (primer eq. 38)."""
-    (pl_a, r_a), (pl_b, r_b) = curve["A"], curve["B"]
+    pl_a, r_a = curve["A"]["payload_t"], curve["A"]["range_nm"]
+    pl_b, r_b = curve["B"]["payload_t"], curve["B"]["range_nm"]
     oew = mzfw - pl_a  # point A taken as MZFW-limited
     return oew, (r_b - r_a) / log((oew + pl_a) / (oew + pl_b))
 

@@ -1,0 +1,80 @@
+# What stays A320 (SPECIFICATIONS §1.5): class A, the identity no study may override, the
+# closed A320 wing, and the bounds of the class-B design variables, each with its reason.
+# Units in the key suffix: _m metres, _m2 square metres, _kg kilograms, _deg degrees,
+# _pct percent, _fl flight level, _nd dimensionless.
+# Fuselage length, track, wheelbase (a320_airbus_ac.yaml) and the BPR baselines (engines.yaml)
+# are restated here on purpose: class A lives whole in this file; a test checks each copy.
+
+source:
+  document: SPECIFICATIONS.md §1.5, blueprint decisions 15 and 18
+  read_on: 2026-12-15
+
+class_a:
+  fuselage:
+    length_m: 37.57
+    width_m: 3.95
+    cabin_width_m: 3.70
+    seats_nd: [150, 180]
+    reason: "it is the product the airlines buy"
+  configuration:
+    wing: low
+    engines: "two, under the wing"
+    tail: conventional
+    reason: "the type-certificate family"
+  landing_gear:
+    track_m: 7.59
+    wheelbase_m: 12.64
+    reason: "it is what makes the nacelle clearance a real limit"
+  airport:
+    span_max_m: 36.0
+    sharklet_span_increment_m: 1.89
+    wing_span_max_m: 34.11
+    reason: "ICAO code C, same gates and stands: the A320 is sold for these airports; the sharklets (35.80 - 33.91 = 1.89 m) leave 34.11 m for the wing"
+  weight_class:
+    mtow_range_kg: [73500, 79000]
+    reason: "MTOW within the type-certificate range: same certification basis"
+  airfoil_family:
+    reason: "A320 supercritical family; only the mean thickness ratio moves"
+
+wing:                          # same wing on the ceo with sharklets and on the neo
+  source:
+    document: "Airbus, A318/A319/A320/A321 (CFM56) ATA 57 Wings, training manual (2013); Lufthansa Technical Training, A319/A320/A321 ATA 51-57 Structures; Jenkinson, Simpkin and Rhodes, Civil Jet Aircraft Design, Data A"
+    read_on: 2026-12-15
+    locator: "as listed in SPECIFICATIONS.md §1.5, A320 wing table, sources [w1]-[w5]"
+  area_m2: 122.40
+  span_m: 33.91                # wing without tip devices
+  aspect_ratio_nd: 9.40
+  root_chord_m: 6.07
+  kink_chord_m: 3.76
+  tip_chord_m: 1.50
+  mac_m: 4.19
+  taper_ratio_nd: 0.25
+  sweep_c4_deg: 24.9667        # 24 deg 58 min
+  thickness_root_pct: 15.15
+  thickness_kink_pct: 11.75
+  thickness_tip_pct: 10.84
+  thickness_mean_pct: 11.9     # (3 t_tip + t_root) / 4, Jenkinson's average
+
+class_b:
+  bpr:
+    ceo_nd: 5.7
+    neo_nd: 11.0
+    bounds_nd: [5.7, 12.0]
+    reason: "TSFC factor of Breguet; the FPR follows (primer §3.4)"
+  wing_area:
+    bounds_m2: [110.0, 135.0]
+    reason: "+/- 10 % of 122.4 m2"
+  aspect_ratio:
+    reason: "upper bound from wing_span_max_m: AR <= b_max**2 / S"
+  sweep_c4:
+    bounds_deg: [22.0, 28.0]
+    reason: "L/D and weight factors; narrow bounds around the A320 24.97 deg"
+  thickness_mean:
+    bounds_pct: [10.9, 12.9]
+    reason: "+/- 1 point; root, kink and tip scaled together"
+  cruise_mach:
+    bounds_nd: [0.76, 0.80]
+    reason: "where an A320 flies, narrower than the outer limits of primer §7.3 (decision 15)"
+  cruise_altitude:
+    bounds_fl: [330, 390]
+    reason: "where an A320 flies, narrower than the outer limits of primer §7.3 (decision 15)"

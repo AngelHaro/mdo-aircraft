@@ -1,0 +1,29 @@
+# A320neo reference aircraft: A320-251N with LEAP-1A26 (primer Table 10).
+# Units in the key suffix: _kg kilograms, _l litres, _nd dimensionless, _kt knots, _ft feet,
+# _nm nautical miles. Common A320 geometry is in a320_identity.yaml and a320_airbus_ac.yaml.
+
+source:
+  document: EASA TCDS A.064; Airbus A320neo web page (primer Table 10)
+  read_on: 2026-12-14
+
+designation: A320-251N
+engine: LEAP-1A26
+
+weights_basic:                 # basic weight variant WV050
+  source:
+    document: Airbus A320 AC, rev. May 01/23
+    read_on: 2026-12-14
+    locator: section 2-1-1, weight variant WV050
+  mtow_kg: 73500
+  mlw_kg: 66300
+  mzfw_kg: 62800
+
+weights_max: {mtow_kg: 79000, mlw_kg: 68400, mzfw_kg: 65300}
+
+usable_fuel_l: 23725           # three tanks
+mmo_nd: 0.82
+vmo_kt: 350
+max_altitude_ft: 39100
+range_nm: 3400
+seats_max_nd: 194
+seats_two_class_nd: [150, 180]
