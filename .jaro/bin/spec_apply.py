@@ -124,6 +124,8 @@ def apply_answers(body: str, problems: list[dict], answers: dict) -> dict:
 def load_reviews(root: Path) -> dict[int, dict]:
     out = {}
     for f in sorted((runs_dir(root) / "preflight").glob("*.json")):
+        if f.stem.startswith("applied-"):
+            continue
         try:
             data = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -192,6 +194,15 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if res["applied"]:
         gh.issue_set_body(a.issue, res["body"])
+    try:  # 1.2 (G7): what the preflight changed, for the metrics comment
+        (runs_dir(root) / "preflight" / f"applied-{a.issue}.json").write_text(
+            json.dumps(
+                {"applied": res["applied"], "needs_writer": len(res["needs_writer"])}
+            ),
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
     emit(
         {
             "ok": True,

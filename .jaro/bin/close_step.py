@@ -345,7 +345,12 @@ def follow_ups(cfg: dict, issue: int, body: str, url: str) -> dict:
         gh.issue_comment(
             found["number"], f"From {url} (#{issue}):\n\n" + "\n".join(lines)
         )
-        return {"issue": found["number"], "lines": len(lines)}
+        resolved = sum(1 for ln in lines if ln.lower().startswith("- resolves:"))
+        return {
+            "issue": found["number"],
+            "lines": len(lines) - resolved,
+            "resolved": resolved,
+        }
     except Exception as exc:  # noqa: BLE001 - bookkeeping never fails the step
         return {"error": str(exc)[:200]}
 

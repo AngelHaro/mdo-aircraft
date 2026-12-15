@@ -10,7 +10,8 @@
       jaro <texto>            idem, with the text for the queue ("solo el 12", "cloud", …)
       jaro <proyecto> [texto] the queue of that project, from any folder
       jaro <p1> <p2> …        one after the other: the preflight of each project first, with
-                              Ángel present; then the queues run in that order, never in parallel
+                              Ángel present; then the queues run in that order
+      jaro <p1> <p2> --parallel  the same preflights, then the queues at once (1.2)
       jaro status             projects.py status
 
 The registry and the chain live in ~/.jaro/ (JARO_HOME overrides it), outside every repository.
@@ -71,7 +72,7 @@ def remove(name: str) -> dict:
 def _repo_slug(path: Path) -> str:
     url = subprocess.run(
         ["git", "-C", str(path), "remote", "get-url", "origin"],
-        capture_output=True, text=True, check=False,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
     ).stdout.strip()  # fmt: skip
     url = url.removesuffix(".git")
     for sep in ("github.com/", "github.com:"):
@@ -130,6 +131,12 @@ def status() -> dict:
                     (path / ".jaro/runs/queue.json").read_text(encoding="utf-8")
                 )
                 row["last_event"] = (q.get("log") or [{}])[-1].get("text", "")
+                cur = q.get("current") or {}
+                if cur and not q.get("ended") and not row.get("queue_running"):
+                    # 1.2 (F2): `jaro <project>` (or daemon start) resumes it
+                    row["interrupted"] = (
+                        f"#{cur.get('issue')} a medias ({cur.get('phase')})"
+                    )
             except (OSError, ValueError):
                 pass
         rows.append(row)
@@ -147,14 +154,31 @@ def _claude_env(root: Path) -> dict:
     return env
 
 
+# Tools the queue session uses: the skill's scripts (Bash), reading specs and answers, the
+# spec-reviewer (Agent) and the questions to Ángel.
+QUEUE_ALLOWED = "AskUserQuestion,Bash,Read,Grep,Glob,Edit,Write,Agent,TaskCreate,TaskUpdate,TodoWrite"
+LEAN_FLAGS = [
+    "--strict-mcp-config"
+]  # no MCP servers: none of their tools is needed here
+
+
 def _queue_session(root: Path, text: str) -> int:
-    """The interactive queue session (Sonnet, don't-ask mode) in `root`, as `jaro` always did."""
+    """The interactive queue session (Sonnet) in `root`.
+    1.2 (I2): no longer in don't-ask mode, which denies AskUserQuestion even with an allow rule
+    (Ángel saw "Permission to use AskUserQuestion has been denied" and got the preflight questions
+    as plain text). Ángel is present during this session (it ends once the daemon starts), so it
+    runs in the default mode with the skill's tools allowed: those run without a prompt, anything
+    else asks him. The session starts lean (no MCP servers), like the builder: its first turn
+    carried 49.6k of context (H6)."""
     cmd = [
         "claude",
         "--model",
         "sonnet",
         "--permission-mode",
-        "dontAsk",
+        "default",
+        "--allowedTools",
+        QUEUE_ALLOWED,
+        *LEAN_FLAGS,
         f"/jaro:queue {text}".strip(),
     ]
     return subprocess.call(cmd, cwd=root, env=_claude_env(root))
@@ -165,6 +189,8 @@ def _git_root() -> Path | None:
         ["git", "rev-parse", "--show-toplevel"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return (
@@ -173,10 +199,14 @@ def _git_root() -> Path | None:
 
 
 def plan(args: list[str]) -> dict:
-    """What `jaro <args>` means: {'mode': 'status'|'here'|'one'|'chain', ...}."""
+    """What `jaro <args>` means: {'mode': 'status'|'here'|'one'|'chain'|'parallel', ...}.
+    1.2: `--parallel` anywhere runs the named projects' queues at the same time after every
+    preflight; without it they run one after the other."""
     reg = registry()
     if args[:1] == ["status"]:
         return {"mode": "status"}
+    parallel = "--parallel" in args
+    args = [a for a in args if a != "--parallel"]
     names = []
     for a in args:
         if a in reg and a not in names:
@@ -194,7 +224,7 @@ def plan(args: list[str]) -> dict:
             "text": rest,
         }
     return {
-        "mode": "chain",
+        "mode": "parallel" if parallel else "chain",
         "projects": [{"name": n, "path": reg[n]["path"]} for n in names],
         "text": rest,
     }
@@ -217,7 +247,7 @@ def start_daemon(root: Path) -> dict:
     """Start the queue process of a project whose run was prepared by its preflight."""
     out = subprocess.run(
         [_python_for(root), str(root / ".jaro" / "bin" / "jaro_queue.py"), "daemon", "start"],
-        cwd=root, capture_output=True, text=True, check=False,
+        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
     )  # fmt: skip
     try:
         return json.loads(out.stdout or "{}")
@@ -268,6 +298,12 @@ def launch(args: list[str]) -> int:
                 f"jaro: el preflight de {proj['name']} terminó con código {code}; paro la cadena"
             )
             return code
+    if p["mode"] == "parallel":
+        # 1.2 (F3): with the Max plan, the queues run at the same time (one daemon per repository,
+        # each pauses and resumes by itself at the usage limit).
+        results = {x["name"]: start_daemon(Path(x["path"])) for x in p["projects"]}
+        print(f"jaro: colas en paralelo: {json.dumps(results, ensure_ascii=False)}")
+        return 0 if all(r.get("ok") for r in results.values()) else 1
     _save("chain.json", {"order": p["projects"], "current": 0})
     first = p["projects"][0]
     res = start_daemon(Path(first["path"]))

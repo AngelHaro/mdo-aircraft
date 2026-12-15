@@ -61,13 +61,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "lean_context": True,
         # 1.1 (E1): each plan step in a new session with a short hand-off, instead of one session
         # that carries every earlier read and test output (half of block B's cost).
-        "session_per_plan_step": True,
+        "session_per_plan_step": False,  # 1.2 (H7)
     },
     # 1.1 (D3): the bullets of each PR's "## Follow-ups" go to one issue per milestone ("issue")
     # or nowhere ("off").
     "follow_ups": "issue",
     # 1.1.1: the chain report at the end of a queue run ("issue" or "off").
     "chain_report": "issue",
+    # 1.2 (F1): inside WSL, a Windows-side wsl.exe stays attached while the daemon runs.
+    "wsl_keepalive": True,
     "commit_format": "S{impl} #{issue} {step}: {summary}",
     "branch_format": "s{impl:02d}-{issue}-{slug}",
     "paths": {
@@ -412,6 +414,8 @@ def tree_id(root: Path) -> str:
             env=env,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     return res.stdout.strip()
@@ -600,3 +604,77 @@ def parse_issue_fields(body: str) -> dict[str, Any]:
     m = re.search(r"S(\d+(?:\.\d+)?)", impl)
     fields["impl"] = m.group(1) if m else "0"
     return fields
+
+
+# --------------------------------------------------------------------------- processes (1.2)
+def _win_pid_alive(pid: int) -> bool | None:
+    """Windows: ask the kernel, not `tasklist`. None if the API cannot answer."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k32.GetExitCodeProcess.argtypes = (
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.DWORD),
+        )
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            # 87 = invalid parameter: no such process; 5 = access denied: it exists
+            return ctypes.get_last_error() == 5
+        try:
+            code = wintypes.DWORD()
+            if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
+                return None
+            return code.value == 259  # STILL_ACTIVE
+        finally:
+            k32.CloseHandle(h)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def _tasklist_alive(pid: int) -> bool:
+    """Fallback: `tasklist` in CSV, decoded in the console's OEM code page (never UTF-8: a
+    Spanish Windows prints «INFORMACIÓN: no hay tareas…» in cp850, which broke the 1.1 daemon)."""
+    res = subprocess.run(
+        ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+        capture_output=True,
+        text=True,
+        encoding="oem" if os.name == "nt" else "utf-8",
+        errors="replace",
+        check=False,
+    )
+    for line in (res.stdout or "").splitlines():
+        cells = [c.strip('"') for c in line.split('","')]
+        if len(cells) > 1 and cells[1].strip('"') == str(pid):
+            return True
+    return False
+
+
+def pid_alive(pid) -> bool:
+    """Whether a process exists, on every OS, without parsing localised text (1.2).
+    Never os.kill on Windows: there it terminates the process. On POSIX it also reaps the
+    process if it is our own finished child."""
+    try:
+        pid = int(str(pid).strip())
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        alive = _win_pid_alive(pid)
+        return _tasklist_alive(pid) if alive is None else alive
+    try:
+        os.waitpid(pid, os.WNOHANG)
+    except (ChildProcessError, OSError, ValueError):
+        pass
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+    return True

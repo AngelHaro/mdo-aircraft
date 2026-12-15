@@ -224,10 +224,12 @@ def mark_merged_done(
         import gh_rest
 
         closed = gh_rest.issue_list(state="closed")
+    # 1.2 (G1): an issue closed while still `queued` / `in-progress` was not closed by its own PR.
     done = {
         int(i["number"])
         for i in closed
         if (i.get("stateReason") or "COMPLETED") == "COMPLETED"
+        and not {"queued", "in-progress"} & set(i.get("labels") or [])
     }
     steps_dir = (cfg.get("paths") or {}).get("steps") or "plans"
     updated = []

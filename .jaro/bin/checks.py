@@ -284,6 +284,8 @@ def run_checks(
                 cwd=str(root),
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             ).stdout.splitlines()
             if is_test_file(f)
