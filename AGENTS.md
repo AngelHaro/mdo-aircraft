@@ -4,14 +4,14 @@ Every AI tool working here (Claude Code and its subagents, or any other) follows
 
 ## Project pointers
 - **Platform / OS:** Windows 11, VS Code integrated terminal (PowerShell); CI on ubuntu-latest
-- **Language and toolchain:** Python 3.13 exactly, `.venv` from `py -3.13`; ruff 0.17.6, pytest with doctests, Sphinx
+- **Language and toolchain:** Python 3.13 exactly, `.venv` from `py -3.13`; ruff (version pinned in `pyproject.toml`), pytest with doctests, Sphinx
 - **Environment setup:** see COMMANDS.md
 - **Tests:** `.venv/Scripts/python -m pytest` · **Lint:** `.venv/Scripts/python -m ruff format --check .` and `.venv/Scripts/python -m ruff check .`
 - **Docs:** `.venv/Scripts/python tools/build_docs.py --no-open` (strict; part of Jaro's lint)
 - **Plan of record:** blueprint `docs/blueprint/blueprint.md`; physics and data in the primer `docs/primer/primer.tex` (Spanish)
 
 ## Working rules
-1. The design lives in SPECIFICATIONS.md and `docs/knowledge/spec/`; the order of implementations in STRATEGY.md (one line per step); each step's exact design in its **step spec** `plans/<issue>-<slug>.md`. Code follows them; a contradiction is reported, never silently "fixed".
+1. The design lives in SPECIFICATIONS.md and `docs/knowledge/spec/`; the order of the work in STRATEGY.md (one line per issue); each step's exact design in its **step spec** `plans/<issue>-<slug>.md`. Code follows them; a contradiction is reported, never silently "fixed".
 2. Work is done in **steps** (GitHub issues labelled `step`): one step = one branch = one PR. Each plan step of the step spec = one commit: `S<n> #<issue> P<n>: <summary>`.
 3. Step specs are written in design sessions following `.jaro/method/METHOD.md` (template `.jaro/method/step-spec.md`). The builder builds only what the spec says; its Decisions are final and its Out of scope is forbidden.
 4. Never commit or push to `main`; never force-push; never merge your own PR (a local pre-push hook enforces it).

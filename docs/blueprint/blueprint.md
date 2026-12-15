@@ -1,6 +1,6 @@
 ---
 title: "mdo-aircraft"
-subtitle: "Project blueprint v1.3 · 15 December 2026"
+subtitle: "Project blueprint v1.3.1 · 15 December 2026"
 ---
 
 > **Objective.** A small multidisciplinary design optimisation (MDO) code, written from scratch
@@ -35,6 +35,10 @@ subtitle: "Project blueprint v1.3 · 15 December 2026"
 > (milestones G0–G6, implementation issues S0–S10 as #4, #7, #13…, steps #5–#50); the `N` ids are
 > replaced by their real numbers. N01 (repository), N02 (approval) and N04 (this step) were done
 > before and have no issue; the Sphinx part of #5 was done in commit f5c17ac.
+
+> **What changed in v1.3.1.** Issue references in the prose of chapters 2, 6 and 7 pointed one
+> issue too early since v1.2 (N04 was inserted without renumbering them); 13 references corrected.
+> The documentation command and the *Every change* validation row follow the Sphinx setup (f5c17ac).
 
 # Objective
 
@@ -205,7 +209,7 @@ and refuses any numeric leaf without a `source` at its file or block level.
 **Rules.** Imports nothing from `mdo`. Pure functions, no state, no network.
 
 **Source and status.** ISA as in the TUM formulary and primer; prototype in
-`docs/primer/scripts/make_artifacts.py`, moved here by #12.
+`docs/primer/scripts/make_artifacts.py`, moved here by #14.
 
 ## MDO core
 **Purpose.** The generic engine of the project: it knows nothing about aircraft. It is the
@@ -217,7 +221,7 @@ learning objective of the project and the part that may later become a reusable 
 - `Discipline`: declares `inputs` and `outputs` (lists of `Variable`) and implements
   `compute(inputs: dict) -> dict`; optional `compute_partials`. Disciplines never call each other.
 - `Problem`: design variables, objective, constraints ($g\le0$, $h=0$), parameters, and the list
-  of disciplines; built in code or from a YAML file (schema fixed by #6).
+  of disciplines; built in code or from a YAML file (schema fixed by #8).
 - MDA: `GaussSeidel`, `Jacobi`, `Broyden`, `Newton` on the coupling variables, with tolerance,
   iteration limit and an N² report (feedback count before and after reordering). A non-converged
   MDA raises `MDANotConverged`; it never returns a partial state silently.
@@ -248,7 +252,7 @@ MMO, ceiling, fuel), `engines.yaml` (TCDS E.067/E.110 weights, fan diameters, BP
 carry `status: to_check`. No Airbus or course PDF is committed, only the numbers and the citation.
 
 **Source and status.** `a320_airbus_ac.yaml` built (primer Table 5, Table 10). The rest is copied
-from primer Table 10 by #14.
+from primer Table 10 by #15.
 
 ## Geometry
 **Purpose.** Turns design variables into the lengths, areas and positions that aerodynamics,
@@ -271,9 +275,9 @@ $T_{t4}$, component efficiencies) and the outputs that couple with the airframe.
 
 **Contract.** Design point: `cycle(M0, h, BPR, OPR, Tt4, tech) -> TSFC, F_N/m, eta_0, eta_p, FPR*`
 with FPR chosen for minimum TSFC (primer §3.4). Sizing: fan diameter from the thrust at the sizing
-condition (top of climb **(?)**, #18) through the mass flow and the fan-face continuity relation.
+condition (top of climb **(?)**, #19) through the mass flow and the fan-face continuity relation.
 Weight: $W_{eng}=a+b\,D_{fan}^{\,p}$ **(?)** calibrated with the two type-certificate weights
-(homogenised to dry, #18). Off-design: the thrust-lapse law of the TUM equation list with
+(homogenised to dry, #19). Off-design: the thrust-lapse law of the TUM equation list with
 exponents per BPR (primer §3.2). Discipline wrapper: inputs BPR, required thrust, flight
 condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
 
@@ -495,12 +499,12 @@ mdo-aircraft/
 |-- .github/            issue forms, PR template, CI, dependabot
 |-- config/
 |   |-- reference/      sourced data (2.3)
-|   `-- calibration/    ceo calibration result (new, #29)
+|   `-- calibration/    ceo calibration result (new, #30)
 |-- docs/
 |   |-- blueprint/      this document
 |   |-- primer/         knowledge primer (Spanish, LaTeX)
 |   |-- sphinx/         documentation (new, #5)
-|   `-- report/         technical report (new, #48)
+|   `-- report/         technical report (new, #49)
 |-- results/            study outputs (new; large sweeps git-ignored)
 |-- src/mdo/
 |   |-- common/         2.1
@@ -563,15 +567,15 @@ repository goes public at G6).
 
 | When | What | How / detail |
 |---|---|---|
-| Every change | ruff format, ruff check, pytest (with doctests): CI green | `ci.yml` |
+| Every change | ruff format, ruff check, pytest (with doctests), strict Sphinx build: CI green | `ci.yml` |
 | Core change | Sellar MDF and IDF optimum $f^*=3.18339$ at $z=(1.9776, 0)$, $x=0$; finite differences vs analytic partials | `tests/core/test_sellar.py` |
 | Each discipline | standalone test against a hand calculation or published value | `tests/aircraft/` |
-| Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #16 |
-| Gate G2 | ceo payload–range A, B, C (73.5 t and 78 t variants) within $\pm 3$ %; MDA converges on a 5-level grid of the design box | #28, #29 |
-| Gate G3 | neo payload–range (73.5 t and 79 t) within $\pm 5$ % without airframe retuning; decomposition sums to the total | #30, #32 |
-| Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #35 |
-| Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #40, #42 |
-| Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #44 |
+| Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
+| Gate G2 | ceo payload–range A, B, C (73.5 t and 78 t variants) within $\pm 3$ %; MDA converges on a 5-level grid of the design box | #29, #30 |
+| Gate G3 | neo payload–range (73.5 t and 79 t) within $\pm 5$ % without airframe retuning; decomposition sums to the total | #32, #33 |
+| Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
+| Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
+| Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |
 
 # Implementations
 
@@ -693,7 +697,7 @@ S5 (#28), S7 (#35), S8 (#39).
 | **Documents** | |
 | `.venv/Scripts/python docs/primer/scripts/make_artifacts.py` | regenerate primer values and figures |
 | `latexmk -interaction=nonstopmode primer.tex` (in `docs/primer/`) | build the primer |
-| `.venv/Scripts/python -m sphinx -b html docs/sphinx docs/sphinx/_build` | build the documentation |
+| `.venv/Scripts/python tools/build_docs.py` | build the documentation (strict; `--no-open` as in CI, `--live` to preview) |
 | `python3 <skills>/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | build this PDF |
 
 # Information
