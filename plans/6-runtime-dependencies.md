@@ -3,7 +3,7 @@
 Implementation: S0 · Issue: #6 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "import numpy, scipy, yaml, matplotlib, pymoo, openmdao"`
-Status: queued
+Status: done
 
 ## Goal
 Every later step needs numpy, scipy, PyYAML and matplotlib at run time; question 3 needs pymoo and
