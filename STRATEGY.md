@@ -18,7 +18,7 @@ Done when: repository on GitHub, CI green, Sphinx skeleton builds, Jaro installe
 | — | task | Approve this blueprint (v1.1, 15 Dec 2026) | none | G0 | — | done |
 | #5 | task | `/jaro:init`; copy blueprint chapters into SPECIFICATIONS, AGENTS, STRATEGY, COMMANDS (`/daily:sphinx-docs` done in f5c17ac) | none | G0 | — | done |
 | — | task | `/daily:blueprint-to-issues` for all gates (PR #51) | none | G0 | — | done |
-| #6 | step | Runtime dependencies (numpy, scipy, pyyaml, matplotlib), optional extras `[moo]`, `[omdao]`, `results/` layout and ignore rules | #5 | G0 | — | open |
+| #6 | step | Runtime dependencies (numpy, scipy, pyyaml, matplotlib), optional extras `[moo]`, `[omdao]`, `results/` layout and ignore rules | #5 | G0 | [plans/6-runtime-dependencies.md](plans/6-runtime-dependencies.md) | done |
 
 ## S1 · MDO core (#7)
 
@@ -38,8 +38,8 @@ Done when: ISA, loader and geometry tested; ceo clearance reproduced. Depends on
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #14 | step | `mdo.common`: units, ISA to 20 km, constants, sourced YAML loader | #6 | G1 | — | open |
-| #15 | step | Reference YAMLs for ceo, neo, engines, mission and `a320_identity.yaml` (§1.5); loader rejects unsourced values | #14 | G1 | — | open |
+| #14 | step | `mdo.common`: units, ISA to 20 km, constants, sourced YAML loader | #6 | G1 | [plans/14-common-utilities.md](plans/14-common-utilities.md) | done |
+| #15 | step | Reference YAMLs for ceo, neo, engines, mission and `a320_identity.yaml` (§1.5); loader rejects unsourced values | #14 | G1 | — | done |
 | #16 | step | Geometry: cranked wing (A320 root, kink, tip proportions scaled with $S$, $AR$), equivalent trapezoid, wetted areas, nacelle, clearance (eq. 44) calibrated to the ceo | #15 | G1 | — | open |
 
 ## S3 · Propulsion (#17)
@@ -48,7 +48,7 @@ Done when: cycle, sizing, weight and lapse tested; CFM56-like and LEAP-like engi
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #18 | step | Cycle module from the primer prototype; reproduces primer Table 3 | #14 | G1 | — | open |
+| #18 | step | Cycle module from the primer prototype; reproduces primer Table 3 | #14 | G1 | [plans/18-turbofan-cycle.md](plans/18-turbofan-cycle.md) | done |
 | #19 | design (minor) | Fan sizing condition and engine weight law: which condition, which exponent, dry-weight homogenisation | #18 | G1 | — | done |
 | #20 | step | Fan sizing, engine and nacelle weight, thrust lapse; propulsion discipline wrapper; CFM56-like 68.3 in reproduced, LEAP-like 78 in checked | #19, #9 | G1 | — | open |
 
