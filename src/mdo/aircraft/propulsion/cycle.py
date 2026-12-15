@@ -13,7 +13,7 @@ Examples
 """
 
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 from mdo.common.atmosphere import isa
 from mdo.common.constants import CP_AIR_J_KGK, GAMMA_AIR, LHV_KEROSENE_J_KG, R_AIR_J_KGK
@@ -44,6 +44,22 @@ class CycleTechnology:
     pi_burner: float = 0.96
     eta_mech: float = 0.99
     eta_burner: float = 0.995
+
+    def __post_init__(self) -> None:
+        """Check that every field lies in (0, 1].
+
+        Each field is an efficiency or the total-pressure ratio of a passive component. A value
+        read in percent (90 instead of 0.90) would otherwise give a finite but meaningless cycle.
+
+        Raises
+        ------
+        ValueError
+            If a field is not finite or lies outside (0, 1].
+        """
+        for field in fields(self):
+            value = getattr(self, field.name)
+            if not (math.isfinite(value) and 0.0 < value <= 1.0):
+                raise ValueError(f"CycleTechnology.{field.name} must be in (0, 1], got {value!r}")
 
 
 @dataclass(frozen=True)
