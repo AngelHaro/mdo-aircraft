@@ -70,3 +70,13 @@ payload_range:
       A: {payload_t: 18.61, range_nm: 2450}
       B: {payload_t: 12.18, range_nm: 4001}
       C: {payload_t: 0.0, range_nm: 4771}
+
+# Ground clearances in the light condition, same CG, read from the side-view figures: D1 door
+# sill, CP1 cargo door, W1/W2 wing points, VT fin tip, N1 nacelle low point.
+ground_clearance_light:
+  source:
+    document: Airbus A320 AC, rev. May 01/23
+    read_on: 2026-12-15
+    locator: "section 2-3-0, FIGURE-2-3-0-991-029-A01 (ceo, sharklet, OEW 41 244 kg) and FIGURE-2-3-0-991-032-A01 (neo, 41 000 kg); CG 26.5 %"
+  ceo: {d1_m: 3.482, cp1_m: 4.276, w1_m: 6.798, w2_m: 4.158, vt_m: 12.078, n1_m: 0.672}
+  neo: {d1_m: 3.48, cp1_m: 4.28, w1_m: 6.80, w2_m: 4.16, vt_m: 12.08, n1_m: 0.56}

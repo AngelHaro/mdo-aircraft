@@ -1,0 +1,94 @@
+# Engines of the reference pair (primer Table 10). Units in the key suffix: _in inches,
+# _kg kilograms, _dan decanewtons, _lbf pound-force, _m metres, _K kelvin, _ft feet,
+# _nd dimensionless. `status` is block-level: every value with its own status sits in its own
+# block, with its own `source`.
+
+cfm56_5b4:
+  source:
+    document: EASA TCDS E.003; Aircraft Commerce 2019 (primer Table 10)
+    read_on: 2026-12-14
+  bpr_nd: 5.7
+  fan_diameter_in: 68.3
+  dry_weight_kg: 2454.8              # dry (TCDS E.003)
+  takeoff_thrust_dan: 12010          # -5B4/P
+  max_climb:
+    source:
+      document: CFM International, CFM56-5B engine fact sheet
+      read_on: 2026-12-15
+      locator: Max. climb thrust, 35,000 ft Mach 0.8 ISA, engine installed (CFM56-5B4 column)
+    status: to_check
+    thrust_lbf: 5630                 # FL350, M 0.80, ISA, installed
+  nacelle:
+    source:
+      document: Airbus A320 AC, rev. May 01/23
+      read_on: 2026-12-15
+      locator: FIGURE-2-12-0-991-028-A01
+    max_width_m: 2.1                 # section A-A (inlet) width
+    overall_height_m: 2.3            # side-view height
+  cycle:
+    source:
+      document: Primer (docs/primer/primer.tex), Table 3
+      read_on: 2026-12-15
+    status: estimate
+    opr_nd: 32.0
+    tt4_K: 1450.0
+    eta_is_fan_nd: 0.90
+    eta_is_comp_nd: 0.88
+    eta_is_turb_nd: 0.90
+
+leap_1a26:
+  source:
+    document: Aircraft Commerce 2019; CFM International product page (primer Table 10)
+    read_on: 2026-12-14
+  bpr_nd: 11.0
+  fan_diameter_in: 78.0
+  takeoff:
+    source:
+      document: Aircraft Commerce 2021 (secondary, primer Table 10)
+      read_on: 2026-12-14
+    status: to_check
+    thrust_lbf: 26000
+  nacelle:
+    source:
+      document: Airbus A320 AC, rev. May 01/23
+      read_on: 2026-12-15
+      locator: FIGURE-2-12-0-991-055-A01
+    max_width_m: 2.60                # view A width
+    overall_height_m: 2.52           # from nacelle bottom to top
+  certificate_weight:
+    source:
+      document: FAA TCDS E00089EN
+      read_on: 2026-12-14
+    status: to_check
+    weight_kg: 2990.0
+    note: "basic engine incl. accessories, oil and fuel; not homogenised (#19)"
+  cycle:
+    source:
+      document: Primer (docs/primer/primer.tex), Table 3, "+2 points" column
+      read_on: 2026-12-15
+    status: estimate
+    opr_nd: 40.0
+    tt4_K: 1550.0
+    eta_is_fan_nd: 0.92
+    eta_is_comp_nd: 0.90
+    eta_is_turb_nd: 0.92
+
+common_cycle:
+  source:
+    document: Primer (docs/primer/primer.tex), §3.4 (TUM Flight Propulsion assumptions)
+    read_on: 2026-12-15
+  status: estimate
+  pi_inlet_nd: 0.99
+  pi_burner_nd: 0.96
+  eta_mech_nd: 0.99
+  eta_burner_nd: 0.995
+
+sizing:
+  source:
+    document: docs/knowledge/spec/2.5-propulsion.md (#19)
+    read_on: 2026-12-15
+  status: estimate
+  toc_mach_nd: 0.80
+  toc_altitude_ft: 35000
+  fan_face_mach_nd: 0.62
+  hub_tip_ratio_nd: 0.30
