@@ -21,7 +21,12 @@ classifiers = [
     "Private :: Do Not Upload",
 ]
 # Runtime dependencies: only the approved stack (SPECIFICATIONS §5), pinned or with an upper bound.
-dependencies = []
+dependencies = [
+    "numpy>=2.5,<3",        # arrays, linear algebra
+    "scipy>=1.18,<2",       # SLSQP, Broyden, Latin hypercube (qmc)
+    "pyyaml>=6.0.4,<7",     # configuration and reference data
+    "matplotlib>=3.11,<4",  # figures of the studies
+]
 
 [project.optional-dependencies]
 # ruff is pinned: ruff format changes between versions, so CI and the laptop would disagree.
@@ -36,6 +41,9 @@ docs = [
     "myst-parser>=5.2.0",             # Markdown guides in docs/
     "sphinx-autobuild>=2025.8.25",  # live preview: rebuilds on every save
 ]
+# Optional extras, outside CI (SPECIFICATIONS §5).
+moo = ["pymoo>=0.6.2,<0.7"]           # NSGA-II, question 3 only
+omdao = ["openmdao>=3.45.2,<3.46"]    # final check of our results only (S9)
 
 [tool.setuptools.dynamic]
 version = { attr = "mdo.__version__" }
