@@ -27,7 +27,8 @@ def _check_ignore(relative_path: str) -> int:
     if shutil.which("git") is None:
         pytest.skip("git is not on PATH")
     result = subprocess.run(
-        ["git", "check-ignore", "-q", relative_path],
+        # --no-index: test the ignore rules even for tracked files (results/README.md)
+        ["git", "check-ignore", "-q", "--no-index", relative_path],
         cwd=REPO_ROOT,
         capture_output=True,
         check=False,
