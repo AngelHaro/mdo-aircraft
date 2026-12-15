@@ -112,6 +112,8 @@ def apply(root: Path, cfg: dict, commit: bool) -> dict:
             ],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if res.returncode != 0:

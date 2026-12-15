@@ -62,11 +62,12 @@ runs (spec_check flags a missing field). Otherwise: "None." -->
 - Comparison key: <e.g. scenario_id> — acceptance is per case (gained / lost / status changes), never by counts alone
 - Conditions that must match: <machine, workers, limits, harness version, clean tree> — how the PR shows it
 - Near-limit rule: <threshold, e.g. 80 % of the time limit> — <cases above it are re-run once with the same conditions; a case lost only in one run is noise / a loss>
-- Premises: <the measured numbers this step relies on, e.g. minimum rate 2,348 nodes/s, budget 46,000; each with `check:` how and in which plan step it is measured cheaply before any full run (a mini-run, 2–3 rows, a micro-benchmark) and `if violated:` continue | report-only | block (default continue); a premise measured under other conditions than the gate (a profiler, other workers) gives the conversion or says "unverified"> — a contradicted premise is a finding ("Premise violated" in the PR)
+- Premises: <the measured numbers this step relies on, e.g. minimum rate 2,348 nodes/s, budget 46,000; each with `check:` how and in which plan step it is measured cheaply before any full run (a mini-run, 2–3 rows, a micro-benchmark) and `if violated:` continue | report-only | block (default continue); a premise measured under other conditions than the gate (a profiler, other workers) or with a probe that is not the spec's algorithm (e.g. depth-first instead of best-first) gives the difference or the conversion, or says "unverified"; a premise that depends on what an earlier step of the chain delivers says `from #N`, and its `if violated:` is required> — a contradicted premise is a finding ("Premise violated" in the PR)
 - Recalibration: <what is recalibrated if this step changes the cost per unit, and the rule> | none — because <reason>
 - Comparable subsets: <known expected failures and the subset where they do not apply> | None.
-- Gate: <threshold, with its margin and uncertainty> · if not met: PR with the failure breakdown, no tuning to reach it
-- Generalisation: <dev-set vs the rest, when work was tuned on a subset> | None.
+- Gate: <threshold, with its margin and uncertainty> · Noise band: <for a count measured against a wall-clock limit: which cases are inside the noise (e.g. valid rows in [12, 18) s) and whether they are re-run or counted apart> | None. · if not met: PR with the failure breakdown, no tuning to reach it
+- Generalisation: <dev-set vs the rest, when work was tuned on a subset; `if violated:` (opposite signs) continue | report-only | block> | None.
+- Excluded from the gate: <terms, conditions or subsets a test or the gate leaves out (e.g. the O term of SM1); their distribution is reported anyway> | None.
 
 ## Files
 <!-- Touches = create + modify. Anything outside needs a justification in the PR. -->

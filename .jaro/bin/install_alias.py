@@ -17,7 +17,7 @@ Claude app on the phone. `jaro` names its sessions "jaro-<repo>-..." in the app'
      mode, so nothing waits for a click (safety comes from the gates.py guard and the pre-push
      hook, not from prompts), with Claude Code's built-in git instructions off, and runs
      /jaro:queue with the optional text: `jaro`, `jaro solo el 12`, `jaro cloud` in a repository;
-     `jaro <proyecto>` from anywhere; `jaro <p1> <p2>` in a chain; `jaro status` (1.1).
+     `jaro <proyecto>` from anywhere; `jaro <p1> <p2>` in a chain (`--parallel`: at once, 1.2); `jaro status` (1.1).
 """
 
 from __future__ import annotations

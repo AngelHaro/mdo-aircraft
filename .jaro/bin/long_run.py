@@ -167,26 +167,29 @@ def default_wait_s() -> float:
 
 
 def _alive(pid) -> bool:
-    """Whether the process still exists. Never os.kill on Windows: there it terminates the process."""
-    if not pid:
-        return False
-    if os.name == "nt":
-        out = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {int(pid)}", "/NH"],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
-        return str(int(pid)) in out
-    try:
-        os.waitpid(int(pid), os.WNOHANG)  # reaps it if it is our own finished child
-    except (ChildProcessError, OSError, ValueError):
-        pass
-    try:
-        os.kill(int(pid), 0)
-    except (OSError, ValueError):
-        return False
-    return True
+    """Whether the process still exists (1.2: `jaro_lib.pid_alive`, no `tasklist` text)."""
+    from jaro_lib import pid_alive
+
+    return pid_alive(pid)
+
+
+def _with_tree_check(root: Path, rec: dict, out: dict) -> dict:
+    """1.2 (G10): the tree must not change while a run is going. In commonroad-planner #119 a full
+    run passed the start check and still came out `git_dirty: true` (an untracked test file):
+    a harness that records `git status` at the end sees what was written meanwhile. The builder
+    learns it here, not after reading the run's metadata."""
+    if rec.get("dirty_reason"):
+        return out  # started dirty on purpose (--allow-dirty)
+    changed = dirty_tracked(root)
+    if changed:
+        out["tree_changed"] = changed[:10]
+        out["warning"] = (
+            "the working tree changed while the run was going ("
+            + ", ".join(changed[:5])
+            + "): a harness that records git status at the end marks this run dirty; check "
+            "it, and next time draft new files under .jaro/runs/<N>/ until the run ends"
+        )
+    return out
 
 
 def wait(
@@ -207,13 +210,17 @@ def wait(
                 duration_s=round(exit_p.stat().st_mtime - rec["started"], 1),
             )
             rec_p.write_text(json.dumps(rec), encoding="utf-8")
-            return {
-                "ok": True,
-                "state": "done",
-                "exit_code": code,
-                "duration_s": rec["duration_s"],
-                "tail": tail(log_p),
-            }
+            return _with_tree_check(
+                root,
+                rec,
+                {
+                    "ok": True,
+                    "state": "done",
+                    "exit_code": code,
+                    "duration_s": rec["duration_s"],
+                    "tail": tail(log_p),
+                },
+            )
         if not _alive(rec.get("pid")) and not (
             exit_p.exists() and exit_p.read_text().strip()
         ):

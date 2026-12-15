@@ -104,7 +104,31 @@ def attribute(
         for pattern, name in PROMPT_RULES:
             if pattern.search(prompt):
                 return name, "rule"
-    return ("subagent", "none") if sidechain else ("queue", "main")
+    if sidechain:
+        return "subagent", "none"
+    # 1.2 (G5): a main session is the queue only if it is one (it ran /jaro:queue or the queue's
+    # script). Any other session open in the repository in the window (Ángel's own, on Opus) is
+    # "other": in 1.1.1 it was counted as the queue (commonroad-planner #119: 132k on Opus).
+    if is_queue_session(lines):
+        return "queue", "main"
+    return "other", "main"
+
+
+def is_queue_session(lines: list[dict]) -> bool:
+    for entry in lines:
+        msg = entry.get("message") or {}
+        if entry.get("type") == "user" and "/jaro:queue" in text_of(msg):
+            return True
+        if entry.get("type") == "assistant":
+            for c in msg.get("content") or []:
+                if (
+                    isinstance(c, dict)
+                    and c.get("type") == "tool_use"
+                    and "jaro_queue.py"
+                    in str((c.get("input") or {}).get("command") or "")
+                ):
+                    return True
+    return False
 
 
 def find_agent(lines: list[dict]) -> str:
@@ -314,6 +338,8 @@ def git_lines(repo: Path, base: str, head: str) -> list[dict]:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     ).stdout
     commits: list[dict] = []
@@ -416,7 +442,11 @@ def split_line(units: dict, commits: list[dict]) -> str:
     """Fixed vs variable cost and the cost per plan step (to compare steps of different size).
     The preflight (spec reviewer before the step starts) is reported apart and is in neither."""
     pre = sum(u for k, u in units.items() if k.startswith(PREFLIGHT))
-    run_units = {k: u for k, u in units.items() if not k.startswith(PREFLIGHT)}
+    run_units = {
+        k: u
+        for k, u in units.items()
+        if not k.startswith(PREFLIGHT) and base_agent(k) != "other"
+    }
     fixed = sum(u for k, u in run_units.items() if base_agent(k) in FIXED)
     var = sum(u for k, u in run_units.items() if base_agent(k) in VARIABLE)
     # 1.1.1: distinct plan steps, not commits (#27 of commonroad-planner has 9 `P` commits for 5
@@ -495,11 +525,30 @@ def _content_len(content) -> int:
 
 
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+# 1.2 (G2): the builder also edits through Bash (`python3 - <<EOF … open(p, "w")`, `sed -i`,
+# `cat > f`); in 1.1.1 those sessions showed "no edit" or ~95 % orientation (commonroad-planner
+# #25, #120). A redirect to a file (not a file descriptor or /dev/null) counts as a write.
+BASH_WRITE = re.compile(
+    r"(?<![0-9&])>{1,2}\s*(?!/dev/null|&)[^\s|&;<>]+"
+    r"|\btee\b|\bsed\s+(-[a-zA-Z]*i|--in-place)|\.write_text\(|\.write\("
+    r"|\bopen\([^)]*,\s*['\"](w|a|x)|\bgit\s+apply\b|\bpatch\s+-"
+)
 
 
-def _turn_units(u: dict) -> float:
-    """One turn's usage in Opus input-token units (the weights of cost_units, model weight 1)."""
-    return (
+def _is_edit(name: str, inp: dict) -> bool:
+    if name in EDIT_TOOLS:
+        return True
+    return name == "Bash" and bool(BASH_WRITE.search(str(inp.get("command") or "")))
+
+
+def _weight(model: str) -> float:
+    return next((w for n, w in MODEL_WEIGHT if n in (model or "").lower()), 1.0)
+
+
+def _turn_units(u: dict, model: str = "") -> float:
+    """One turn's usage in Opus input-token units (the weights of cost_units; 1.2: times the
+    model's weight, so a Sonnet queue session is not counted as Opus)."""
+    return _weight(model) * (
         u.get("input_tokens", 0)
         + 1.25 * u.get("cache_creation_input_tokens", 0)
         + 0.1 * u.get("cache_read_input_tokens", 0)
@@ -533,7 +582,7 @@ def context_profile(folder: Path, sessions: list[str], top: int = 5) -> list[dic
                 if u:
                     if key not in usage:
                         order.append(key)
-                    usage[key] = u
+                    usage[key] = {**u, "_model": msg.get("model") or ""}
                     total = (
                         u.get("input_tokens", 0)
                         + u.get("cache_read_input_tokens", 0)
@@ -548,7 +597,7 @@ def context_profile(folder: Path, sessions: list[str], top: int = 5) -> list[dic
                 for c in msg.get("content") or []:
                     if isinstance(c, dict) and c.get("type") == "tool_use":
                         inp = c.get("input") or {}
-                        if first_edit is None and c.get("name") in EDIT_TOOLS:
+                        if first_edit is None and _is_edit(c.get("name") or "", inp):
                             first_edit = key
                         arg = (
                             inp.get("command")
@@ -565,13 +614,18 @@ def context_profile(folder: Path, sessions: list[str], top: int = 5) -> list[dic
                         results.append((_content_len(c.get("content")) // 4, name, arg))
         if not ctx:
             continue
-        units = sum(_turn_units(usage[k]) for k in order)
+        units = sum(_turn_units(usage[k], usage[k]["_model"]) for k in order)
         upto = order.index(first_edit) if first_edit in usage else len(order)
-        reads = sum(0.1 * usage[k].get("cache_read_input_tokens", 0) for k in order)
-        writes = sum(
-            1.25 * usage[k].get("cache_creation_input_tokens", 0) for k in order
-        )
-        outs = sum(5 * usage[k].get("output_tokens", 0) for k in order)
+
+        def part(key: str, factor: float, usage=usage, order=order) -> float:
+            return sum(
+                factor * _weight(usage[k]["_model"]) * usage[k].get(key, 0)
+                for k in order
+            )
+
+        reads = part("cache_read_input_tokens", 0.1)
+        writes = part("cache_creation_input_tokens", 1.25)
+        outs = part("output_tokens", 5)
         out.append(
             {
                 "session": sid[:8],
@@ -583,7 +637,9 @@ def context_profile(folder: Path, sessions: list[str], top: int = 5) -> list[dic
                 "top": sorted(results, reverse=True)[:top],
                 "units": units,
                 "orient_turns": upto,
-                "orient_units": sum(_turn_units(usage[k]) for k in order[:upto]),
+                "orient_units": sum(
+                    _turn_units(usage[k], usage[k]["_model"]) for k in order[:upto]
+                ),
                 "edited": first_edit in usage,
                 "split": tuple(
                     round(100 * x / units) if units else 0
@@ -629,11 +685,43 @@ def render_profile(prof: list[dict], title: str = "Builder context per session")
             "",
             (
                 f"Orientation of the sessions after the first: {100 * share:.0f} % of their "
-                "units (over ~15 % in a pilot → turn `builder.session_per_plan_step` off)."
+                "units (compare with the first session's: the cost of starting a new one)."
             ),
         ]
     lines += ["", "</details>"]
     return "\n".join(lines)
+
+
+def preflight_value(runs: Path) -> str:
+    """1.2 (G7): what the preflight found and changed per spec, to judge its cost with data (it is
+    ~20 % of a chain; the pilot proposed Sonnet, rejected three times on this kind of evidence)."""
+    d = runs / "preflight"
+    parts = []
+    for f in sorted(d.glob("*.json")) if d.is_dir() else []:
+        if f.stem.startswith("applied-"):
+            continue
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        probs = data.get("problems") or []
+        kinds = defaultdict(int)
+        for p in probs:
+            kinds[p.get("kind") or "?"] += 1
+        issue = data.get("issue") or f.stem
+        written = ""
+        try:
+            ap = json.loads((d / f"applied-{issue}.json").read_text(encoding="utf-8"))
+            written = f" → {len(ap.get('applied') or []) + int(ap.get('needs_writer') or 0)} written"
+        except (OSError, ValueError):
+            pass
+        kind_txt = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items()))
+        parts.append(
+            f"#{issue} {len(probs)} question(s)"
+            + (f" ({kind_txt})" if probs else "")
+            + written
+        )
+    return ("Preflight findings: " + "; ".join(parts) + ".") if parts else ""
 
 
 def follow_ups_line(run_dir: Path) -> str:
@@ -647,7 +735,8 @@ def follow_ups_line(run_dir: Path) -> str:
     except (OSError, ValueError):
         return ""
     if d.get("issue"):
-        return f"Follow-ups: {d.get('lines', 0)} → #{d['issue']}."
+        res = f", {d['resolved']} resolved" if d.get("resolved") else ""
+        return f"Follow-ups: {d.get('lines', 0)}{res} → #{d['issue']}."
     if d.get("error"):
         return f"Follow-ups: not filed ({d['error'][:120]})."
     if d.get("skipped"):
@@ -700,8 +789,17 @@ def render(
         + "---|---|---|---|---|---|",
     ]
     total = defaultdict(float)
-    order = [a for a in row_order(stats) if not a.startswith(PREFLIGHT)]
-    pre_order = [a for a in row_order(stats) if a.startswith(PREFLIGHT)]
+    others = [a for a in row_order(stats) if base_agent(a) == "other"]
+    order = [
+        a
+        for a in row_order(stats)
+        if not a.startswith(PREFLIGHT) and base_agent(a) != "other"
+    ]
+    pre_order = [
+        a
+        for a in row_order(stats)
+        if a.startswith(PREFLIGHT) and base_agent(a) != "other"
+    ]
     units = {a: cost_units(stats[a], models[a]) for a in order}
     all_units = sum(units.values()) or 1.0
     for agent in order:
@@ -728,6 +826,19 @@ def render(
         *rows,
         "",
         *model_warnings(models),
+        *(
+            [
+                "Other sessions in the repository during the window (not Jaro, not counted): "
+                + ", ".join(
+                    f"{int(stats[a]['calls'])} call(s), {cost_units(stats[a], models[a]) / 1000:,.0f}k "
+                    f"on {', '.join(sorted(models[a])) or '?'}"
+                    for a in others
+                )
+                + "."
+            ]
+            if others
+            else []
+        ),
         (
             "Wall time is summed per call (the queue waits while the builder works). "
             "Output tokens include thinking."
@@ -856,6 +967,9 @@ def main(argv: list[str] | None = None) -> int:
             report += "\n" + prof + "\n"
     queue = (data.get("sessions") or {}).get(PREFLIGHT + "queue") or []
     if queue:
+        pv = preflight_value(repo / ".jaro" / "runs")
+        if pv:
+            report += "\n" + pv + "\n"
         # 1.1.1: D1 left the queue session at 163k in 24 turns (186k before): what fills it.
         prof = render_profile(
             context_profile(folder, queue), "Queue session of the preflight"

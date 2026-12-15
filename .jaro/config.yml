@@ -57,9 +57,9 @@ builder:
   # builder.md goes to the system prompt (--append-system-prompt-file), so every builder reuses it
   # from the cache; false = rules and step data in one message, as before 1.0.5.
   rules_in_system_prompt: true
-  # 1.1: each plan step runs in a new session that starts from the committed work and a short
-  # hand-off (.jaro/runs/<N>/handoff.md); false = one session for the whole step, as before.
-  session_per_plan_step: true
+  # 1.2: one session for the whole step (default). true = a new session per plan step with a
+  # hand-off (1.1): it cost more per plan step in three pilots (380–405k vs 251–332k).
+  session_per_plan_step: false
 # 1.1: the bullets of a PR's "## Follow-ups" go to one issue per milestone, labelled follow-up
 # ("issue"), or nowhere ("off").
 follow_ups: issue

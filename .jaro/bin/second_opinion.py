@@ -72,7 +72,12 @@ def review(root: Path, cfg: dict, issue: int, base: str, timeout: int) -> dict:
     if not codex:
         return skipped("codex is not installed")
     status = subprocess.run(
-        [codex, "login", "status"], capture_output=True, text=True, check=False
+        [codex, "login", "status"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     if status.returncode != 0:
         return skipped("codex is not logged in (run `codex login`)")

@@ -11,6 +11,7 @@ queue_state.py finish --issue N --pr URL clear run state, update labels
 queue_state.py status                    summary for /jaro:status
 queue_state.py retarget                  open PRs stacked on a merged branch go back to main
 queue_state.py stale                     open PRs whose measurement ran on a main that has changed since (1.1.1)
+queue_state.py warnings                  stale measurements and step issues closed while queued (1.2)
 
 Issues blocked by AI Olympus (label blocked-olympus) are read as blocked too.
 """
@@ -222,6 +223,36 @@ def step_type_of(body: str) -> str:
     return m.group(1).lower() if m else "code"
 
 
+def closed_by_mistake(info: dict) -> bool:
+    """1.2 (G1): a closed step issue that still carries `queued` or `in-progress` was not closed by
+    its own PR (`finish` removes both labels when the PR opens). commonroad-planner #28 and #32 were
+    closed by a closing keyword in the body of another PR (#118, "expected fix #28, #32"); Jaro took
+    #28 as done, marked it in STRATEGY and the queue ended without it, silently."""
+    return info.get("state") == "CLOSED" and bool(
+        {LABEL_QUEUED, LABEL_PROGRESS} & set(info.get("labels") or [])
+    )
+
+
+def closed_queued(root: Path | None = None) -> list[dict]:
+    """Step issues closed while still queued or in progress (see closed_by_mistake)."""
+    out, seen = [], set()
+    try:
+        for label in (LABEL_QUEUED, LABEL_PROGRESS):
+            for it in gh.issue_list(label=label, state="closed"):
+                if it["number"] not in seen and closed_by_mistake(it):
+                    seen.add(it["number"])
+                    out.append({"issue": it["number"], "title": it["title"]})
+    except Exception:  # noqa: BLE001 - a warning never stops the queue
+        return []
+    return sorted(out, key=lambda i: i["issue"])
+
+
+def closed_queued_text(items: list[dict]) -> str:
+    return "; ".join(
+        f"#{i['issue']} cerrado sin su PR (sigue en cola): ¿reabrir?" for i in items
+    )
+
+
 def _blocker_state(root: Path, n: int) -> str:
     """'done' | 'open-pr:<branch>' | 'open'. A blocker is done only when completed or merged.
     1.1: every open PR is a base to stack on, a design PR included. In 1.0.4 the steps after an open
@@ -233,6 +264,8 @@ def _blocker_state(root: Path, n: int) -> str:
             return "done"
         return f"open-pr:{pr['headRefName']}" if pr["state"] == "OPEN" else "open"
     if info["state"] == "CLOSED":
+        if closed_by_mistake(info):
+            return "open"
         return (
             "done"
             if (info.get("stateReason") or "COMPLETED") == "COMPLETED"
@@ -711,7 +744,7 @@ def builder_task(root: Path, cfg: dict, issue: int) -> dict:
         "- One session per plan step: "
         + (
             "yes"
-            if (cfg.get("builder") or {}).get("session_per_plan_step", True)
+            if (cfg.get("builder") or {}).get("session_per_plan_step", False)
             and not os.environ.get(
                 "CLAUDE_CODE_REMOTE"
             )  # cloud: this session is the builder
@@ -730,6 +763,7 @@ def builder_task(root: Path, cfg: dict, issue: int) -> dict:
             f"`> Stacked on #{state['stacked_on']} (not merged yet).`"
         )
     lines += blocker_answers(state.get("blocked_by") or [])
+    lines += open_follow_ups(cfg, issue, state.get("touches") or [])
     done = resume.get("done_steps") or []
     if done or resume.get("blocked_before"):
         lines += ["", "## Resuming"]
@@ -931,6 +965,70 @@ def blocker_answers(blocked_by: list[int], depth: int = 2) -> list[str]:
     ]
 
 
+def _touch_keys(touches: list[str]) -> set[str]:
+    """Names a follow-up would mention for these Touches: paths and their file names."""
+    keys = set()
+    for t in touches:
+        t = t.strip().rstrip("/").replace("*", "")
+        if len(t) < 4:
+            continue
+        keys.add(t)
+        name = t.rsplit("/", 1)[-1]
+        if len(name) >= 6 and "." in name:
+            keys.add(name)
+    return keys
+
+
+def open_follow_ups(
+    cfg: dict, issue: int, touches: list[str], limit: int = 10
+) -> list[str]:
+    """1.2 (H8): the milestone's earlier follow-ups that name a file of this step's Touches. In S3,
+    #122 gathered 14 bullets from 7 PRs; some were already settled by later steps and nobody said
+    so. Deterministic filter, 0 tokens when nothing matches."""
+    if (cfg.get("follow_ups") or "issue") == "off" or not touches:
+        return []
+    keys = _touch_keys(touches)
+    if not keys:
+        return []
+    try:
+        ms = gh.issue_view(issue).get("milestone") or "no milestone"
+        found = next(
+            (
+                i
+                for i in gh.issue_list(label="follow-up")
+                if i["title"] == f"Follow-ups — {ms}"
+            ),
+            None,
+        )
+        if not found:
+            return []
+        bullets = []
+        for c in gh.issue_comments(found["number"]):
+            for ln in (c.get("body") or "").splitlines():
+                t = ln.strip()
+                if (
+                    t.startswith("- ")
+                    and not t.lower().startswith("- resolves:")
+                    and any(k in t for k in keys)
+                    and t not in bullets
+                ):
+                    bullets.append(t)
+    except Exception:  # noqa: BLE001 - context, never a reason to fail the step
+        return []
+    if not bullets:
+        return []
+    return [
+        "",
+        f"## Open follow-ups of this milestone that name your Touches (#{found['number']})",
+        (
+            "(If this step settles one, add `- Resolves: <its text>` under `## Follow-ups` in the "
+            "PR; do not work on them otherwise.)"
+        ),
+        "",
+        *bullets[-limit:],
+    ]
+
+
 def status(root: Path, cfg: dict) -> dict:
     q = evaluate(root, cfg)
     blocked = _issue_list(root, LABEL_BLOCKED)
@@ -983,6 +1081,7 @@ def main() -> None:
     sub.add_parser("status")
     sub.add_parser("retarget")
     sub.add_parser("stale")
+    sub.add_parser("warnings")
     a = ap.parse_args()
     root = repo_root()
     cfg = load_config(root)
@@ -1028,6 +1127,19 @@ def main() -> None:
         emit(finish(root, cfg, a.issue, a.pr))
     elif a.cmd == "retarget":
         emit(retarget(root))
+    elif a.cmd == "warnings":
+        st = stale_measurements(root, load_config(root))
+        cq = closed_queued(root)
+        emit(
+            {
+                "ok": True,
+                "stale": st,
+                "closed_queued": cq,
+                "text": "; ".join(
+                    t for t in (stale_text(st), closed_queued_text(cq)) if t
+                ),
+            }
+        )
     elif a.cmd == "stale":
         items = stale_measurements(root, load_config(root))
         emit({"ok": True, "stale": items, "text": stale_text(items)})

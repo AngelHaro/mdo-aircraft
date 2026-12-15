@@ -131,6 +131,41 @@ def write_decisions(root: Path, cfg: dict, items: list[dict], issue: int) -> lis
     return written
 
 
+ZONE = (
+    "staged files in a prohibited zone (another in-progress step's Touches, a contract, a spec or "
+    "a protected file): nothing committed. Undo those changes, or block with kind `zone` if the "
+    "step needs them."
+)
+
+
+def prohibited_staged(root: Path, cfg: dict, state: dict) -> list[str]:
+    """1.2 (G9): the zone gate at commit time. The hook only sees Edit/Write, and the builder also
+    writes through Bash (`python3 - <<EOF … open(p, "w")`, `sed -i`), which went past it."""
+    if not state or "touches" not in state:
+        return []
+    from touches import classify
+
+    names = run(
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMRD"],
+        cwd=root,
+        check=False,
+    ).splitlines()
+    return [
+        n
+        for n in names
+        if n
+        and classify(
+            n,
+            state.get("touches") or [],
+            cfg,
+            state.get("issue"),
+            state.get("other_touches") or [],
+            state.get("allow_spec_fix", False),
+        )
+        == "prohibited"
+    ]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--issue", type=int, required=True)
@@ -218,6 +253,11 @@ def main(argv: list[str] | None = None) -> int:
         )
         out["files"].append(spec_rel)
     run(["git", "add", "-A"], cwd=root)
+    bad = prohibited_staged(root, cfg, state)
+    if bad:
+        run(["git", "reset", "-q"], cwd=root)
+        emit({"ok": False, "error": ZONE, "files": bad})
+        return 1
     if run(["git", "diff", "--cached", "--name-only"], cwd=root).strip():
         # The message goes through stdin as UTF-8: on Windows, argv is re-encoded with the ANSI
         # code page and non-ASCII text (the trailer's dash, accents) would be mangled.

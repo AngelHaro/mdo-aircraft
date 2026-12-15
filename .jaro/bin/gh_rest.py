@@ -240,6 +240,8 @@ def pr_ready(n: int) -> dict:
         ["gh", "pr", "ready", str(n), "-R", repo()],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if res.returncode == 0:

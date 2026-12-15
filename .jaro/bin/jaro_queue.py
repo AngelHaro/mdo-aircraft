@@ -145,6 +145,7 @@ def begin(root: Path, cloud: bool, only: list[int]) -> dict:
     # 1.1 (D1): the spec reviewers' questions of an earlier run are never asked again.
     for f in (runs_dir(root) / "preflight").glob("*.json"):
         f.unlink(missing_ok=True)
+    old = _load(queue_path(root)) or {}
     state = {
         "preflight_at": _now(),
         "cloud": cloud,
@@ -155,6 +156,16 @@ def begin(root: Path, cloud: bool, only: list[int]) -> dict:
         "first_step_done": False,
         "blocked": {},
     }
+    # 1.2 (F2): a step left half-done by a daemon that died keeps its place; the new daemon
+    # resumes it (`_recover_interrupted`) instead of starting it again on a cleaned tree.
+    prev = old.get("current") or {}
+    if (
+        prev.get("phase") == "building"
+        and not old.get("ended")
+        and not _daemon_alive(root)
+    ):
+        state["current"] = prev
+        state["processed"] = [prev["issue"]]
     _save(queue_path(root), state)
     try:
         import queue_state
@@ -166,16 +177,20 @@ def begin(root: Path, cloud: bool, only: list[int]) -> dict:
         import queue_state
 
         stale = queue_state.stale_measurements(root, load_config(root))
-        if stale:
+        closed = queue_state.closed_queued(root)  # 1.2 (G1)
+        state["stale"], state["closed_queued"] = stale, closed
+        text = "; ".join(
+            t
+            for t in (
+                "Medición desfasada: " + queue_state.stale_text(stale) if stale else "",
+                queue_state.closed_queued_text(closed),
+            )
+            if t
+        )
+        if text:
             from notify import notify_event
 
-            state["stale"] = stale
-            notify_event(
-                root,
-                "queue",
-                None,
-                ("Medición desfasada: " + queue_state.stale_text(stale))[:400],
-            )
+            notify_event(root, "queue", None, text[:400])
     except Exception:  # noqa: BLE001, S110 - a warning never stops the queue
         pass
     _save(queue_path(root), state)
@@ -211,7 +226,14 @@ def _metrics(root: Path, state: dict, cur: dict, pr_number) -> bool:
         cmd += ["--post-pr", str(pr_number)]
     try:
         res = subprocess.run(
-            cmd, cwd=root, capture_output=True, text=True, timeout=300, check=False
+            cmd,
+            cwd=root,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=300,
+            check=False,
         )
         return res.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
@@ -466,11 +488,23 @@ def _after_ci(root: Path, cfg: dict, state: dict, cur: dict, st: dict) -> None:
 
 HANDOFF_NOTE = """## Next plan step in a new session
 Plan step P{after} is committed. Read `.jaro/runs/{n}/handoff.md` (written by the previous session)
-and `.jaro/runs/{n}/plan.md`, then go on with the next plan step. Do not redo committed plan steps."""
+and `.jaro/runs/{n}/plan.md` first, then only the ranges the hand-off names and the spec sections
+you need, and go on with the next plan step. Do not redo committed plan steps."""
 
 LIMIT_NOTE = """## Resumed after the usage limit
 The previous session was cut by the plan's usage limit. Committed plan steps are listed above; go
 on from the next one (read `.jaro/runs/{n}/plan.md` and `.jaro/runs/{n}/handoff.md` if it exists)."""
+
+INTERRUPTED_NOTE = """## Resumed after an interruption
+The previous session stopped without finishing (the computer or the queue went down). Committed
+plan steps are listed above; go on from the next one (read `.jaro/runs/{n}/plan.md` and
+`.jaro/runs/{n}/handoff.md` if it exists)."""
+
+INTERRUPTED_RESUME_MSG = (
+    "Your session was interrupted (the computer or the queue went down) and is resumed now. Go on "
+    "from exactly where you were (check `git status` for the uncommitted work), following your "
+    "rules."
+)
 
 LIMIT_RESUME_MSG = (
     "Your session was cut by the plan's usage limit; it has been renewed. Go on from exactly where "
@@ -540,10 +574,111 @@ def _step_numbers(root: Path, n: int) -> dict:
     try:
         fu = json.loads((d / "follow-ups.json").read_text(encoding="utf-8"))
         out["follow_ups"] = fu.get("lines", 0)
+        out["resolved"] = fu.get("resolved", 0)
         out["follow_issue"] = fu.get("issue")
     except (OSError, ValueError):
         pass
     return out
+
+
+def gate_cell(gate: str) -> str:
+    """1.2 (H1, H2): a qualified verdict is not shown as a plain ✔."""
+    g = (gate or "").strip().lower()
+    if not g:
+        return "—"
+    if g.startswith("not met"):
+        return "✘ not met"
+    if "within noise" in g:
+        return "≈ met (within noise)"
+    if "not generalised" in g or "not generalized" in g:
+        return "⚠ met (not generalised)"
+    return "✔ " + gate.strip()
+
+
+DECISIONS_HEAD = "## Decisions taken without asking"
+STOP = frozenset(
+    [
+        "the",
+        "a",
+        "an",
+        "of",
+        "to",
+        "in",
+        "on",
+        "for",
+        "and",
+        "or",
+        "is",
+        "are",
+        "be",
+        "as",
+        "by",
+        "with",
+        "from",
+        "that",
+        "this",
+        "it",
+        "its",
+        "at",
+        "not",
+        "no",
+        "was",
+        "were",
+        "so",
+        "than",
+        "then",
+        "into",
+        "we",
+        "our",
+    ]
+)
+
+
+def _decisions(root: Path, n: int) -> list[str]:
+    try:
+        body = (runs_dir(root) / str(n) / "pr-body.md").read_text(encoding="utf-8")
+    except OSError:
+        return []
+    part = body.split(DECISIONS_HEAD, 1)
+    if len(part) < 2:
+        return []
+    return [
+        ln.strip()[2:].strip()
+        for ln in part[1].split("\n## ", 1)[0].splitlines()
+        if ln.strip().startswith(("- ", "* "))
+    ]
+
+
+def _words(text: str) -> set[str]:
+    import re
+
+    norm = re.sub(r"\d+", "#", text.lower())
+    return {w for w in re.findall(r"[a-z_#][a-z0-9_#./-]{2,}", norm) if w not in STOP}
+
+
+def repeated_decisions(root: Path, steps: list[int]) -> list[tuple[str, list[int]]]:
+    """1.2 (H4): decisions the builder took without asking in two or more steps of the run, by
+    word overlap (numbers ignored). commonroad-planner S3 G3 named its sweep YAMLs
+    `<sweep>_<label>.yaml` three times because the specs said `<label>.yaml` and the loader wants
+    name = stem: a convention to write down once."""
+    items = [(n, d, _words(d)) for n in steps for d in _decisions(root, n)]
+    groups: list[tuple[str, list[int]]] = []
+    used: set[int] = set()
+    for i, (n, d, w) in enumerate(items):
+        if i in used or len(w) < 3:
+            continue
+        hit = [n]
+        for j in range(i + 1, len(items)):
+            m, _, v = items[j]
+            if j in used or m in hit or len(v) < 3:
+                continue
+            if len(w & v) / len(w | v) >= 0.35:
+                hit.append(m)
+                used.add(j)
+        if len(hit) >= 2:
+            used.add(i)
+            groups.append((d, hit))
+    return groups
 
 
 def chain_report(root: Path, cfg: dict, state: dict) -> str:
@@ -557,7 +692,7 @@ def chain_report(root: Path, cfg: dict, state: dict) -> str:
     lines = [
         f"# Queue run — {state.get('preflight_at', '')[:16]}",
         "",
-        "| Step | PR | Base | Gate | CI | Cost | Long runs | Follow-ups |",
+        "| Step | PR | Base | Gate | CI | Cost | Long runs | Follow-ups new / resolved |",
         "|---|---|---|---|---|--:|--:|--:|",
     ]
     total = 0
@@ -565,14 +700,11 @@ def chain_report(root: Path, cfg: dict, state: dict) -> str:
         n = e["issue"]
         k = _step_numbers(root, n)
         total += k.get("units_k", 0)
-        gate = str(e.get("gate") or "")
-        gate = (
-            "✘ not met" if gate.lower() == "not met" else ("✔ " + gate if gate else "—")
-        )
         lines.append(
-            f"| #{n} | #{e.get('pr') or '?'} | `{e.get('base') or '?'}` | {gate} "
-            f"| {e.get('ci') or '—'} | {k.get('units_k', 0):,}k | {k.get('long_min', 0):.1f} min "
-            f"| {k.get('follow_ups', 0)} |"
+            f"| #{n} | #{e.get('pr') or '?'} | `{e.get('base') or '?'}` "
+            f"| {gate_cell(str(e.get('gate') or ''))} | {e.get('ci') or '—'} "
+            f"| {k.get('units_k', 0):,}k | {k.get('long_min', 0):.1f} min "
+            f"| {k.get('follow_ups', 0)} / {k.get('resolved', 0)} |"
         )
     lines += [
         "",
@@ -581,6 +713,22 @@ def chain_report(root: Path, cfg: dict, state: dict) -> str:
     blocked = [e for e in state.get("log", []) if e["kind"] in ("blocked", "error")]
     if blocked:
         lines += ["", "Blocked: " + "; ".join(e["text"] for e in blocked)]
+    closed = state.get("closed_queued") or []
+    if closed:
+        lines += [
+            "",
+            "Closed without their PR, still queued (reopen them?): "
+            + ", ".join(f"#{c['issue']}" for c in closed),
+        ]
+    rep = repeated_decisions(root, [e["issue"] for e in prs])
+    if rep:
+        lines += [
+            "",
+            "## Decisions repeated in this run (candidate conventions)",
+            "Approve one with `/jaro:learn-from-pr <PR>` so the next specs and builders follow it.",
+            "",
+            *[f"- {d} (#{', #'.join(map(str, ns))})" for d, ns in rep],
+        ]
     order = " → ".join(f"#{e.get('pr') or '?'}" for e in prs)
     lines += [
         "",
@@ -782,7 +930,7 @@ def _probe_limit(cfg: dict) -> bool:
     try:
         out = subprocess.run(
             [exe, "-p", "Reply with: ok", "--model", model, "--output-format", "json"],
-            capture_output=True, text=True, timeout=180, check=False,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180, check=False,
         )  # fmt: skip
     except (OSError, subprocess.TimeoutExpired):
         return False
@@ -1023,8 +1171,6 @@ def daemon_start(root: Path) -> dict:
     """Run the queue loop as its own process: the queue goes on whatever the session does
     (1.1, A3). In 1.0.x the loop lived in the session's turns, and a message to Ángel, his answer
     or a crash ended the turn and stopped the queue (pilot 2; commonroad-planner #17 → #18)."""
-    import jaro_step
-
     if not _load(queue_path(root)):
         return {"ok": False, "error": "no queue run: call `jaro_queue.py begin` first"}
     pid = _daemon_alive(root)
@@ -1035,13 +1181,95 @@ def daemon_start(root: Path) -> dict:
             "pid": pid,
         }
     (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
+    pid = _spawn_daemon(root)
+    return {"ok": True, "pid": pid, "log": str(runs_dir(root) / DAEMON_LOG)}
+
+
+def _spawn_daemon(root: Path) -> int:
+    import jaro_step
+
     log = open(runs_dir(root) / DAEMON_LOG, "ab")  # noqa: SIM115 - handed to the child
     proc = subprocess.Popen(
         [sys.executable, str(Path(__file__).resolve()), "daemon", "run"],
         cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **jaro_step.DETACH,
     )  # fmt: skip
     (runs_dir(root) / DAEMON_PID).write_text(str(proc.pid), encoding="utf-8")
-    return {"ok": True, "pid": proc.pid, "log": str(runs_dir(root) / DAEMON_LOG)}
+    return proc.pid
+
+
+def _wsl_keepalive(cfg: dict) -> int:
+    """1.2 (F1): inside WSL, keep the distro running while this daemon lives. WSL can stop a
+    distro when no Windows process is attached to it (`instanceIdleTimeout`), and with it the daemon
+    and the builder. A Windows-side `wsl.exe` (started through interop) running a loop that ends
+    with this process keeps it attached. In Ángel's WSL the daemon survived without it (15/12);
+    this is a guard against that behaviour changing. `wsl_keepalive: false` turns it off."""
+    distro = os.environ.get("WSL_DISTRO_NAME")
+    if (
+        not distro
+        or cfg.get("wsl_keepalive", True) is False
+        or os.name == "nt"
+        or "PYTEST_CURRENT_TEST" in os.environ
+    ):
+        return 0
+    loop = f"while kill -0 {os.getpid()} 2>/dev/null; do sleep 60; done"
+    try:
+        proc = subprocess.Popen(
+            ["wsl.exe", "-d", distro, "--exec", "sh", "-c", loop],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )  # fmt: skip
+    except OSError:
+        return 0  # no interop: nothing to do
+    return proc.pid
+
+
+def _recover_interrupted(root: Path, cfg: dict) -> str:
+    """1.2 (F2): a new daemon that finds the current step's builder dead without a result.json was
+    not there when it died: the computer went down, WSL stopped or the old daemon crashed (Windows
+    `tasklist` decoding, 1.1.1). In 1.1 that ended as an `error` block until Ángel stepped in. Now
+    the step resumes like after the usage limit: `--resume` with uncommitted work, a new session
+    on a clean tree."""
+    import jaro_step
+    from notify import notify_event
+
+    state = _load(queue_path(root))
+    cur = (state or {}).get("current") or {}
+    if cur.get("phase") != "building":
+        return ""
+    n = cur["issue"]
+    d = jaro_step.run_dir(root, n)
+    pid = (
+        (d / "builder.pid").read_text().strip() if (d / "builder.pid").exists() else ""
+    )
+    if (d / "result.json").exists() or jaro_step._alive(pid):
+        return ""
+    dirty = [
+        ln
+        for ln in run(
+            ["git", "status", "--porcelain"], cwd=root, check=False
+        ).splitlines()
+        if ln[3:] and not ln[3:].startswith(".jaro/runs")
+    ]
+    if dirty:
+        r = jaro_step.resume(root, cfg, n, INTERRUPTED_RESUME_MSG)
+    else:
+        r = jaro_step.fresh_session(root, cfg, n, INTERRUPTED_NOTE.format(n=n))
+    if not r.get("ok"):
+        return ""  # the normal path reports it (builder ended without result.json)
+    _event(state, n, "resume", f"#{n} retomado tras una interrupción")
+    _save(queue_path(root), state)
+    notify_event(root, "queue", n, f"Sigo con #{n} tras una interrupción.")
+    return "resumed"
+
+
+def _code_version(root: Path) -> tuple:
+    """The version of the Jaro copy on disk (.jaro/plugin-version)."""
+    try:
+        from self_update import local_version, version_tuple
+
+        return version_tuple(local_version(root) or "0")
+    except Exception:  # noqa: BLE001 - unknown means "do not restart"
+        return ()
 
 
 def daemon_run(root: Path, cfg: dict) -> dict:
@@ -1049,8 +1277,24 @@ def daemon_run(root: Path, cfg: dict) -> dict:
     (runs_dir(root) / DAEMON_PID).write_text(str(os.getpid()), encoding="utf-8")
     res: dict = {}
     errors = 0
+    loaded = _code_version(root)
+    restart = False
+    _wsl_keepalive(cfg)
+    _recover_interrupted(root, cfg)
     try:
         while True:
+            # 1.2 (G8): the copy of Jaro can be updated during the run (the first step's branch
+            # syncs it). In S3 G2 the 1.1.1 merge reached commonroad-planner that way while the
+            # daemon kept running 1.1.0 from memory: no chain report, no stale warning. A newer copy
+            # on disk → start again from queue.json with the new code.
+            now = _code_version(root)
+            if loaded and now and now > loaded:
+                print(
+                    json.dumps({"time": _now(), "restart": ".".join(map(str, now))}),
+                    flush=True,
+                )
+                restart = True
+                break
             try:
                 res = drive(root, load_config(root), 540)
                 errors = 0
@@ -1077,8 +1321,11 @@ def daemon_run(root: Path, cfg: dict) -> dict:
                 res = {"ok": True, "state": "stopped"}
                 break
     finally:
-        (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
-        (runs_dir(root) / DAEMON_PID).unlink(missing_ok=True)
+        if not restart:
+            (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
+            (runs_dir(root) / DAEMON_PID).unlink(missing_ok=True)
+    if restart:
+        return {"ok": True, "state": "restarted", "pid": _spawn_daemon(root)}
     if res.get("state") == "ended":
         _chain_next(root)
     return res
