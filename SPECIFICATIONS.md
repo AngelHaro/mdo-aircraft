@@ -168,7 +168,10 @@ constants and data loading.
 and lower stratosphere, US76 constants); `mdo.common.units` conversion constants (ft, NM, lb, lbf,
 kt) used only at the edges; `mdo.common.constants` with a source comment for each value
 (g0, R, kerosene LHV 43 MJ/kg); `mdo.common.data.load(path)` returns a frozen dataclass tree
-and refuses any numeric leaf without a `source` at its file or block level.
+and refuses any numeric leaf without a `source` at its file or block level. Every numeric key ends
+in a unit suffix (`_nd` for dimensionless); non-SI values are converted at load and the key is
+renamed to its SI suffix (`vapp_kt` becomes `vapp_mps`), so that no name lies (#14, design session
+15 Dec 2026). Altitude in `isa` is geopotential.
 
 **Rules.** Imports nothing from `mdo`. Pure functions, no state, no network.
 
@@ -185,7 +188,8 @@ learning objective of the project and the part that may later become a reusable 
 - `Discipline`: declares `inputs` and `outputs` (lists of `Variable`) and implements
   `compute(inputs: dict) -> dict`; optional `compute_partials`. Disciplines never call each other.
 - `Problem`: design variables, objective, constraints ($g\le0$, $h=0$), parameters, and the list
-  of disciplines; built in code or from a YAML file (schema fixed by #8).
+  of disciplines; built in code or from a YAML file (schema fixed by #8 in
+  `docs/knowledge/spec/2.2-mdo-core.md`, the reference for every core name).
 - MDA: `GaussSeidel`, `Jacobi`, `Broyden`, `Newton` on the coupling variables, with tolerance,
   iteration limit and an N² report (feedback count before and after reordering). A non-converged
   MDA raises `MDANotConverged`; it never returns a partial state silently.
@@ -222,26 +226,35 @@ from primer Table 10 by #15.
 **Purpose.** Turns design variables into the lengths, areas and positions that aerodynamics,
 weights and constraints need, so that none of them computes geometry on its own.
 
-**Contract.** Inputs: $S$, $AR$, $\Lambda_{1/4}$, mean $t/c$, $D_{fan}$; taper, kink position and
-thickness distribution fixed at the A320 values of §1.5. Outputs: span $b$ (wing and total with
-sharklets), root, kink and tip chords, equivalent trapezoid, MAC, wetted areas (wing, fuselage, nacelles, tails fixed at the A320 values),
-nacelle diameter $D_{nac}=1.22\,D_{fan}$ and length, engine spanwise position, and the nacelle
-low-point height (primer eq. 44) with the gear, dihedral and pylon offsets calibrated so that the
-ceo gives 0.568–0.592 m at MRW.
+**Contract.** Inputs: $S$, $AR$, $\Lambda_{1/4}$, mean $t/c$, $D_{fan}$; taper fixed at the A320
+value of §1.5. The planform is the **reference trapezoid** defined by $S$, $AR$, $\lambda$ and
+$\Lambda_{1/4}$ (design session 15 Dec 2026): the Airbus reference area belongs to a reference
+wing, the real cranked chords (6.07 / 3.76 / 1.50 m, MAC 4.19 m) are kept as data and the
+trapezoid's MAC (4.04 m at the A320 point) is reported against them; no kink is modelled.
+Outputs: wing span and total span with sharklets (+1.89 m), root and tip chords, MAC, wetted areas
+of wing, fuselage and tails (Sforza 2025 correlations; fuselage and tails fixed at the A320
+values), nacelle diameter $D_{nac}=1.22\,D_{fan}$, length and wetted area, and the nacelle
+low-point height $h_{clear}=h_{axis}-D_{nac}/2$ (primer eq. 44) with gear, dihedral and pylon
+lumped into one engine-axis height calibrated so that the ceo gives the middle of 0.568–0.592 m at
+MRW; the neo value is a prediction and its error is reported.
 
 **Rules.** Pure geometry: no aerodynamic or weight correlations.
 
-**Source and status.** New. Primer §4, §7.6, Table 10.
+**Source and status.** New. Primer §4, §7.6, Table 10; Sforza, *Wetted and projected area
+relationships in commercial airplane design*, Aerospace 12(6) 462, 2025.
 
 ### Propulsion
 **Purpose.** The engine as a model with one design variable (BPR), technology parameters (OPR,
 $T_{t4}$, component efficiencies) and the outputs that couple with the airframe.
 
 **Contract.** Design point: `cycle(M0, h, BPR, OPR, Tt4, tech) -> TSFC, F_N/m, eta_0, eta_p, FPR*`
-with FPR chosen for minimum TSFC (primer §3.4). Sizing: fan diameter from the thrust at the sizing
-condition (top of climb **(?)**, #19) through the mass flow and the fan-face continuity relation.
-Weight: $W_{eng}=a+b\,D_{fan}^{\,p}$ **(?)** calibrated with the two type-certificate weights
-(homogenised to dry, #19). Off-design: the thrust-lapse law of the TUM equation list with
+with FPR chosen for minimum TSFC (primer §3.4). Sizing: fan diameter at top of climb (FL350,
+M 0.80, ISA, maximum climb thrust) through the mass flow and the fan-face continuity relation, one
+diameter factor calibrated on the CFM56-5B4 (68.3 in); the LEAP-1A26 diameter is a prediction.
+Weight: Drela's historical law on corrected core flow, OPR and BPR (TASOPT 2016, eq. 1, Table 2)
+plus 10 % accessories, times one technology factor per engine from its certificate weight (no
+homogenisation of the LEAP fluids, about 1 %). Decided by #19: `docs/knowledge/spec/2.5-propulsion.md`.
+Off-design: the thrust-lapse law of the TUM equation list with
 exponents per BPR (primer §3.2). Discipline wrapper: inputs BPR, required thrust, flight
 condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
 
