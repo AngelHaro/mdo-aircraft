@@ -3,7 +3,7 @@
 Implementation: S2 · Issue: #14 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.common.atmosphere import isa; print(isa(10668.0))"`
-Status: queued
+Status: done
 
 ## Goal
 Every discipline needs the same units, atmosphere, physical constants and a safe way to read the
