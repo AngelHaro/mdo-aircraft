@@ -152,13 +152,15 @@ def test_engine_data_and_status():
     assert cfm.fan_diameter_m == pytest.approx(68.3 * M_PER_IN, rel=REL_SI)
     assert cfm.max_climb.thrust_n == pytest.approx(5630 * 4.4482216152605, rel=REL_SI)
     assert cfm.takeoff_thrust_n == pytest.approx(12010 * N_PER_DAN, rel=REL_SI)
-    assert leap.takeoff.thrust_n == pytest.approx(26000 * N_PER_LBF, rel=REL_SI)
+    assert leap.takeoff.thrust_n == pytest.approx(27120 * N_PER_LBF, rel=REL_SI)
     assert (cfm.bpr_nd, leap.bpr_nd) == (5.7, 11.0)
     assert cfm.dry_weight_kg == 2454.8
     assert leap.certificate_weight.weight_kg == 2990.0
     # Documented states.
     assert leap.certificate_weight.source.status == "to_check"
-    assert leap.takeoff.source.status == "to_check"
+    # Verified against the FAA TCDS in the review of queue A (was 26000 lbf, secondary source).
+    assert leap.takeoff.source.status == "verified"
+    assert leap.takeoff.source.document.startswith("FAA TCDS E00089EN")
     assert cfm.max_climb.source.status == "to_check"
     assert cfm.max_climb.source.document == "CFM International, CFM56-5B engine fact sheet"
     for block in (cfm.cycle, leap.cycle, engines.common_cycle, engines.sizing):
