@@ -3,7 +3,7 @@
 Implementation: S2 · Issue: #15 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.common.data import load; print(load('config/reference/engines.yaml').leap_1a26.fan_diameter_m)"`
-Status: queued
+Status: done
 
 ## Goal
 The public facts of the two aircraft and engines, and the A320 identity with the bounds of the
