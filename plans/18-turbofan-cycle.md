@@ -3,7 +3,7 @@
 Implementation: S3 · Issue: #18 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.propulsion.cycle import design_point; print(design_point(0.78, 10668.0, 11.0, 40.0, 1550.0))"`
-Status: queued
+Status: done
 
 ## Goal
 The separate-flow turbofan cycle of primer §3.4 as a tested package module: for a flight condition,
