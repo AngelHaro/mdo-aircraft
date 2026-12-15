@@ -246,3 +246,43 @@ def test_no_feasible_fpr_raises() -> None:
     """With Tt4 below Tt3 every FPR of the sweep is infeasible: design_point raises."""
     with pytest.raises(InfeasibleCycleError, match="no feasible FPR"):
         cycle.design_point(MACH, H_FL350_M, 5.7, 32.0, 700.0)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"fpr_bounds": (1.5, 1.2)},
+        {"fpr_bounds": (0.0, 2.0)},
+        {"fpr_bounds": (1.15, math.nan)},
+        {"fpr_tol": 0.0},
+    ],
+    ids=["reversed", "zero_lower", "nan_upper", "zero_tol"],
+)
+def test_design_point_invalid_search_args_raise(kwargs) -> None:
+    """Each rejection of the FPR bounds and tolerance fires (negative controls)."""
+    with pytest.raises(ValueError):
+        cycle.design_point(MACH, H_FL350_M, 5.7, 32.0, 1450.0, **kwargs)
+
+
+def test_bound_flag_lower() -> None:
+    """CFM56-like with fpr_bounds (1.9, 2.4): optimum (1.85 unbounded) clipped to 1.9."""
+    point = cycle.design_point(MACH, H_FL350_M, 5.7, 32.0, 1450.0, fpr_bounds=(1.9, 2.4))
+    assert point.fpr_at_bound is True
+    assert point.fpr == pytest.approx(1.9, abs=1e-5)
+
+
+def test_infeasible_fpr_inside_bracket_counts_as_inf() -> None:
+    """Bracket crossing the feasibility edge still converges to the feasible minimum.
+
+    BPR 12, OPR 40, Tt4 1550 K is infeasible from FPR 1.60 (pt5 <= p0). With bounds
+    (1.15, 11.15) the sweep step is 0.4, the bracket is [1.15, 1.95] and the first
+    golden-section point 1.15 + 0.618 * 0.8 = 1.644 is infeasible; the optimum must equal the
+    one found with the default bounds (bracket fully feasible) within the FPR tolerance.
+    """
+    x2_first = 1.15 + (math.sqrt(5.0) - 1.0) / 2.0 * 0.8
+    with pytest.raises(InfeasibleCycleError, match=re.escape("pt5 <= p0")):
+        cycle_point(MACH, H_FL350_M, 12.0, x2_first, 40.0, 1550.0)
+    reference = cycle.design_point(MACH, H_FL350_M, 12.0, 40.0, 1550.0)
+    wide = cycle.design_point(MACH, H_FL350_M, 12.0, 40.0, 1550.0, fpr_bounds=(1.15, 11.15))
+    assert wide.fpr == pytest.approx(reference.fpr, abs=1e-5)
+    assert wide.fpr_at_bound is False
