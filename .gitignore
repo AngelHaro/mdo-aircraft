@@ -14,7 +14,8 @@ docs/sphinx/api/generated/
 report/build/
 
 # Results and data: commit only small reference summaries
-results/
+# Study outputs: raw sweeps are ignored; summaries (CSV/JSON < 1 MB) and figures are committed
+results/*/raw/
 *.log
 
 # Editors and OS
