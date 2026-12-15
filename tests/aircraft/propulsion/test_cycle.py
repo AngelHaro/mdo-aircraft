@@ -240,3 +240,9 @@ def test_bound_flag() -> None:
     point = cycle.design_point(MACH, H_FL350_M, 5.7, 32.0, 1450.0, fpr_bounds=(1.15, 1.30))
     assert point.fpr_at_bound is True
     assert point.fpr == pytest.approx(1.30, abs=1e-5)
+
+
+def test_no_feasible_fpr_raises() -> None:
+    """With Tt4 below Tt3 every FPR of the sweep is infeasible: design_point raises."""
+    with pytest.raises(InfeasibleCycleError, match="no feasible FPR"):
+        cycle.design_point(MACH, H_FL350_M, 5.7, 32.0, 700.0)

@@ -13,7 +13,7 @@ Examples
 """
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from mdo.common.atmosphere import isa
 from mdo.common.constants import CP_AIR_J_KGK, GAMMA_AIR, LHV_KEROSENE_J_KG, R_AIR_J_KGK
@@ -217,13 +217,42 @@ def design_point(
     fpr_bounds: tuple[float, float] = (1.15, 2.4),
     fpr_tol: float = 1e-6,
 ) -> CyclePoint:
-    """cycle_point at the FPR that minimises TSFC within fpr_bounds.
+    """Return :func:`cycle_point` at the FPR that minimises TSFC within ``fpr_bounds``.
+
+    A sweep of 26 evenly spaced FPR values (infeasible ones skipped) brackets the best feasible
+    value between its two neighbours; golden-section search (Press et al., *Numerical Recipes*,
+    3rd ed., §10.2) then refines the bracket below ``fpr_tol``, with an infeasible FPR counted as
+    TSFC = +inf. A continuous optimum keeps TSFC(BPR) smooth, unlike a quantised FPR grid.
+
+    Parameters
+    ----------
+    mach, altitude_m, opr, tt4_K, tech
+        As in :func:`cycle_point`.
+    bpr : float
+        Bypass ratio, finite and > 0.
+    fpr_bounds : tuple of float
+        Lower and upper FPR searched, ``0 < lower < upper``.
+    fpr_tol : float
+        Width of the final FPR bracket, > 0.
+
+    Returns
+    -------
+    CyclePoint
+        The point at the bracket midpoint, with ``fpr_at_bound`` True when it lies within
+        ``fpr_tol`` of a bound.
 
     Raises
     ------
     ValueError
         If an input is outside its domain, ``bpr`` is not > 0 (with no bypass TSFC does not
         depend on FPR) or the bounds or tolerance are invalid.
+    InfeasibleCycleError
+        If no FPR of the sweep is feasible.
+
+    Examples
+    --------
+    >>> round(design_point(0.78, 10668.0, 11.0, 40.0, 1550.0).fpr, 3)
+    1.489
     """
     _check_positive("bpr", bpr)
     lo, hi = fpr_bounds
@@ -231,4 +260,36 @@ def design_point(
     _check_positive("fpr_tol", fpr_tol)
     if not math.isfinite(hi) or hi <= lo:
         raise ValueError(f"fpr_bounds must be finite with lower < upper, got {fpr_bounds!r}")
-    raise NotImplementedError("FPR search: plan step P2")
+
+    def tsfc(fpr: float) -> float:
+        try:
+            return cycle_point(mach, altitude_m, bpr, fpr, opr, tt4_K, tech).tsfc_kg_Ns
+        except InfeasibleCycleError:
+            return math.inf
+
+    n_sweep = 26
+    grid = [lo + (hi - lo) * i / (n_sweep - 1) for i in range(n_sweep)]
+    values = [tsfc(fpr) for fpr in grid]
+    i_best = min(range(n_sweep), key=values.__getitem__)
+    if math.isinf(values[i_best]):
+        raise InfeasibleCycleError(
+            f"no feasible FPR in {fpr_bounds!r} (BPR {bpr}, OPR {opr}, Tt4 {tt4_K} K)"
+        )
+
+    # Golden-section search on [a, b] (Numerical Recipes §10.2).
+    a, b = grid[max(i_best - 1, 0)], grid[min(i_best + 1, n_sweep - 1)]
+    inv_phi = (math.sqrt(5.0) - 1.0) / 2.0
+    x1, x2 = b - inv_phi * (b - a), a + inv_phi * (b - a)
+    f1, f2 = tsfc(x1), tsfc(x2)
+    while b - a >= fpr_tol:
+        if f1 <= f2:
+            b, x2, f2 = x2, x1, f1
+            x1 = b - inv_phi * (b - a)
+            f1 = tsfc(x1)
+        else:
+            a, x1, f1 = x1, x2, f2
+            x2 = a + inv_phi * (b - a)
+            f2 = tsfc(x2)
+    point = cycle_point(mach, altitude_m, bpr, 0.5 * (a + b), opr, tt4_K, tech)
+    at_bound = point.fpr - lo <= fpr_tol or hi - point.fpr <= fpr_tol
+    return replace(point, fpr_at_bound=at_bound)
