@@ -1,6 +1,6 @@
 # Specifications
 
-Copied from the blueprint (`docs/blueprint/blueprint.md`, v1.2, chapters 1–7). The blueprint is
+Copied from the blueprint (`docs/blueprint/blueprint.md`, v1.3.1, chapters 1–7). The blueprint is
 the record of how the plan was decided; this file is the specification code follows. Change
 both together. Primer = `docs/primer/primer.tex`.
 
@@ -173,7 +173,7 @@ and refuses any numeric leaf without a `source` at its file or block level.
 **Rules.** Imports nothing from `mdo`. Pure functions, no state, no network.
 
 **Source and status.** ISA as in the TUM formulary and primer; prototype in
-`docs/primer/scripts/make_artifacts.py`, moved here by N10.
+`docs/primer/scripts/make_artifacts.py`, moved here by #14.
 
 ### MDO core
 **Purpose.** The generic engine of the project: it knows nothing about aircraft. It is the
@@ -185,7 +185,7 @@ learning objective of the project and the part that may later become a reusable 
 - `Discipline`: declares `inputs` and `outputs` (lists of `Variable`) and implements
   `compute(inputs: dict) -> dict`; optional `compute_partials`. Disciplines never call each other.
 - `Problem`: design variables, objective, constraints ($g\le0$, $h=0$), parameters, and the list
-  of disciplines; built in code or from a YAML file (schema fixed by N05).
+  of disciplines; built in code or from a YAML file (schema fixed by #8).
 - MDA: `GaussSeidel`, `Jacobi`, `Broyden`, `Newton` on the coupling variables, with tolerance,
   iteration limit and an N² report (feedback count before and after reordering). A non-converged
   MDA raises `MDANotConverged`; it never returns a partial state silently.
@@ -216,7 +216,7 @@ MMO, ceiling, fuel), `engines.yaml` (TCDS E.067/E.110 weights, fan diameters, BP
 carry `status: to_check`. No Airbus or course PDF is committed, only the numbers and the citation.
 
 **Source and status.** `a320_airbus_ac.yaml` built (primer Table 5, Table 10). The rest is copied
-from primer Table 10 by N11.
+from primer Table 10 by #15.
 
 ### Geometry
 **Purpose.** Turns design variables into the lengths, areas and positions that aerodynamics,
@@ -239,9 +239,9 @@ $T_{t4}$, component efficiencies) and the outputs that couple with the airframe.
 
 **Contract.** Design point: `cycle(M0, h, BPR, OPR, Tt4, tech) -> TSFC, F_N/m, eta_0, eta_p, FPR*`
 with FPR chosen for minimum TSFC (primer §3.4). Sizing: fan diameter from the thrust at the sizing
-condition (top of climb **(?)**, N14) through the mass flow and the fan-face continuity relation.
+condition (top of climb **(?)**, #19) through the mass flow and the fan-face continuity relation.
 Weight: $W_{eng}=a+b\,D_{fan}^{\,p}$ **(?)** calibrated with the two type-certificate weights
-(homogenised to dry, N14). Off-design: the thrust-lapse law of the TUM equation list with
+(homogenised to dry, #19). Off-design: the thrust-lapse law of the TUM equation list with
 exponents per BPR (primer §3.2). Discipline wrapper: inputs BPR, required thrust, flight
 condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
 
@@ -463,12 +463,12 @@ mdo-aircraft/
 |-- .github/            issue forms, PR template, CI, dependabot
 |-- config/
 |   |-- reference/      sourced data (2.3)
-|   `-- calibration/    ceo calibration result (new, N23)
+|   `-- calibration/    ceo calibration result (new, #30)
 |-- docs/
 |   |-- blueprint/      this document
 |   |-- primer/         knowledge primer (Spanish, LaTeX)
-|   |-- sphinx/         documentation (new, N03)
-|   `-- report/         technical report (new, N37)
+|   |-- sphinx/         documentation (new, #5)
+|   `-- report/         technical report (new, #49)
 |-- results/            study outputs (new; large sweeps git-ignored)
 |-- src/mdo/
 |   |-- common/         2.1
@@ -477,7 +477,7 @@ mdo-aircraft/
 |   `-- omdao/          2.12
 |-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321
 |-- tests/              mirrors src/mdo
-`-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, N03)
+`-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```
 
 ### Ownership
@@ -531,12 +531,12 @@ repository goes public at G6).
 
 | When | What | How / detail |
 |---|---|---|
-| Every change | ruff format, ruff check, pytest (with doctests): CI green | `ci.yml` |
+| Every change | ruff format, ruff check, pytest (with doctests), strict Sphinx build: CI green | `ci.yml` |
 | Core change | Sellar MDF and IDF optimum $f^*=3.18339$ at $z=(1.9776, 0)$, $x=0$; finite differences vs analytic partials | `tests/core/test_sellar.py` |
 | Each discipline | standalone test against a hand calculation or published value | `tests/aircraft/` |
-| Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | N13 |
-| Gate G2 | ceo payload–range A, B, C (73.5 t and 78 t variants) within $\pm 3$ %; MDA converges on a 5-level grid of the design box | N22, N23 |
-| Gate G3 | neo payload–range (73.5 t and 79 t) within $\pm 5$ % without airframe retuning; decomposition sums to the total | N24, N25 |
-| Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | N27 |
-| Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | N31, N33 |
-| Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | N34 |
+| Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
+| Gate G2 | ceo payload–range A, B, C (73.5 t and 78 t variants) within $\pm 3$ %; MDA converges on a 5-level grid of the design box | #29, #30 |
+| Gate G3 | neo payload–range (73.5 t and 79 t) within $\pm 5$ % without airframe retuning; decomposition sums to the total | #32, #33 |
+| Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
+| Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
+| Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |

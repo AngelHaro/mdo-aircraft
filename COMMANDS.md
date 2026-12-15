@@ -1,17 +1,48 @@
 # Commands
 
-`PY` is `.venv/Scripts/python` (Windows, PowerShell, at the repository root).
+From the blueprint, chapter *Commands*. `PY` is `.venv/Scripts/python`: Windows, VS Code integrated
+terminal (PowerShell), at the repository root. Jaro runs the same commands through `cmd.exe`, written
+with backslashes in `.jaro/config.yml`.
+
+## Setup
 
 | Purpose | Command |
 |---|---|
-| Install (dev + docs) | `PY -m pip install -e ".[dev,docs]"` |
-| Tests | `PY -m pytest` |
-| Format check | `PY -m ruff format --check .` |
+| Create the environment | `py -3.13 -m venv .venv` |
+| Install the package, dev and docs tools | `PY -m pip install -e ".[dev,docs]"` |
+| With the optional extras (G5; the extras arrive with #6) | `PY -m pip install -e ".[dev,docs,moo,omdao]"` |
+
+Re-run the install after a dependency bump (dependabot), so that the `.venv` matches the pins in
+`pyproject.toml` (ruff above all: CI uses the pinned version).
+
+## Checks (all before "done")
+
+| Purpose | Command |
+|---|---|
+| Format (writes) | `PY -m ruff format .` |
+| Format check (as CI) | `PY -m ruff format --check .` |
 | Lint | `PY -m ruff check .` |
-| Docs (strict, as CI) | `PY tools/build_docs.py --no-open` |
+| Tests and doctests | `PY -m pytest` |
+| Docs, strict (as CI) | `PY tools/build_docs.py --no-open` |
 | Docs, open in the browser | `PY tools/build_docs.py` (`--live` rebuilds on every save) |
+
+## Studies (arrive with their steps)
+
+| Purpose | Command |
+|---|---|
+| Question 1 (same pattern for `q2_bpr`, `q3_remodelled`, `x_a321`) | `PY studies/q1_validation/run.py` (#32) |
+| Re-run the ceo calibration | `PY -m mdo.aircraft.calibration` (#30) |
+
+## Documents
+
+| Purpose | Command | Needs |
+|---|---|---|
+| Regenerate primer values and figures | `PY docs/primer/scripts/make_artifacts.py` | numpy, matplotlib, PyYAML (#6) |
+| Build the primer | `latexmk -interaction=nonstopmode primer.tex` (in `docs/primer/`) | a TeX distribution with latexmk |
+| Build the blueprint PDF | `python3 <daily plugin>/skills/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | pandoc and XeLaTeX |
 
 ## Definition of done
 
-A change is done when tests, format check, lint and the strict docs build all pass, the same
-checks the CI runs on every pull request.
+From the blueprint (*Conventions*): CI green (format check, lint, tests and the strict docs build);
+a standalone test for any new physics; numbers in tests cite their source; the study touched still
+runs.
