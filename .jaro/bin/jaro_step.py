@@ -187,25 +187,10 @@ def builder_command(exe: str, cfg: dict, settings: Path, resume: str = "") -> li
 
 
 def _alive(pid) -> bool:
-    if not pid:
-        return False
-    if os.name == "nt":
-        out = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {int(pid)}", "/NH"],
-            capture_output=True,
-            text=True,
-            check=False,
-        ).stdout
-        return str(int(pid)) in out
-    try:
-        os.waitpid(int(pid), os.WNOHANG)  # reaps it if it is our own finished child
-    except (ChildProcessError, OSError, ValueError):
-        pass
-    try:
-        os.kill(int(pid), 0)
-    except (OSError, ValueError):
-        return False
-    return True
+    """Whether the process still exists (1.2: `jaro_lib.pid_alive`, no `tasklist` text)."""
+    from jaro_lib import pid_alive
+
+    return pid_alive(pid)
 
 
 def launch(root: Path, issue: int, cmd: list[str], prompt: Path) -> int:

@@ -112,7 +112,11 @@ A design session ends when every step it created has a **complete step spec**. C
    Each premise has a `check:` (a cheap measurement in an early plan step, before any full run) and
    `if violated: continue | report-only | block`; a premise or gate measured under other conditions
    (a profiler, other workers) gives the conversion. A new operation in an inner loop gets a
-   micro-benchmark in the design session. `spec_check` flags a missing field or check. Every causal
+   micro-benchmark in the design session. A probe used to set a premise runs the spec's algorithm or
+   says how it differs. A gate on a count against a wall-clock limit declares its noise band, and a
+   margin inside it is `met (within noise)`; a dev-set result that the rest does not confirm is at
+   most `met (not generalised)`; what the gate leaves out is reported anyway. A premise that
+   depends on an earlier step of the chain says `from #N` and its `if violated:`. `spec_check` flags a missing field or check. Every causal
    claim in docs or PR carries its query or number, or is labelled `Hypothesis:`; a hypothesis one
    query on committed files settles is settled; a contradicted premise is a finding ("Premise
    violated").
@@ -191,7 +195,7 @@ Legacy issues with a `## Plan` section and `plans/` files still work.
 - **One writer, a fresh context per plan step.** One builder writes the whole step. Since 1.1 each plan
   step runs in a new session that starts from the committed work and a short hand-off
   (`.jaro/runs/<issue>/handoff.md`), so no session drags the reads and test output of the previous
-  plan steps (`builder.session_per_plan_step`, on by default). The review's fixes are made by the
+  plan steps (`builder.session_per_plan_step`, off by default since 1.2). The review's fixes are made by the
   session of the last plan step.
 - **Tests of behaviour.** Each plan step's tests check its acceptance criterion and *Interfaces*,
   not the implementation. A fix that adds behaviour comes with its own test.

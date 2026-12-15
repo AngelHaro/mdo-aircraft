@@ -253,7 +253,27 @@ def measurement_problems(text: str) -> list[dict]:
                 "| block)",
             }
         )
+    gate = re.search(r"(?mi)^\s*-\s*\**Gate\b[^:\n]*:(.*)$", body)
+    if gate and WEAK_GATE.search(gate.group(1)):
+        band = re.search(r"(?i)noise band\s*:\s*(\S[^·\n]*)", gate.group(1))
+        if not band or re.match(r"(?i)\s*(none|<)", band.group(1)):
+            # 1.2 (H1): commonroad-planner #28 "valid15(v10) ≥ valid15(v9)" was met at 442 = 442;
+            # 10–12 valid rows sat in [12, 18) s, so ±1 row was timing noise.
+            out.append(
+                {
+                    "kind": "measurement",
+                    "detail": "weak gate: '≥' / 'no worse' on a count with no `Noise band:` (which "
+                    "cases near the time limit are re-run or counted apart, so a tie or a ±1 is "
+                    "not read as met)",
+                }
+            )
     return out
+
+
+WEAK_GATE = re.compile(
+    r"(≥|>=|≤|<=|no worse|not worse|does not drop|not lower|not higher|at least as)",
+    re.IGNORECASE,
+)
 
 
 FILE_LINE_RE = re.compile(
