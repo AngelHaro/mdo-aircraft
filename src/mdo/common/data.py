@@ -28,6 +28,7 @@ import datetime
 import keyword
 import math
 import os
+import re
 from typing import Any, Literal, get_args
 
 import yaml
@@ -215,6 +216,26 @@ def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.MappingNode) -
 _UniqueKeyLoader.add_constructor(
     yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
 )
+
+# YAML 1.1 also reads 017 as octal 15, 0x1f as hex and 1:30 as base 60 (90): numbers a reference
+# file never means. Only plain decimal forms are accepted; the rest would be misread silently.
+_DECIMAL_INT = re.compile(r"[-+]?(0|[1-9][0-9_]*)")
+
+
+def _construct_decimal_int(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> int:
+    if not _DECIMAL_INT.fullmatch(node.value):
+        raise ReferenceDataError(f"integer {node.value!r} is not plain decimal {node.start_mark}")
+    return loader.construct_yaml_int(node)
+
+
+def _construct_decimal_float(loader: yaml.SafeLoader, node: yaml.ScalarNode) -> float:
+    if ":" in node.value:
+        raise ReferenceDataError(f"number {node.value!r} is base 60 {node.start_mark}")
+    return loader.construct_yaml_float(node)
+
+
+_UniqueKeyLoader.add_constructor("tag:yaml.org,2002:int", _construct_decimal_int)
+_UniqueKeyLoader.add_constructor("tag:yaml.org,2002:float", _construct_decimal_float)
 
 
 def _join(path: str, key: str) -> str:

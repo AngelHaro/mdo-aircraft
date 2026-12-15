@@ -190,6 +190,20 @@ def test_lists_become_tuples() -> None:
         ("empty_list.yaml", ReferenceDataError, "empty"),
         ("unknown_source_key.yaml", ReferenceDataError, "edition"),
         ("top_level_list.yaml", ReferenceDataError, "top level"),
+        # Refusals beyond the spec list: each guards one branch of the loader.
+        ("source_not_mapping.yaml", ReferenceDataError, "source must be a mapping"),
+        ("non_text_document.yaml", ReferenceDataError, r"source\.document"),
+        ("non_text_url.yaml", ReferenceDataError, r"source\.url"),
+        ("unsourced_list.yaml", UnsourcedValueError, r"wing\.spans_m"),
+        ("text_list_under_unit.yaml", ReferenceDataError, "spans_m: text under a unit key"),
+        ("non_text_key.yaml", ReferenceDataError, "not text"),
+        ("non_text_note.yaml", ReferenceDataError, "note must be text"),
+        ("unsupported_value.yaml", ReferenceDataError, "unsupported"),
+        ("invalid_yaml.yaml", ReferenceDataError, "invalid YAML"),
+        ("sexagesimal.yaml", ReferenceDataError, "'1:30'"),
+        ("sexagesimal_float.yaml", ReferenceDataError, "base 60"),
+        ("octal.yaml", ReferenceDataError, "'017'"),
+        ("hexadecimal.yaml", ReferenceDataError, "'0x1f'"),
     ],
 )
 def test_negative_controls(fixture: str, error: type[Exception], message: str) -> None:

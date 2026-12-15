@@ -1,0 +1,4 @@
+source:
+  document: Test document
+  read_on: 2026-12-14
+spans_m: [1e3, 2e3]
