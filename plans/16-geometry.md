@@ -3,7 +3,7 @@
 Implementation: S2 · Issue: #16 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "import math; from mdo.aircraft.geometry import wing, AirframeIdentity; print(wing(122.4, 9.40, math.radians(24.9667), 0.119, AirframeIdentity(37.57, 3.95, 1.89, 122.4, 0.25)))"`
-Status: queued
+Status: done
 
 ## Goal
 Turn the design variables (S, AR, quarter-chord sweep, mean t/c, fan diameter) into the lengths,
