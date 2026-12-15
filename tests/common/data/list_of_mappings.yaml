@@ -1,0 +1,6 @@
+source:
+  document: Test document
+  read_on: 2026-12-14
+cases:
+  - span_m: 34.1
+  - span_m: 35.8

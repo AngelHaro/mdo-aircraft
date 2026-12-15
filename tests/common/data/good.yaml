@@ -1,0 +1,46 @@
+# Fixture of tests/common/test_data.py: every converted value is hand computed in the test.
+source:
+  document: Test document
+  read_on: 2026-12-14
+  url: https://example.org/doc
+  locator: Table 1
+name: fixture aircraft
+in_service: true
+first_flight: 1987-02-22
+mlw_kg: 66000
+wing:
+  note: reference wing
+  span_ft: 100.0
+  area_ft2: 1000.0
+  sweep_deg: 25.0
+  thickness_pct: 12.0
+  chord_in: 10.0
+approach:
+  status: to_check
+  vapp_kt: 136.0
+  landing:
+    source:
+      document: Second document
+      read_on: 2026-12-01
+    distance_nm: 1.5
+    tt4_K: 1600.0
+engine:
+  status: estimate
+  thrust_lbf: 27000.0
+  max_thrust_kn: 120.0
+  min_thrust_dan: 1000
+  fuel_flow_lb_s: 2.0
+  tsfc_g_kns: 15.0
+  mass_t: 2.4
+  spare_lb: 5000
+  oil_l: 20.0
+  climb_min: 20.0
+  endurance_h: 5.5
+  bpr_nd: 11.0
+  ceiling_fl: 390
+  range_km: 100.0
+  density_kg_m3: 0.4
+  lhv_j_kg: 43.0e+6
+lists:
+  breakpoints_ft: [0.0, 1000.0, 2000]
+  labels: [a, b, c]
