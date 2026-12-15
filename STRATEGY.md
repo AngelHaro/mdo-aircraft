@@ -16,7 +16,7 @@ Done when: repository on GitHub, CI green, Sphinx skeleton builds, Jaro installe
 |---|---|---|---|---|---|---|
 | — | task | Create the repository: delete the `.tgz` leftovers, `.venv`, `git init`, `gh repo create --private`, push | none | G0 | — | done |
 | — | task | Approve this blueprint (v1.1, 15 Dec 2026) | none | G0 | — | done |
-| #5 | task | `/jaro:init`; copy blueprint chapters into SPECIFICATIONS, AGENTS, STRATEGY, COMMANDS (`/daily:sphinx-docs` done in f5c17ac) | none | G0 | — | in progress |
+| #5 | task | `/jaro:init`; copy blueprint chapters into SPECIFICATIONS, AGENTS, STRATEGY, COMMANDS (`/daily:sphinx-docs` done in f5c17ac) | none | G0 | — | done |
 | — | task | `/daily:blueprint-to-issues` for all gates (PR #51) | none | G0 | — | done |
 | #6 | step | Runtime dependencies (numpy, scipy, pyyaml, matplotlib), optional extras `[moo]`, `[omdao]`, `results/` layout and ignore rules | #5 | G0 | — | open |
 
@@ -26,7 +26,7 @@ Done when: Sellar solved with MDF and IDF, every MDA solver tested. Depends on: 
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #8 | design (major) | Core contracts: `Variable`, `Discipline`, `Problem` YAML schema, `OptResult` | #5 | G1 | — | open |
+| #8 | design (major) | Core contracts: `Variable`, `Discipline`, `Problem` YAML schema, `OptResult` | #5 | G1 | — | done |
 | #9 | step | Variables, disciplines, Gauss–Seidel and Jacobi MDA with N² feedback report; Sellar MDA test | #8, #6 | G1 | — | open |
 | #10 | step | Broyden and Newton MDA; `MDANotConverged`; convergence diagnostics | #9 | G1 | — | open |
 | #11 | step | MDF driver on SLSQP: scaling, FD step study, multistart, KKT residual and multipliers; Sellar MDF optimum | #9 | G1 | — | open |
@@ -49,7 +49,7 @@ Done when: cycle, sizing, weight and lapse tested; CFM56-like and LEAP-like engi
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #18 | step | Cycle module from the primer prototype; reproduces primer Table 3 | #14 | G1 | — | open |
-| #19 | design (minor) | Fan sizing condition and engine weight law: which condition, which exponent, dry-weight homogenisation | #18 | G1 | — | open |
+| #19 | design (minor) | Fan sizing condition and engine weight law: which condition, which exponent, dry-weight homogenisation | #18 | G1 | — | done |
 | #20 | step | Fan sizing, engine and nacelle weight, thrust lapse; propulsion discipline wrapper; CFM56-like 68.3 in reproduced, LEAP-like 78 in checked | #19, #9 | G1 | — | open |
 
 ## S4 · Aerodynamics, weights, mission, constraints (#21)
