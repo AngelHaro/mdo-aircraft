@@ -269,10 +269,12 @@ wing, the real cranked chords (6.07 / 3.76 / 1.50 m, MAC 4.19 m) are kept as dat
 trapezoid's MAC (4.04 m at the A320 point) is reported against them; no kink is modelled.
 Outputs: wing span and total span with sharklets (+1.89 m), root and tip chords, MAC, wetted areas
 of wing, fuselage and tails (Sforza 2025 correlations; fuselage and tails fixed at the A320
-values), nacelle diameter $D_{nac}=1.22\,D_{fan}$, length and wetted area, and the nacelle
-low-point height $h_{clear}=h_{axis}-D_{nac}/2$ (primer eq. 44) with gear, dihedral and pylon
-lumped into one engine-axis height calibrated so that the ceo gives the middle of 0.568–0.592 m at
-MRW; the neo value is a prediction and its error is reported.
+values), nacelle diameter, length and wetted area, and the nacelle low-point height
+$h_{clear}=h_{axis}-D_{nac}/2$ (primer eq. 44). The nacelle width ratio $D_{nac}/D_{fan}$ and the
+engine-axis height at MRW are measured data of each engine, from the Airbus AC (sections 2-12 and
+2-3), not the 1.22 rule: CFM56-5B 2.1 m (1.21 $D_{fan}$), LEAP-1A 2.60 m (1.31 $D_{fan}$). With the
+airframe heights unchanged from ceo to neo, the neo raised the engine axis by 0.135 m (design
+session 15 Dec 2026). How the axis may move with BPR is decided in #35.
 
 **Rules.** Pure geometry: no aerodynamic or weight correlations.
 
@@ -791,8 +793,8 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
     historical law with one technology factor per engine; LEAP weight used as published (#19,
     `docs/knowledge/spec/2.5-propulsion.md`). 15 Dec 2026, design session. Affects: ch. 2.5.
 21. Wing planform modelled as the reference trapezoid, no kink; wetted areas from Sforza (2025);
-    nacelle clearance with one engine-axis height calibrated on the ceo (#16). 15 Dec 2026, design
-    session. Affects: ch. 2.4.
+    nacelle width ratio and engine-axis height per engine from the Airbus AC, not the 1.22 rule
+    (the neo raised the axis by 0.135 m) (#16). 15 Dec 2026, design session. Affects: ch. 2.4.
 22. Reference YAML keys carry their unit suffix (`_nd` dimensionless); the loader converts to SI and
     renames the suffix; `mission.yaml` holds only sourced values until #24 (#14, #15). 15 Dec 2026,
     design session. Affects: ch. 2.1, 2.3.
@@ -804,7 +806,7 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
 | A320 wing data (§1.5) | closed 15 Dec 2026 from two Airbus training documents and Jenkinson; only 122.4 vs 122.6 m² differs (0.2 %) | an official Airbus document with the wing geometry, if one appears |
 | LEAP-1A26 take-off thrust | 26 000 lbf, secondary source | EASA TCDS E.110 table |
 | CFM56-5B cruise TSFC; OPR and $T_{t4}$ at cruise of both engines | estimates | engine manufacturer data, Jane's, papers |
-| Nacelle clearance 0.56 / 0.46 m | Airbus AC §2-3, read via secondary path | Airbus AC §2-3 figure |
+| Nacelle clearance 0.56 / 0.46 m | read on 15 Dec 2026 in AC §2-3 (FIGURE-2-3-0-991-032-A01) and the nacelles in §2-12 (-028-A01, -055-A01) | done |
 | Sellar optimum $f^*=3.18339$ at $z=(1.9776, 0)$, $x=0$ | literature value | OpenMDAO Sellar documentation |
 | Python 3.13 wheels for openmdao 3.45 and pymoo 0.6.2 | checked 15 Dec 2026: cp313 win_amd64 wheels for numpy 2.5.5, scipy 1.18.1, pyyaml 6.0.5, matplotlib 3.11.2, pymoo 0.6.2; openmdao 3.45.2 is pure Python | install in the `.venv` (#6) |
 | Raymer formulas (wing weight, form factors, $c_f$) | quoted from memory | Raymer 6th ed. |

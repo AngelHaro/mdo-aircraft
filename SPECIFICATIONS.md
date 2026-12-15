@@ -233,10 +233,12 @@ wing, the real cranked chords (6.07 / 3.76 / 1.50 m, MAC 4.19 m) are kept as dat
 trapezoid's MAC (4.04 m at the A320 point) is reported against them; no kink is modelled.
 Outputs: wing span and total span with sharklets (+1.89 m), root and tip chords, MAC, wetted areas
 of wing, fuselage and tails (Sforza 2025 correlations; fuselage and tails fixed at the A320
-values), nacelle diameter $D_{nac}=1.22\,D_{fan}$, length and wetted area, and the nacelle
-low-point height $h_{clear}=h_{axis}-D_{nac}/2$ (primer eq. 44) with gear, dihedral and pylon
-lumped into one engine-axis height calibrated so that the ceo gives the middle of 0.568–0.592 m at
-MRW; the neo value is a prediction and its error is reported.
+values), nacelle diameter, length and wetted area, and the nacelle low-point height
+$h_{clear}=h_{axis}-D_{nac}/2$ (primer eq. 44). The nacelle width ratio $D_{nac}/D_{fan}$ and the
+engine-axis height at MRW are measured data of each engine, from the Airbus AC (sections 2-12 and
+2-3), not the 1.22 rule: CFM56-5B 2.1 m (1.21 $D_{fan}$), LEAP-1A 2.60 m (1.31 $D_{fan}$). With the
+airframe heights unchanged from ceo to neo, the neo raised the engine axis by 0.135 m (design
+session 15 Dec 2026). How the axis may move with BPR is decided in #35.
 
 **Rules.** Pure geometry: no aerodynamic or weight correlations.
 
