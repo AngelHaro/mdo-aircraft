@@ -22,7 +22,9 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -277,23 +279,120 @@ def _blocker_state(root: Path, n: int) -> str:
     return f"open-pr:{pr['headRefName']}"
 
 
-def stacked_base(root: Path, cfg: dict, blocked_by: list[int]) -> dict:
+INT_PREFIX = "jaro/int-"
+
+
+def _is_ancestor(root: Path, a: str, b: str) -> bool:
+    return (
+        subprocess.run(
+            ["git", "merge-base", "--is-ancestor", a, b],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    )
+
+
+def _depends_on(issue: int, depth: int = 6) -> set[int]:
+    """Every step `issue` depends on, through `Blocked by:` (transitively)."""
+    seen: set[int] = set()
+    frontier = [issue]
+    for _ in range(depth):
+        nxt: list[int] = []
+        for n in frontier:
+            try:
+                body = gh.issue_view(n).get("body", "")
+            except Exception:  # noqa: BLE001, S112 - unknown means "not known to contain"
+                continue
+            for b in parse_issue_fields(body)["blocked_by"]:
+                if b not in seen:
+                    seen.add(b)
+                    nxt.append(b)
+        frontier = nxt
+    return seen
+
+
+def stacked_base(root: Path, cfg: dict, blocked_by: list[int], issue: int = 0) -> dict:
     """Where a step starts from: {'status': 'ready'|'stacked'|'waiting', 'base', 'waiting_for'}.
-    The base is the PR branch of the last blocker that still has one open (solo mode); a blocker
-    with no PR yet makes the step wait. 1.1: the same rule for a step that resumes, which in 1.0.5
-    always went back to `main` (commonroad-planner #19 → PR #110 against main with all of #20)."""
-    out = {"status": "ready", "base": "main"}
+    A blocker with no PR yet makes the step wait; one open PR is the base (solo mode). 1.1: the
+    same rule for a step that resumes, which in 1.0.5 always went back to `main`
+    (commonroad-planner #19 → PR #110 against main with all of #20).
+
+    1.3 (X4): with several open blockers, up to 1.2 the base was the last one's branch, which may
+    lack the others: mdo-aircraft #16 (`Blocked by: #15, #18`, two sibling branches on #14) was
+    stacked on #18 alone and blocked. Now the base is the blocker branch that already contains the
+    others, or else an integration branch `jaro/int-<issue>` that merges them all (`integrate`)."""
+    out: dict = {"status": "ready", "base": "main"}
+    if cfg.get("mode") == "solo":
+        from self_update import sync_branch
+
+        sync = sync_branch(
+            root
+        )  # 1.3 (X6): an open sync PR is the base of what starts on main
+        if sync:
+            out = {"status": "stacked", "base": sync, "stacked_on": 0, "sync": True}
+    opened: list[tuple[int, str]] = []
     for b in blocked_by:
         st = _blocker_state(root, b)
         if st == "done":
             continue
         if st.startswith("open-pr:") and cfg.get("mode") == "solo":
-            out["status"] = "stacked"
-            out["base"] = st.split(":", 1)[1]
-            out["stacked_on"] = b
+            opened.append((b, st.split(":", 1)[1]))
             continue
         return {"status": "waiting", "base": "main", "waiting_for": b}
-    return out
+    if not opened:
+        return out
+    if len(opened) == 1:
+        return {"status": "stacked", "base": opened[0][1], "stacked_on": opened[0][0]}
+    run(["git", "fetch", "origin"], cwd=root, check=False)
+    for b, br in opened:
+        deps = _depends_on(
+            b
+        )  # Jaro stacks a step on its blockers: their work is in its branch
+        if all(
+            ob in deps or _is_ancestor(root, f"origin/{o}", f"origin/{br}")
+            for ob, o in opened
+            if o != br
+        ):
+            return {"status": "stacked", "base": br, "stacked_on": b,
+                    "stacked_on_all": [x for x, _ in opened]}  # fmt: skip
+    return {
+        "status": "stacked",
+        "base": f"{INT_PREFIX}{issue}",
+        "stacked_on": opened[-1][0],
+        "stacked_on_all": [x for x, _ in opened],
+        "integrate": [br for _, br in opened],
+    }
+
+
+def ensure_integration(root: Path, base: str, branches: list[str]) -> dict:
+    """1.3 (X4): the integration branch of a step with several open blockers: their branches
+    merged with merge commits (never a rebase or a force-push), pushed. Called again on a later
+    start it only merges what is new. A conflict between blockers blocks the step."""
+    exists = run(
+        ["git", "ls-remote", "--heads", "origin", base], cwd=root, check=False
+    ).strip()
+    if exists:
+        run(["git", "checkout", "-B", base, f"origin/{base}"], cwd=root)
+    else:
+        run(["git", "checkout", "-B", base, f"origin/{branches[0]}"], cwd=root)
+    merged = []
+    for br in branches:
+        if _is_ancestor(root, f"origin/{br}", "HEAD"):
+            continue
+        res = subprocess.run(
+            ["git", "merge", "--no-ff", "--no-edit", "-m", f"jaro: integrate {br} into {base}",
+             f"origin/{br}"], cwd=root, capture_output=True, text=True, encoding="utf-8",
+            errors="replace", check=False,
+        )  # fmt: skip
+        if res.returncode != 0:
+            run(["git", "merge", "--abort"], cwd=root, check=False)
+            return {"ok": False, "error": f"`{br}` does not merge cleanly into `{base}`",
+                    "detail": (res.stdout + res.stderr)[-600:]}  # fmt: skip
+        merged.append(br)
+    run(["git", "push", "-u", "origin", base], cwd=root, check=False)
+    return {"ok": True, "base": base, "merged": merged}
 
 
 def issues_with_open_pr() -> dict[int, str]:
@@ -350,16 +449,20 @@ def evaluate(
             entry["status"] = "local-only"
         elif LABEL_PROGRESS in labels:
             entry["status"] = "resume"
-            sb = stacked_base(root, cfg, f["blocked_by"])
+            sb = stacked_base(root, cfg, f["blocked_by"], it["number"])
             if sb["status"] == "stacked":
                 entry["base"] = sb["base"]
                 entry["stacked_on"] = sb["stacked_on"]
+                if sb.get("stacked_on_all"):
+                    entry["stacked_on_all"] = sb["stacked_on_all"]
         else:
-            sb = stacked_base(root, cfg, f["blocked_by"])
+            sb = stacked_base(root, cfg, f["blocked_by"], it["number"])
             entry["status"] = sb["status"]
             entry["base"] = sb["base"]
             if "stacked_on" in sb:
                 entry["stacked_on"] = sb["stacked_on"]
+            if sb.get("stacked_on_all"):
+                entry["stacked_on_all"] = sb["stacked_on_all"]
             if "waiting_for" in sb:
                 entry["waiting_for"] = sb["waiting_for"]
         out.append(entry)
@@ -513,9 +616,28 @@ def start(
         if exists_remote:
             run(["git", "checkout", "-B", branch, f"origin/{branch}"], cwd=root)
         else:
-            run(["git", "checkout", "-B", branch, f"origin/{base}"], cwd=root)
+            if base.startswith(INT_PREFIX):  # 1.3 (X4): several open blockers
+                sb = stacked_base(root, cfg, f["blocked_by"], issue)
+                integ = ensure_integration(root, base, sb.get("integrate") or [])
+                if not integ["ok"]:
+                    block(root, issue, "blocker",
+                          f"{integ['error']}: the open PRs this step depends on conflict with "
+                          f"each other.\n\n```text\n{integ.get('detail', '')}\n```",
+                          message=f"#{issue}: sus bloqueantes no se pueden juntar sin conflictos")  # fmt: skip
+                    return {
+                        "ok": False,
+                        "status": "blocked",
+                        "kind": "blocker",
+                        "issue": issue,
+                    }
+            start_ref = f"origin/{base}"
+            if run(["git", "rev-parse", "--verify", "-q", start_ref], cwd=root,
+                   check=False).strip() == "":  # fmt: skip
+                start_ref = base  # the integration branch could not be pushed yet
+            run(["git", "checkout", "-B", branch, start_ref], cwd=root)
         gh.assign_me(issue)
         gh.labels(issue, add=[LABEL_PROGRESS])
+    wip = restore_wip(root, issue)
     comments = gh.issue_comments(issue)
     answer_info = block_answer(comments)
     known_failing: list[str] = []
@@ -571,8 +693,10 @@ def start(
     other_touches = sorted(
         {t for o in others for t in parse_issue_fields(o.get("body", ""))["touches"]}
     )
-    stacked_on = 0
-    if base not in ("main", "master"):
+    stacked_on: int | str = 0
+    if base.startswith(INT_PREFIX):
+        stacked_on = ", #".join(str(b) for b in f["blocked_by"])
+    elif base not in ("main", "master"):
         for b in f["blocked_by"]:
             pr = gh.find_pr_for_issue(b)
             if pr and pr.get("headRefName") == base:
@@ -596,6 +720,7 @@ def start(
         "pre_approved_long_runs": pre["long_runs"],
         "known_failing": known_failing,
         "inherited_red": inherited,
+        "wip_restored": wip,
         "allow_spec_fix": bool(
             cfg.get("mode") == "solo"
             or int(cfg.get("member", {}).get("levels", {}).get("D", 0)) >= 1
@@ -628,6 +753,56 @@ BLOCK_EVENT = {
 }
 
 
+WIP_REFS = "refs/jaro/wip"
+
+
+def save_wip(root: Path, issue: int, kind: str) -> str:
+    """1.3 (X5): the unfinished work of a blocked step goes to a ref of its own
+    (`refs/jaro/wip/<N>/<time>`, pushed), not to a `wip` commit on the branch. Up to 1.2 that commit
+    reached `main` whenever the PR was merged with a merge commit (mdo-aircraft #6 and #16), and the
+    queue report itself asked for merge commits. A new ref per block: never a force-push.
+    The tree is left clean (`git stash push -u`). Returns the ref, or '' if there was nothing."""
+    if not run(["git", "status", "--porcelain"], cwd=root, check=False).strip():
+        return ""
+    msg = f"jaro wip #{issue} ({kind})"
+    run(["git", "stash", "push", "--include-untracked", "-m", msg], cwd=root)
+    sha = run(["git", "rev-parse", "stash@{0}"], cwd=root).strip()
+    ref = f"{WIP_REFS}/{issue}/{time.strftime('%Y%m%d-%H%M%S')}"
+    run(["git", "update-ref", ref, sha], cwd=root)
+    run(["git", "push", "origin", f"{ref}:{ref}"], cwd=root, check=False)
+    return ref
+
+
+def restore_wip(root: Path, issue: int) -> dict:
+    """1.3 (X5): when a blocked step starts again, its latest wip ref goes back into the tree
+    (once: the applied ref is recorded in .jaro/runs/<N>/wip-applied). {} if there is none."""
+    from jaro_lib import runs_dir
+
+    run(["git", "fetch", "origin", f"+{WIP_REFS}/{issue}/*:{WIP_REFS}/{issue}/*"],
+        cwd=root, check=False)  # fmt: skip
+    refs = run(
+        ["git", "for-each-ref", "--sort=refname", "--format=%(refname) %(objectname)",
+         f"{WIP_REFS}/{issue}/"], cwd=root, check=False,
+    ).split()  # fmt: skip
+    if not refs:
+        return {}
+    ref, sha = refs[-2], refs[-1]
+    mark = runs_dir(root) / str(issue) / "wip-applied"
+    if mark.exists() and mark.read_text(encoding="utf-8").strip() == sha:
+        return {}
+    res = subprocess.run(
+        ["git", "stash", "apply", sha], cwd=root, capture_output=True, text=True,
+        encoding="utf-8", errors="replace", check=False,
+    )  # fmt: skip
+    mark.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(sha, encoding="utf-8")
+    return {
+        "ref": ref,
+        "applied": res.returncode == 0,
+        "error": (res.stderr or "")[-300:],
+    }
+
+
 def block(
     root: Path, issue: int, kind: str, reason: str, wip: bool = False, message: str = ""
 ) -> dict:
@@ -638,11 +813,10 @@ def block(
         branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root).strip()
         if branch in ("main", "master"):
             return {"ok": False, "error": "refusing to commit or push on main/master"}
-        run(["git", "add", "-A"], cwd=root)
-        if run(["git", "diff", "--cached", "--name-only"], cwd=root).strip():
-            run(["git", "commit", "-m", f"wip: #{issue} blocked ({kind})"], cwd=root)
-            out["wip_commit"] = True
         run(["git", "push", "-u", "origin", branch], cwd=root, check=False)
+        ref = save_wip(root, issue, kind)
+        if ref:
+            out["wip_ref"] = ref
     gh.labels(issue, add=[LABEL_BLOCKED])
     body = (
         f"**Jaro — step blocked ({kind})**\n\n{reason}\n\n"
@@ -691,6 +865,31 @@ def _title_prefix(fmt: str, impl, issue: int, cfg: dict) -> str:
         )
     except (KeyError, IndexError, ValueError):
         return f"#{issue}"
+
+
+def repo_state(root: Path, state: dict) -> list[str]:
+    """1.3 (M4): the repository state in the task, so the builder does not orient itself with a
+    long `git status; git branch; git log` (its largest tool result in every M4 session, 3.7–6.2k
+    tokens, read again on every later turn). At most ~1k tokens."""
+    base = state.get("base") or "main"
+    log = (
+        run(["git", "log", "--oneline", "-5"], cwd=root, check=False)
+        .strip()
+        .splitlines()
+    )
+    ahead = run(
+        ["git", "rev-list", "--count", f"origin/{base}..HEAD"], cwd=root, check=False
+    ).strip()
+    dirty = [
+        ln for ln in run(["git", "status", "--porcelain"], cwd=root, check=False).splitlines()
+        if ln[3:] and not ln[3:].startswith(".jaro/runs")
+    ]  # fmt: skip
+    out = ["", "## Repository state (at start)",
+           f"- On `{state.get('branch')}`, {ahead or '0'} commit(s) ahead of `origin/{base}`; "
+           f"{len(dirty)} changed or untracked file(s)" + (": " + ", ".join(
+               f"`{ln[3:]}`" for ln in dirty[:8]) if dirty else "")]  # fmt: skip
+    out += ["- Last commits:"] + [f"  - `{ln[:100]}`" for ln in log]
+    return out
 
 
 def builder_task(root: Path, cfg: dict, issue: int) -> dict:
@@ -757,13 +956,35 @@ def builder_task(root: Path, cfg: dict, issue: int) -> dict:
             f"- The base is the branch of #{red.get('from')}, whose CI ended red: its failures above "
             f"are inherited. Start the PR body with `> Base has failing CI from #{red.get('from')}.`"
         )
-    if state.get("stacked_on"):
+    if str(state.get("base") or "").startswith(INT_PREFIX):
+        lines.append(
+            f"- Stacked on the open PRs of #{state['stacked_on']} through the integration branch "
+            f"`{state['base']}` (it merges them): start the PR body with "
+            f"`> Stacked on #{state['stacked_on']} (integration branch `{state['base']}`; not merged yet).`"
+        )
+    elif state.get("stacked_on"):
         lines.append(
             f"- Stacked on the open PR of #{state['stacked_on']} (not merged yet): start the PR body with "
             f"`> Stacked on #{state['stacked_on']} (not merged yet).`"
         )
     lines += blocker_answers(state.get("blocked_by") or [])
     lines += open_follow_ups(cfg, issue, state.get("touches") or [])
+    lines += repo_state(root, state)
+    wip = state.get("wip_restored") or {}
+    if wip:
+        lines += ["", "## Unfinished work restored"]
+        if wip.get("applied"):
+            lines.append(
+                f"- The uncommitted work saved when this step was blocked (`{wip['ref']}`) is back "
+                "in the tree, uncommitted: check it with `git status` and commit it with the plan "
+                "step it belongs to."
+            )
+        else:
+            lines.append(
+                f"- The work saved when this step was blocked (`{wip['ref']}`) did not apply "
+                f"cleanly ({(wip.get('error') or '').strip()[:200]}). See it with "
+                f"`git stash show -p --include-untracked {wip['ref']}` and redo what is missing."
+            )
     done = resume.get("done_steps") or []
     if done or resume.get("blocked_before"):
         lines += ["", "## Resuming"]
@@ -891,7 +1112,25 @@ def retarget(root: Path) -> dict:
         if base and base not in ("main", "master") and base in merged:
             gh.pr_edit(p["number"], base="main")
             done.append(p["number"])
+        elif base.startswith(INT_PREFIX) and _integration_merged(root, base):
+            gh.pr_edit(
+                p["number"], base="main"
+            )  # 1.3 (X4): every blocker it merged is in main
+            done.append(p["number"])
     return {"ok": True, "retargeted": done}
+
+
+def _integration_merged(root: Path, base: str) -> bool:
+    try:
+        issue = int(base[len(INT_PREFIX) :])
+        blockers = parse_issue_fields(gh.issue_view(issue).get("body", ""))[
+            "blocked_by"
+        ]
+        return bool(blockers) and all(
+            _blocker_state(root, b) == "done" for b in blockers
+        )
+    except Exception:  # noqa: BLE001 - housekeeping never stops the queue
+        return False
 
 
 def answered_since_block(issue: int) -> bool:

@@ -20,7 +20,7 @@ You are the queue runner and you stay **thin**: scripts return JSON, the spec re
 
 ## 1. Housekeeping (scripts only)
 1. `PY .jaro/bin/rules_hash.py check`. If `changed`, re-read only the listed rule files, update the config as `/jaro-init` step 3 describes (only what changed), run `rules_hash.py update`, and tell Ángel in one line.
-2. `PY .jaro/bin/self_update.py check`. If `newer` and the mode is team, run `PY .jaro/bin/self_update.py apply` now. In solo mode the update is committed on each step branch by `jaro_step.py start`.
+2. `PY .jaro/bin/self_update.py check`. If `newer`: team mode → `PY .jaro/bin/self_update.py apply`; solo mode → `PY ${CLAUDE_PLUGIN_ROOT}/scripts/self_update.py apply-pr` from the repository root (the plugin's copy: the repository's may predate `apply-pr`; `CLAUDE_PLUGIN_ROOT` not substituted → the folder with `scripts/self_update.py` under `~/.claude/plugins/`) (the sync gets its own PR, `jaro/sync-<version>`, and this run's steps are stacked on it). Tell Ángel in one line («Jaro <local> → <remote> en el PR #<pr>; mérgealo primero»). Then go on with this queue: from now on it runs the new version.
 
 ## 2. Preflight with the spec reviewer (Ángel is present)
 1. `PY .jaro/bin/jaro_queue.py begin [--cloud] [--only …]` (it records the preflight time and starts with no processed steps), then `PY .jaro/bin/queue_state.py list [--cloud] [--only …]`. Show a compact table: issue, title, priority, status, and the deadline if one is set.
@@ -33,7 +33,7 @@ You are the queue runner and you stay **thin**: scripts return JSON, the spec re
 ## 3. Execute
 The queue runs as its own process (`daemon`): it starts the next step (stacked on the open PR of its blocker, whatever its type or CI), waits for the builder, its CI and its long runs, posts the metrics, notifies Ángel's phone and goes on. A block does not end it: it goes on with what does not depend on the blocked step and then waits for his answer. If the plan's usage limit cuts a builder, it waits for the reset and goes on alone. It costs no tokens while it waits, and it does not need this session.
 1. `PY .jaro/bin/jaro_queue.py daemon start`.
-2. Tell Ángel in one line: «Cola en marcha (pid <pid>). Puedes cerrar esta sesión; te aviso al móvil de cada PR, bloqueo o pausa.» Then end your turn. Do not call `drive` and do not poll.
+2. Tell Ángel in one line: «Cola en marcha (pid <pid>). Puedes cerrar esta sesión, la terminal y VS Code; te aviso al móvil de cada PR, bloqueo o pausa.» Then end your turn. Do not call `drive` and do not poll.
 
 ## 3b. Cloud sessions
 Without the `claude` CLI (claude.ai/code), this session is the builder: for each step, `PY .jaro/bin/queue_state.py next --cloud [--only <ONLY>] --skip <PROCESSED>`, `PY .jaro/bin/queue_state.py start --issue N --base <base>`, then follow the **build** skill (`/jaro-build N`, or `jaro-build` in a synced repo) and read its `result.json`: `pr_opened` → wait for its CI as the build skill says, tell Ángel `#N → <PR url>` (with the CI result) and take the next step; `blocked` or `paused` → one line, then next step or section 4. `PROCESSED` = the issues this session already ran.
@@ -47,7 +47,7 @@ The daemon sends the final phone notification itself. If Ángel asks how it ende
 - "para ya" → `PY .jaro/bin/control.py set --stop now` (the builder stops after the current plan step's commit; nothing is lost)
 - "hasta las 18:00" → `PY .jaro/bin/control.py set --deadline 18:00` (no new step starts after deadline − margin; the running step finishes)
 - "quita el límite" → `PY .jaro/bin/control.py clear`
-- "¿cómo va?" → `PY .jaro/bin/jaro_queue.py daemon status` and `PY .jaro/bin/control.py show`, a short summary (running or not, current step and phase — `building`, `ci`, `long_run`, `limit` with its resume time, or waiting for his answer — and the last events).
+- "¿cómo va?" → `PY .jaro/bin/jaro_queue.py daemon status` and `PY .jaro/bin/control.py show`, a short summary (its `verdict`: running, running in the other environment, or dead since when; current step and phase — `building`, `ci`, `long_run`, `limit` with its resume time, or waiting for his answer — and the last events).
 - "para la cola" (stop the whole queue process, nothing is lost) → `PY .jaro/bin/jaro_queue.py daemon stop`; "sigue" later → `PY .jaro/bin/jaro_queue.py daemon start`.
 - "mátalo", "para en seco" (the builder does not answer) → `PY .jaro/bin/jaro_step.py stop --issue N`; the daemon reads its missing result and blocks it with kind `error`.
 

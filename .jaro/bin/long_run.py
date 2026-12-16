@@ -22,7 +22,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -43,14 +42,6 @@ WRAPPER = (
     "        code = 127\n"
     "open(exit_f, 'w').write(str(code))\n"
 )
-# Detach from the caller so the run survives the end of the Bash call that started it.
-if os.name == "nt":
-    DETACH = {
-        "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP
-        | getattr(subprocess, "DETACHED_PROCESS", 0x8)
-    }
-else:
-    DETACH = {"start_new_session": True}
 
 
 def paths(root: Path, issue: int, name: str) -> tuple[Path, Path, Path]:
@@ -116,13 +107,11 @@ def start(
     # A small Python wrapper (no shell: works on Linux, macOS and Windows) runs the command and writes its
     # exit code when it ends, so `wait` needs no process handle.
     log_p.write_text("", encoding="utf-8")
-    proc = subprocess.Popen(
-        [sys.executable, "-c", WRAPPER, str(exit_p), str(log_p), *cmd],
-        cwd=root,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        stdin=subprocess.DEVNULL,
-        **DETACH,
+    # Detached (jaro_lib.spawn_detached) so the run survives the end of the Bash call that started it.
+    from jaro_lib import spawn_detached
+
+    proc = spawn_detached(
+        [sys.executable, "-c", WRAPPER, str(exit_p), str(log_p), *cmd], cwd=root
     )
     rec = {
         "name": name,

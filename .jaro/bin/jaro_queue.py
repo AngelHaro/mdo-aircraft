@@ -224,6 +224,8 @@ def _metrics(root: Path, state: dict, cur: dict, pr_number) -> bool:
         cmd += ["--step-json", str(step_json)]
     if pr_number:
         cmd += ["--post-pr", str(pr_number)]
+    from jaro_lib import py_env
+
     try:
         res = subprocess.run(
             cmd,
@@ -234,10 +236,44 @@ def _metrics(root: Path, state: dict, cur: dict, pr_number) -> bool:
             errors="replace",
             timeout=300,
             check=False,
+            env=py_env(),
         )
-        return res.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"metrics #{n}: {exc}", file=sys.stderr, flush=True)
         return False
+    if res.returncode != 0:
+        # 1.3 (X3): a failure is never silent (1.2 threw stderr away: #61 of mdo-aircraft had
+        # `metrics: false` and no way to know why). The daemon's stderr is daemon.log.
+        print(f"metrics #{n}: exit {res.returncode}: {(res.stderr or '')[-1500:]}",
+              file=sys.stderr, flush=True)  # fmt: skip
+    return res.returncode == 0
+
+
+def _retry_metrics(root: Path, state: dict) -> int:
+    """1.3 (X3): post the metrics that failed earlier in this run (at most 3 tries per PR):
+    on every daemon turn and before the chain report. Returns how many were posted."""
+    import jaro_step
+
+    posted = 0
+    for ev in state.get("log", []):
+        if ev.get("kind") != "pr" or ev.get("metrics") is not False or not ev.get("pr"):
+            continue
+        if ev.get("metrics_tries", 0) >= 3:
+            continue
+        n = ev["issue"]
+        step = _load(jaro_step.run_dir(root, n) / "step.json")
+        if not step.get("started_at"):
+            continue
+        cur = {
+            "issue": n,
+            "started_at": step["started_at"],
+            "base": ev.get("base") or "main",
+        }
+        ev["metrics_tries"] = ev.get("metrics_tries", 0) + 1
+        if _metrics(root, state, cur, ev["pr"]):
+            ev["metrics"] = True
+            posted += 1
+    return posted
 
 
 def _clean_tree(root: Path, issue: int) -> str:
@@ -681,7 +717,22 @@ def repeated_decisions(root: Path, steps: list[int]) -> list[tuple[str, list[int
     return groups
 
 
-def chain_report(root: Path, cfg: dict, state: dict) -> str:
+def _merge_kind(pr) -> str:
+    """1.3 (X5): squash only for a PR that still carries a `wip` commit (made before 1.3)."""
+    try:
+        import gh_rest as gh
+        from pr_check import WIP_NOTE
+
+        return (
+            "squash"
+            if WIP_NOTE in (gh.pr_view(int(pr)).get("body") or "")
+            else "merge commit"
+        )
+    except Exception:  # noqa: BLE001 - unknown: the PR's own note decides
+        return "merge commit"
+
+
+def chain_report(root: Path, cfg: dict, state: dict, review: dict | None = None) -> str:
     """1.1.1: the run in one table, for the next design session and for merging (commonroad-planner
     S3: after five PRs Ángel rebuilt by hand which gates passed, what to merge in which order and
     which notes came back). Deterministic; the repository adds its own cumulative numbers with
@@ -689,9 +740,12 @@ def chain_report(root: Path, cfg: dict, state: dict) -> str:
     prs = [e for e in state.get("log", []) if e["kind"] == "pr"]
     if not prs:
         return ""
-    lines = [
-        f"# Queue run — {state.get('preflight_at', '')[:16]}",
-        "",
+    lines = [f"# Queue run — {state.get('preflight_at', '')[:16]}", ""]
+    if review:
+        import chain_review
+
+        lines += chain_review.render(review)
+    lines += [
         "| Step | PR | Base | Gate | CI | Cost | Long runs | Follow-ups new / resolved |",
         "|---|---|---|---|---|--:|--:|--:|",
     ]
@@ -729,11 +783,15 @@ def chain_report(root: Path, cfg: dict, state: dict) -> str:
             "",
             *[f"- {d} (#{', #'.join(map(str, ns))})" for d, ns in rep],
         ]
-    order = " → ".join(f"#{e.get('pr') or '?'}" for e in prs)
+    order = " → ".join(
+        f"#{e.get('pr') or '?'} ({_merge_kind(e.get('pr'))})" for e in prs
+    )
+    sync = _load(runs_dir(root) / "sync-branch.json")
+    first = f"Sync PR #{sync['pr']} first, then " if sync.get("pr") else ""
     lines += [
         "",
         (
-            f"Merge order (merge commits, each after its base): {order}. "
+            f"Merge order (each after its base): {first}{order}. "
             "A stacked PR is reviewed after the one below it."
         ),
     ]
@@ -750,10 +808,12 @@ def chain_report(root: Path, cfg: dict, state: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def post_chain_report(root: Path, cfg: dict, state: dict) -> str:
+def post_chain_report(
+    root: Path, cfg: dict, state: dict, review: dict | None = None
+) -> str:
     """Write the report to .jaro/runs/ and post it on the milestone's "Queue reports" issue
     (`chain_report: issue | off`). Returns the comment's issue URL, or ''."""
-    text = chain_report(root, cfg, state)
+    text = chain_report(root, cfg, state, review)
     if not text:
         return ""
     stamp = (state.get("preflight_at") or _now())[:16].replace(":", "")
@@ -795,7 +855,28 @@ def _end(root: Path, cfg: dict, state: dict, reason: str) -> dict:
     msg = f"Cola terminada: {len(prs)} PRs listos, {len(blocked)} bloqueados. {reason}"
     if note:
         msg += f". Quedan: {note}"
-    report = post_chain_report(root, cfg, state)
+    _retry_metrics(root, state)
+    review: dict = {}
+    if len(prs) >= 2:
+        try:  # 1.3 (M1): the chain's instructions for people, read together
+            import chain_review
+
+            review = chain_review.review(root, cfg, state)
+        except Exception as exc:  # noqa: BLE001 - never fails the run
+            review = {"skipped": str(exc)[:200]}
+        state["chain_review"] = {
+            "ok": bool(review.get("ok")),
+            "skipped": review.get("skipped"),
+            "findings": len(review.get("findings") or []),
+        }
+        serious = [
+            x
+            for x in review.get("findings") or []
+            if x.get("severity") in ("blocker", "major")
+        ]
+        if serious:
+            msg += f". Revisión de cadena: {len(serious)} contradicciones en las instrucciones"
+    report = post_chain_report(root, cfg, state, review)
     if report:
         msg += f". Informe: {report}"
     notify_event(root, "queue", None, msg[:400])
@@ -1153,6 +1234,9 @@ def drive(root: Path, cfg: dict, max_s: float = 540) -> dict:
 DAEMON_PID = "daemon.pid"
 DAEMON_LOG = "daemon.log"
 DAEMON_STOP = "daemon.stop"
+DAEMON_BEAT = "daemon.heartbeat"  # 1.3 (W2): {pid, time, env}, every DAEMON_BEAT_S
+DAEMON_BEAT_S = 30.0
+DAEMON_BEAT_STALE_S = 120.0
 DAEMON_MAX_ERRORS = (
     5  # consecutive failures of a drive call (e.g. GitHub down) before giving up
 )
@@ -1165,6 +1249,46 @@ def _daemon_alive(root: Path) -> int:
     f = runs_dir(root) / DAEMON_PID
     pid = f.read_text(encoding="utf-8").strip() if f.exists() else ""
     return int(pid) if pid and jaro_step._alive(pid) else 0
+
+
+def env_tag() -> str:
+    """Where this process runs: windows, wsl, linux or darwin (1.3: a WSL repo seen from Windows
+    has a pid that Windows cannot see, and the other way round)."""
+    if os.name == "nt":
+        return "windows"
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return "wsl"
+    return sys.platform if sys.platform == "darwin" else "linux"
+
+
+def _beat(root: Path) -> None:
+    _save(runs_dir(root) / DAEMON_BEAT,
+          {"pid": os.getpid(), "time": time.time(), "at": _now(), "env": env_tag()})  # fmt: skip
+
+
+def _heartbeat(root: Path) -> dict:
+    """The last heartbeat with its age in seconds ({} if none)."""
+    hb = _load(runs_dir(root) / DAEMON_BEAT)
+    if hb.get("time"):
+        hb["age_s"] = round(time.time() - float(hb["time"]))
+    return hb
+
+
+def _beat_forever(root: Path) -> None:
+    while True:
+        try:
+            _beat(root)
+        except OSError:
+            pass
+        time.sleep(DAEMON_BEAT_S)
+
+
+def _elsewhere(root: Path) -> dict:
+    """A fresh heartbeat from a daemon of the other environment (its pid is invisible here)."""
+    hb = _heartbeat(root)
+    if hb and hb.get("env") != env_tag() and hb.get("age_s", 1e9) < DAEMON_BEAT_STALE_S:
+        return hb
+    return {}
 
 
 def daemon_start(root: Path) -> dict:
@@ -1180,18 +1304,25 @@ def daemon_start(root: Path) -> dict:
             "error": f"the queue is already running (pid {pid})",
             "pid": pid,
         }
+    other = _elsewhere(root)
+    if other:
+        return {
+            "ok": False,
+            "error": f"the queue is running in {other.get('env')} (pid {other.get('pid')}, "
+            f"heartbeat {other.get('age_s')} s ago): start or stop it from there",
+        }
     (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
     pid = _spawn_daemon(root)
     return {"ok": True, "pid": pid, "log": str(runs_dir(root) / DAEMON_LOG)}
 
 
 def _spawn_daemon(root: Path) -> int:
-    import jaro_step
+    from jaro_lib import py_env, spawn_detached
 
     log = open(runs_dir(root) / DAEMON_LOG, "ab")  # noqa: SIM115 - handed to the child
-    proc = subprocess.Popen(
+    proc = spawn_detached(
         [sys.executable, str(Path(__file__).resolve()), "daemon", "run"],
-        cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log, **jaro_step.DETACH,
+        cwd=root, stdout=log, stderr=log, env=py_env(),
     )  # fmt: skip
     (runs_dir(root) / DAEMON_PID).write_text(str(proc.pid), encoding="utf-8")
     return proc.pid
@@ -1272,9 +1403,74 @@ def _code_version(root: Path) -> tuple:
         return ()
 
 
+def _signals() -> None:
+    """1.3 (W2): out of the terminal's reach (POSIX: SIGHUP ignored, as a daemon does), and a
+    termination that can be caught becomes an exception that daemon_run reports."""
+    import signal
+
+    def _term(signum, _frame):
+        raise SystemExit(f"signal {signum}")
+
+    for name, handler in (
+        ("SIGHUP", signal.SIG_IGN),
+        ("SIGTERM", _term),
+        ("SIGBREAK", _term),
+    ):
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, handler)
+            except (OSError, ValueError):
+                pass
+
+
+def _died(root: Path, exc: BaseException) -> None:
+    """1.3 (X1, W2): a daemon never dies in silence. In 1.2 it died on Windows writing «→» to
+    its log, the pid file went away and nobody knew why or when."""
+    import traceback
+
+    text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    try:
+        print(
+            json.dumps({"time": _now(), "state": "died", "error": text[-3000:]}),
+            flush=True,
+        )
+    except Exception:  # noqa: BLE001, S110 - the notification below still says it
+        pass
+    try:
+        from notify import notify_event
+
+        notify_event(root, "blocker", None,
+                     f"La cola de {root.name} se ha caído: {type(exc).__name__}: {exc}"[:300])  # fmt: skip
+    except Exception:  # noqa: BLE001, S110
+        pass
+
+
+def _log_line(res: dict) -> None:
+    keys = ("state", "issue", "phase", "reason", "events")
+    try:
+        print(json.dumps({"time": _now(), **{k: res.get(k) for k in keys}}, ensure_ascii=False),
+              flush=True)  # fmt: skip
+    except (OSError, ValueError):  # the log must never stop the queue (1.3, X1)
+        pass
+
+
 def daemon_run(root: Path, cfg: dict) -> dict:
     """The loop of the detached process: drive until the run ends or a stop is requested."""
+    try:
+        return _daemon_loop(root, cfg)
+    except BaseException as exc:
+        _died(root, exc)
+        raise
+
+
+def _daemon_loop(root: Path, cfg: dict) -> dict:
+    import threading
+
     (runs_dir(root) / DAEMON_PID).write_text(str(os.getpid()), encoding="utf-8")
+    _signals()
+    _beat(root)
+    threading.Thread(target=_beat_forever, args=(root,), daemon=True).start()
     res: dict = {}
     errors = 0
     loaded = _code_version(root)
@@ -1295,6 +1491,10 @@ def daemon_run(root: Path, cfg: dict) -> dict:
                 )
                 restart = True
                 break
+            st = _load(queue_path(root))
+            if st and any(e.get("metrics") is False for e in st.get("log", [])):
+                _retry_metrics(root, st)
+                _save(queue_path(root), st)
             try:
                 res = drive(root, load_config(root), 540)
                 errors = 0
@@ -1314,7 +1514,7 @@ def daemon_run(root: Path, cfg: dict) -> dict:
                     break
                 _nap(root, DAEMON_ERROR_WAIT_S * errors)
                 continue
-            print(json.dumps({"time": _now(), **{k: res.get(k) for k in ("state", "issue", "phase", "reason", "events")}}, ensure_ascii=False), flush=True)  # fmt: skip
+            _log_line(res)
             if res.get("state") == "ended" or not res.get("ok", True):
                 break
             if _stop_requested(root):
@@ -1324,6 +1524,7 @@ def daemon_run(root: Path, cfg: dict) -> dict:
         if not restart:
             (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
             (runs_dir(root) / DAEMON_PID).unlink(missing_ok=True)
+            (runs_dir(root) / DAEMON_BEAT).unlink(missing_ok=True)
     if restart:
         return {"ok": True, "state": "restarted", "pid": _spawn_daemon(root)}
     if res.get("state") == "ended":
@@ -1334,10 +1535,24 @@ def daemon_run(root: Path, cfg: dict) -> dict:
 def daemon_status(root: Path) -> dict:
     state = _load(queue_path(root))
     cur = state.get("current") or {}
+    pid = _daemon_alive(root)
+    hb = _heartbeat(root)
+    other = _elsewhere(root)
+    if pid:
+        verdict = "running"
+    elif other:
+        verdict = f"running in {other.get('env')} (pid {other.get('pid')})"
+    elif hb:
+        verdict = (
+            f"dead since about {hb.get('at')} (no heartbeat for {hb.get('age_s')} s)"
+        )
+    else:
+        verdict = "not running"
     return {
         "ok": True,
-        "running": bool(_daemon_alive(root)),
-        "pid": _daemon_alive(root) or None,
+        "running": bool(pid or other),
+        "verdict": verdict,
+        "pid": pid or other.get("pid") or None,
         "ended": state.get("ended"),
         "current": {k: cur.get(k) for k in ("issue", "phase", "resume_at")}
         if cur

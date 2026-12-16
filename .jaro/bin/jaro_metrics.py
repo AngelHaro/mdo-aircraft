@@ -25,9 +25,17 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+
+# 1.3 (X1): UTF-8 output on every console and redirect (Windows writes cp1252 otherwise).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
 
 # spec-reviewer before reviewer: a field "spec-reviewer" also contains "reviewer".
 AGENT_NAMES = ("spec-reviewer", "builder", "reviewer")
@@ -556,6 +564,16 @@ def _turn_units(u: dict, model: str = "") -> float:
     )
 
 
+def jaro_version() -> str:
+    """1.3 (K2): the version of the Jaro copy that ran (.jaro/plugin-version), not the release
+    where a table was added (1.2 printed «(1.1.1)» on every table of commonroad-planner M4)."""
+    f = Path(".jaro") / "plugin-version"
+    try:
+        return f.read_text(encoding="utf-8").strip() or "?"
+    except OSError:
+        return "?"
+
+
 def context_profile(folder: Path, sessions: list[str], top: int = 5) -> list[dict]:
     """1.1 (E0): where each builder session of the step spends its context — turns, context per
     turn (first, max, mean), first-turn cache hit and the largest tool results (≈ tokens = chars/4).
@@ -654,7 +672,7 @@ def render_profile(prof: list[dict], title: str = "Builder context per session")
     if not prof:
         return ""
     lines = [
-        f"<details><summary>{title} (1.1.1)</summary>",
+        f"<details><summary>{title} (Jaro {jaro_version()})</summary>",
         "",
         (
             "| Session | Turns | Context first / max / mean | 1st-turn cache hit | Units | "
@@ -983,11 +1001,13 @@ def main(argv: list[str] | None = None) -> int:
         Path(a.out).write_text(report, encoding="utf-8")
         # The per-call cache probe is always kept next to the report (diagnosis of prefix caching).
         (Path(a.out).parent / "probe.md").write_text(probe, encoding="utf-8")
-    print(report)
-    if a.post_pr:
+    if (
+        a.post_pr
+    ):  # 1.3 (X3): post first; a failing print must never cost the PR its metrics
         import gh_rest  # local import: the script also works without gh for plain reports
 
         gh_rest.issue_comment(a.post_pr, report)
+    print(report)
     return 0
 
 

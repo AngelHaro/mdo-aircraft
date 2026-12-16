@@ -13,9 +13,10 @@ Claude app on the phone. `jaro` names its sessions "jaro-<repo>-..." in the app'
 `jaro [proyecto…] [texto]`:
   1. updates the installed plugin (marketplace `angel` + plugin `jaro`),
   2. runs ~/.jaro/bin/projects.py launch (copied there by this script), which opens Claude Code on
-     Sonnet (the queue session only runs the preflight and starts the queue process) in don't-ask
-     mode, so nothing waits for a click (safety comes from the gates.py guard and the pre-push
-     hook, not from prompts), with Claude Code's built-in git instructions off, and runs
+     Sonnet (the queue session only runs the preflight and starts the queue process) in the
+     default mode with the queue skill's tools allowed (1.2: Ángel is present and answers with
+     AskUserQuestion; the builder keeps don't-ask), with Claude Code's built-in git instructions
+     off; 1.3: if the installed plugin is newer than ~/.jaro/bin, it first refreshes itself; runs
      /jaro:queue with the optional text: `jaro`, `jaro solo el 12`, `jaro cloud` in a repository;
      `jaro <proyecto>` from anywhere; `jaro <p1> <p2>` in a chain (`--parallel`: at once, 1.2); `jaro status` (1.1).
 """
@@ -27,6 +28,13 @@ import os
 import platform
 import sys
 from pathlib import Path
+
+# 1.3 (X1): UTF-8 output on every console and redirect (Windows writes cp1252 otherwise).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
 
 START, END = "# >>> Jaro >>>", "# <<< Jaro <<<"
 
