@@ -25,6 +25,13 @@ cfm56_5b4:
       locator: FIGURE-2-12-0-991-028-A01
     max_width_m: 2.1                 # section A-A (inlet) width
     overall_height_m: 2.3            # side-view height
+    inlet:
+      source:
+        document: Airbus A320 AC, rev. May 01/23
+        read_on: 2026-12-16
+        locator: "FIGURE-2-12-0-991-028-A01, side view: 1.6 m (5.2 ft) dimension across the inlet, on the 6 deg inlet plane"
+      status: to_check               # read as the highlight diameter at screen resolution
+      highlight_diameter_m: 1.6
   cycle:
     source:
       document: Primer (docs/primer/primer.tex), Table 3
