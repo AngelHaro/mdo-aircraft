@@ -3,7 +3,7 @@
 Implementation: S4 · Issue: #23 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.weights import WeightsDiscipline as W; d = W('remodelled', 'config/reference', w_rest_kg=30000.0, prop_weight_ref_kg=7000.0); print(d.evaluate({'wing_area_m2': 115.0, 'aspect_ratio': 10.0, 'sweep_c4_rad': 0.43575, 'thickness_mean': 0.119, 'engine_weight_kg': 3000.0, 'nacelle_weight_kg': 300.0, 'pylon_weight_kg': 330.0}))"`
-Status: queued
+Status: done
 
 ## Goal
 The weights discipline of SPECIFICATIONS §2.7: operating empty weight as a fixed calibrated rest
