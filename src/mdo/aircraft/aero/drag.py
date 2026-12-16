@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 from numpy.polynomial import chebyshev
+from scipy.optimize import brentq
 
 from mdo.aircraft.geometry import (
     Nacelle,
@@ -422,3 +423,131 @@ def zero_lift_drag(
         k_cd0=k_cd0,
         total=total,
     )
+
+
+def oswald_factor(wing: WingGeometry, fuselage_width_m: float) -> float:
+    """Oswald factor by Nita and Scholz (DLRK 2012) without the Mach factor k_e,M.
+
+    ``e = k_e,F k_e,D0 / (1 + f(l - Dl) AR)`` with
+    ``f(x) = 0.0524 x**4 - 0.15 x**3 + 0.1659 x**2 - 0.0706 x + 0.0119``,
+    ``Dl = -0.357 + 0.45 exp(-0.0375 phi25[deg])``, ``k_e,F = 1 - 2 (d_F/b)**2`` and
+    ``k_e,D0`` = :data:`K_E_D0_JET`. Compressibility is in the wave drag, so k_e,M is left out;
+    the result is AAF's phi of the parabolic polar (tema 5 slide 17, 0.75-0.85).
+
+    Parameters
+    ----------
+    wing : WingGeometry
+    fuselage_width_m : float
+        Fuselage width d_F.
+
+    Returns
+    -------
+    float
+    """
+    sweep_deg = math.degrees(wing.sweep_c4_rad)
+    delta_taper = -0.357 + 0.45 * math.exp(-0.0375 * sweep_deg)
+    x = wing.taper_ratio - delta_taper
+    f = 0.0524 * x**4 - 0.15 * x**3 + 0.1659 * x**2 - 0.0706 * x + 0.0119
+    k_fuselage = 1.0 - 2.0 * (fuselage_width_m / wing.span_m) ** 2
+    return k_fuselage * K_E_D0_JET / (1.0 + f * wing.aspect_ratio)
+
+
+_MDD_LOWER: float = 0.40  # lower end of the M_DD bracket (step spec #22, Interfaces)
+
+
+def _torenbeek_thickness(mach: float, cos_sweep: float, mach_prime: float) -> float:
+    """t/c of Torenbeek eq. 7-38 at drag-divergence Mach ``mach`` (AAF temas 11-12)."""
+    mc = mach * cos_sweep
+    base = 1.0 - ((5.0 + mc**2) / (5.0 + (mach_prime * cos_sweep) ** 2)) ** 3.5
+    return 0.30 / mach * (1.0 / mc - mc) ** (1.0 / 3.0) * base ** (2.0 / 3.0)
+
+
+def drag_divergence_mach(
+    thickness_ratio: float, cl: float, sweep_c4_rad: float, m_star: float
+) -> float:
+    """Drag-divergence Mach: root of Torenbeek eq. 7-38 (AAF temas 11-12).
+
+    ``t/c = 0.30/M (1/(M c) - M c)**(1/3) [1 - ((5 + M**2 c**2)/(5 + M'**2 c**2))**3.5]**(2/3)``
+    with ``c = cos L_c4`` and ``M' = m_star - cl/(4 c**2)``, solved for M by
+    :func:`scipy.optimize.brentq` on ``[0.40, min(M', 1/c) - 1e-9]``, ``xtol`` 1e-12. t/c is
+    decreasing in M on that bracket and vanishes at M', so the root is unique.
+
+    Parameters
+    ----------
+    thickness_ratio : float
+        Mean t/c of the wing.
+    cl : float
+        Lift coefficient, >= 0.
+    sweep_c4_rad : float
+        Quarter-chord sweep.
+    m_star : float
+        Technology factor M* (about 1.12-1.15 for supercritical sections).
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        ``cl < 0``, ``M' <= 0.40``, or t/c at M = 0.40 below ``thickness_ratio`` (no root).
+    """
+    if not (math.isfinite(cl) and cl >= 0.0):
+        raise ValueError(f"cl must be >= 0, got {cl!r}")
+    cos_sweep = math.cos(sweep_c4_rad)
+    mach_prime = m_star - cl / (4.0 * cos_sweep**2)
+    if not mach_prime > _MDD_LOWER:
+        raise ValueError(
+            f"M' = m_star - cl/(4 cos**2 L) must be > {_MDD_LOWER}, got {mach_prime!r}"
+        )
+    if _torenbeek_thickness(_MDD_LOWER, cos_sweep, mach_prime) < thickness_ratio:
+        raise ValueError(
+            f"no drag-divergence Mach >= {_MDD_LOWER}: thickness_ratio {thickness_ratio!r} "
+            "too large"
+        )
+    upper = min(mach_prime, 1.0 / cos_sweep) - 1e-9
+    return float(
+        brentq(
+            lambda m: _torenbeek_thickness(m, cos_sweep, mach_prime) - thickness_ratio,
+            _MDD_LOWER,
+            upper,
+            xtol=1e-12,
+        )
+    )
+
+
+def wave_drag(mach: float, mach_dd: float) -> float:
+    """Wave drag ``0.002 [1 + (M - M_DD)/0.1]**4`` for ``M >= M_DD - 0.1``, else 0.
+
+    AAF tema 5 slide 19 with Lock's exponent n = 4 and Delta M = 0.1 (= 20 (M - M_crit)**4,
+    ``M_crit = M_DD - 0.1``); C3-continuous at ``M_DD - 0.1``.
+
+    Parameters
+    ----------
+    mach : float
+    mach_dd : float
+
+    Returns
+    -------
+    float
+    """
+    x = 1.0 + (mach - mach_dd) / WAVE_DELTA_MACH
+    if x <= 0.0:
+        return 0.0
+    return WAVE_DRAG_AT_MDD * x**WAVE_EXPONENT
+
+
+def drag_coefficient(
+    cl: float, cd0: float, oswald: float, aspect_ratio: float, cd_wave: float
+) -> float:
+    """Parabolic polar ``C_D = C_D0 + C_L**2 / (pi AR e) + C_DW`` (AAF tema 5).
+
+    Parameters
+    ----------
+    cl, cd0, oswald, aspect_ratio, cd_wave : float
+
+    Returns
+    -------
+    float
+    """
+    return cd0 + cl**2 / (math.pi * aspect_ratio * oswald) + cd_wave

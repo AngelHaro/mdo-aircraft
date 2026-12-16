@@ -16,9 +16,13 @@ from mdo.aircraft.aero.drag import (
     X_TMAX_CHORD,
     AirframeAero,
     DragFactorFits,
+    drag_coefficient,
+    drag_divergence_mach,
     form_factor_body,
     form_factor_lifting,
+    oswald_factor,
     skin_friction_turbulent,
+    wave_drag,
     zero_lift_drag,
 )
 from mdo.common.atmosphere import dynamic_viscosity_pa_s, isa
@@ -220,3 +224,87 @@ def test_invalid_inputs_raise(a320, fits):
         zero_lift_drag(wing, nac, wetted, no_lip, fits, MACH, ALTITUDE_M)
     with pytest.raises(ValueError, match="cos_sweep_tmax"):
         fits.r_ls(0.78, 0.4)
+
+
+SWEEP_C4_RAD = math.radians(24.9667)
+
+
+def test_oswald_a320(a320):
+    """Nita-Scholz without k_e,M at the A320 wing: e 0.832994 (1e-4), inside AAF's 0.75-0.85."""
+    wing, _ = a320
+    e = oswald_factor(wing, 3.95)
+    assert e == pytest.approx(0.832994, rel=1e-4)
+    assert 0.75 <= e <= 0.85
+    # Hand pieces of *Validation*: Dl -0.180557, f 2.08540e-3, k_e,F 1 - 2 (d_F/b)**2.
+    delta = -0.357 + 0.45 * math.exp(-0.0375 * 24.9667)
+    assert delta == pytest.approx(-0.180557, rel=1e-5)
+    x = 0.25 - delta
+    f = 0.0524 * x**4 - 0.15 * x**3 + 0.1659 * x**2 - 0.0706 * x + 0.0119
+    assert f == pytest.approx(2.08540e-3, rel=1e-4)
+    k_f = 1.0 - 2.0 * (3.95 / wing.span_m) ** 2
+    assert e == pytest.approx(k_f * 0.873 / (1.0 + f * 9.4), rel=1e-12)
+    # Trends: a wider fuselage and a larger AR lower e.
+    assert oswald_factor(wing, 5.0) < e
+    assert oswald_factor(dataclasses.replace(wing, aspect_ratio=12.0), 3.95) < e
+
+
+def test_drag_divergence_hand_values():
+    """Torenbeek 7-38 roots of *Validation* (1e-6 absolute); M_DD < 0.78 with the mean t/c."""
+    cases = {
+        (1.15, 0.4): 0.779063,
+        (1.15, 0.5): 0.761723,
+        (1.15, 0.6): 0.743791,
+        (1.12, 0.5): 0.744042,
+        (1.12, 0.6): 0.725548,
+    }
+    for (m_star, cl), expected in cases.items():
+        mdd = drag_divergence_mach(0.119, cl, SWEEP_C4_RAD, m_star)
+        assert mdd == pytest.approx(expected, abs=1e-6), (m_star, cl)
+        assert mdd < 0.78
+    # t/c 0.108742 is the section that diverges at M 0.78 (C_L 0.5, M* 1.15).
+    assert drag_divergence_mach(0.108742, 0.5, SWEEP_C4_RAD, 1.15) == pytest.approx(0.78, abs=1e-5)
+    # Trends: a thinner section diverges later; at zero lift so does a more swept wing (at
+    # C_L 0.5 the -C_L/(4 cos**2 L) term of M' wins and M_DD falls with sweep: reported in the PR).
+    base = drag_divergence_mach(0.119, 0.5, SWEEP_C4_RAD, 1.15)
+    assert drag_divergence_mach(0.10, 0.5, SWEEP_C4_RAD, 1.15) > base
+    zero_lift = drag_divergence_mach(0.119, 0.0, SWEEP_C4_RAD, 1.15)
+    assert drag_divergence_mach(0.119, 0.0, SWEEP_C4_RAD + 0.05, 1.15) > zero_lift
+
+
+def test_drag_divergence_no_root_raises():
+    """Negative controls: M' <= 0.40 (C_L 3), C_L < 0, and a section too thick for M >= 0.40."""
+    with pytest.raises(ValueError, match="M'"):
+        drag_divergence_mach(0.119, 3.0, 0.43575, 1.15)
+    with pytest.raises(ValueError, match="cl"):
+        drag_divergence_mach(0.119, -0.1, 0.43575, 1.15)
+    with pytest.raises(ValueError, match="too large"):
+        drag_divergence_mach(0.7, 0.5, 0.43575, 1.15)
+
+
+def test_wave_drag_values_and_continuity():
+    """AAF/Lock wave drag values (1e-12 abs); value and slope continuous at M_DD - 0.1 and M_DD."""
+    mdd = 0.761723
+    assert wave_drag(mdd, mdd) == pytest.approx(0.002, abs=1e-12)
+    assert wave_drag(mdd + 0.05, mdd) == pytest.approx(0.0101250, abs=1e-12)
+    assert wave_drag(mdd - 0.1, mdd) == pytest.approx(0.0, abs=1e-12)
+    assert wave_drag(mdd - 0.3, mdd) == 0.0
+    h = 1e-6
+    for m0 in (mdd - 0.1, mdd):
+        left = (wave_drag(m0, mdd) - wave_drag(m0 - h, mdd)) / h
+        right = (wave_drag(m0 + h, mdd) - wave_drag(m0, mdd)) / h
+        assert wave_drag(m0 + 1e-12, mdd) == pytest.approx(wave_drag(m0 - 1e-12, mdd), abs=1e-12)
+        assert right == pytest.approx(left, abs=1e-4 * max(1.0, abs(left)))
+    # Slope at M_DD: d/dM 0.002 (1 + x/0.1)**4 = 0.08 at x = 0.
+    assert (wave_drag(mdd + h, mdd) - wave_drag(mdd - h, mdd)) / (2 * h) == pytest.approx(
+        0.08, rel=1e-6
+    )
+
+
+def test_polar_hand_value():
+    """C_L 0.5, C_D0 0.0171347, e 0.832994, AR 9.4, C_DW 0: C_D 0.0272984."""
+    cd = drag_coefficient(0.5, 0.0171347, 0.832994, 9.4, 0.0)
+    assert cd - 0.0171347 == pytest.approx(0.0101637, rel=REL)
+    assert cd == pytest.approx(0.0272984, rel=REL)
+    assert drag_coefficient(0.5, 0.0171347, 0.832994, 9.4, 0.001) == pytest.approx(
+        cd + 0.001, rel=1e-14
+    )
