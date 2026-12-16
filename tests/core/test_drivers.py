@@ -7,6 +7,7 @@ import numpy
 import pytest
 
 from mdo.core import (
+    IDF,
     MDF,
     Constraint,
     DesignVariable,
@@ -386,3 +387,155 @@ def test_fd_schemes_and_box(scheme: str) -> None:
 def test_unknown_start_name() -> None:
     with pytest.raises(ProblemDefinitionError, match="y1"):
         sellar_mdf(DriverOptions(fd_step=1e-8)).run({"y1": 1.0})
+
+
+# -- IDF (spec #12) ------------------------------------------------------------------------------
+
+
+def sellar_idf(options: DriverOptions | None = None) -> IDF:
+    return IDF(Problem.from_yaml(SELLAR_YAML), options or DriverOptions())
+
+
+# Coupling of the bounded-copy toy: a vector with an upper bound only and ref 2.
+B = Variable("b", "1", shape=(2,), upper=2.0, ref=2.0)
+
+
+class Spread(Discipline):
+    """Test discipline: ``b = (x, 0.5 x)``."""
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Scalar ``x``."""
+        return (Variable("x", "1"),)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """``b`` (2,), bounded above by 2."""
+        return (B,)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"b": ...}``."""
+        return {"b": numpy.array([inputs["x"], 0.5 * inputs["x"]])}
+
+
+class Bowl(Discipline):
+    """Test discipline: ``f = (b0 - 3)**2 + (b1 - 3)**2``."""
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """``b`` (2,)."""
+        return (B,)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Scalar ``f``."""
+        return (Variable("f", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"f": ...}``."""
+        b = inputs["b"]
+        return {"f": (b[0] - 3.0) ** 2 + (b[1] - 3.0) ** 2}
+
+
+def bowl_idf(options: DriverOptions | None = None) -> IDF:
+    problem = Problem([Spread(), Bowl()], [DesignVariable("x", 0.0, 10.0, 1.0)], Objective("f"))
+    return IDF(problem, options or DriverOptions(fd_step=1e-7))
+
+
+def test_idf_vector_and_labels() -> None:
+    # Vector order through the step-study columns [z0, z1, x, y1^, y2^] and rows
+    # [f, g1, g2, y1:cons, y2:cons], at z = (5, 2), x = 1, y1^ = 4, y2^ = 9 (copies from x).
+    driver = sellar_idf()
+    study = fd_step_study(driver, {"y1": 4.0, "y2": 9.0}, (1e-1, 1e-6))
+    assert study.derivatives.shape == (2, 5, 5)
+    fine = study.derivatives[1]
+    # y1:cons = y1^ - (z0**2 + z1 + x - 0.2 y2^); y2:cons = y2^ - (sqrt(|y1^|) + z0 + z1).
+    assert fine[3] == pytest.approx([-10.0, -1.0, -1.0, 1.0, 0.2], abs=1e-4)
+    assert fine[4] == pytest.approx([-1.0, -1.0, 0.0, -0.25, 1.0], abs=1e-4)
+    # f = x**2 + z1 + y1^ + exp(-y2^) reads the copies (textbook IDF); g1 = 3.16 - y1^.
+    assert fine[0] == pytest.approx([0.0, 1.0, 2.0, 1.0, -math.exp(-9.0)], abs=1e-4)
+    assert fine[1] == pytest.approx([0.0, 0.0, 0.0, -1.0, 0.0], abs=1e-4)
+    # An unbounded copy takes ref as its range: scaled step = fd_step (0.1 here, not 0.1 * inf).
+    coarse = study.derivatives[0]
+    assert coarse[4, 3] == pytest.approx(-(math.sqrt(4.1) - 2.0) / 0.1, abs=1e-12)
+    # Missing copies start at ref * ones: y1^ = 1 gives d(y2:cons)/d(y1^) = -0.5.
+    start = fd_step_study(driver, {}, (1e-6,)).derivatives[0]
+    assert start[4, 3] == pytest.approx(-0.5, abs=1e-4)
+    # Labels through the result: problem rows, consistency rows, design bounds; Sellar's
+    # couplings have no bounds, so no copy bound labels.
+    result = sellar_idf(DriverOptions(fd_step=1e-7)).run()
+    assert set(result.multipliers) == {
+        "g1:upper",
+        "g2:upper",
+        "y1:cons",
+        "y2:cons",
+        "z[0]:lb",
+        "z[0]:ub",
+        "z[1]:lb",
+        "z[1]:ub",
+        "x:lb",
+        "x:ub",
+    }
+    assert list(result.multipliers)[2:4] == ["y1:cons", "y2:cons"]
+    assert set(result.x) == {"z", "x"}
+    assert set(result.outputs) == {"y1", "y2", "f", "g1", "g2"}
+    assert result.h.shape == (2,)
+    assert result.g[0] == pytest.approx(3.16 - result.outputs["y1"], abs=1e-6)
+    check_feasible_if_converged(result)
+    # x0 names must be design variables or couplings.
+    with pytest.raises(ProblemDefinitionError, match="design variables or couplings"):
+        sellar_idf().run({"f": 1.0})
+
+
+def test_idf_copy_bounds() -> None:
+    # Toy b = (x, x/2), f = |b - 3|**2, b <= 2: the copy bound b[0]:ub is active at x = 2. Scaled
+    # u = (x, b0^/2, b1^/2); KKT by hand: grad f = (0, -4, -8), cons rows u1 - x/2, u2 - x/4:
+    # x-row -mu0/2 - mu1/4 = 0, u2-row -8 + mu1 = 0, u1-row -4 + mu0 + nu = 0, so
+    # mu1 = 8, mu0 = -4, nu = 8 (= -df/dx * dx/du1 = 4 * 2).
+    driver = bowl_idf()
+    # Copies start at ref * ones = (2, 2), i.e. u = (1, 1): df/du = 4 (2 u - 3) = -4.
+    start = fd_step_study(driver, {}, (1e-7,)).derivatives[0]
+    assert start[0, 1:] == pytest.approx([-4.0, -4.0], abs=1e-4)
+    result = driver.run()
+    assert result.converged
+    assert result.x["x"] == pytest.approx(2.0, abs=1e-6)
+    assert result.outputs["b"] == pytest.approx([2.0, 1.0], abs=1e-6)
+    assert result.active == ("b[0]:ub",)
+    assert result.multipliers["b[0]:ub"] == pytest.approx(8.0, abs=1e-4)
+    assert result.multipliers["b[0]:cons"] == pytest.approx(-4.0, abs=1e-4)
+    assert result.multipliers["b[1]:cons"] == pytest.approx(8.0, abs=1e-4)
+    # Only the bounds that exist get labels: upper on the copies, both on x.
+    assert set(result.multipliers) == {
+        "b[0]:cons",
+        "b[1]:cons",
+        "x:lb",
+        "x:ub",
+        "b[0]:ub",
+        "b[1]:ub",
+    }
+    assert result.multipliers["b[1]:ub"] == 0.0
+    # The copy bound is in the KKT system: without its column the u1 row would keep -4 + mu0.
+    assert result.kkt_residual <= 1e-6
+    # x0 can start the copies: b^ = (4, 4) gives u = (2, 2) and df/du = 4.
+    moved = fd_step_study(driver, {"b": [4.0, 4.0]}, (1e-7,)).derivatives[0]
+    assert moved[0, 1:] == pytest.approx([4.0, 4.0], abs=1e-4)
+
+
+def test_idf_early_stop_not_converged() -> None:
+    # Negative control: one SLSQP iteration leaves the consistency rows violated (prototype
+    # max |h| ~ 4.3) although the square KKT system gives a residual ~ 1e-15.
+    result = sellar_idf(DriverOptions(maxiter=1)).run()
+    assert result.converged is False
+    assert max(abs(result.h)) > 1e-3
+    # Positive control: the default iteration limit converges.
+    assert sellar_idf().run().converged is True
+
+
+def test_idf_success_but_infeasible_not_converged() -> None:
+    # Feasibility clause of converged: with ftol = 10, SLSQP reports success while the
+    # consistency rows are still violated (spec #12 premise; checked in P1: max |h| = 4.34).
+    result = sellar_idf(DriverOptions(ftol=10.0)).run()
+    assert result.message.startswith("Optimization terminated successfully")
+    assert max(abs(result.h)) > 1e-3
+    assert result.kkt_residual <= 1e-6  # only feasibility fails
+    assert result.converged is False

@@ -6,6 +6,7 @@ import numpy
 import pytest
 
 from mdo.core import (
+    IDF,
     MDF,
     Broyden,
     Constraint,
@@ -238,3 +239,58 @@ def test_multistart_sellar() -> None:
         assert max(result.g) <= 1e-6  # feasibility rule: converged implies feasible rows
         assert max(abs(result.h), default=0.0) <= 1e-6
     assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
+
+
+# IDF of spec #12 Validation (design-session prototype, numpy 2.5.3, scipy 1.18.1): the same
+# optimum, active set and inequality multipliers as MDF, from the YAML start with copies = 1.
+Y2_STAR = 3.75528
+MULTIPLIERS_STAR = {"g1:upper": 0.98684, "z[1]:lb": 0.98159, "x:lb": 0.00623}
+MULTIPLIER_TOL = {"g1:upper": 1e-3, "z[1]:lb": 1e-3, "x:lb": 5e-4}
+
+
+def sellar_idf(options: DriverOptions | None = None) -> IDF:
+    return IDF(Problem.from_yaml(SELLAR_YAML), options or DriverOptions())
+
+
+def test_idf_matches_mdf() -> None:
+    mdf = sellar_mdf().run()
+    driver = sellar_idf()
+    idf = driver.run()
+    assert idf.converged
+    assert idf.formulation == "IDF"
+    assert idf.objective == pytest.approx(mdf.objective, rel=1e-4)
+    assert idf.objective == pytest.approx(3.18339, rel=1e-4)
+    assert idf.x["z"] == pytest.approx(mdf.x["z"], abs=1e-3)
+    assert idf.x["z"] == pytest.approx(Z_STAR, abs=1e-3)
+    assert idf.x["x"] == pytest.approx(mdf.x["x"], abs=1e-3)
+    assert idf.x["x"] == pytest.approx(0.0, abs=1e-3)
+    assert idf.outputs["y1"] == pytest.approx(3.16, abs=1e-3)
+    assert idf.outputs["y2"] == pytest.approx(Y2_STAR, abs=1e-3)
+    # Step study of the prototype: plateau 1e-5…1e-10, chosen 1e-7.
+    assert driver.step_study is not None
+    assert driver.step_study.plateau == (1e-5, 1e-10)
+    assert idf.fd_step == driver.step_study.chosen == 1e-7
+    # No MDA: each discipline once per point, so the three counts are equal.
+    assert idf.n_mda_iterations == 0
+    assert set(idf.n_evaluations) == {"dis1", "SellarDis2", "SellarObjective"}
+    assert len(set(idf.n_evaluations.values())) == 1
+    assert idf.n_evaluations["dis1"] > 0
+
+
+def test_idf_consistency_and_multipliers() -> None:
+    mdf = sellar_mdf().run()
+    idf = sellar_idf().run()
+    assert idf.h.shape == (2,)  # consistency rows y1:cons, y2:cons (Sellar has no h rows)
+    assert max(abs(idf.h)) <= 1e-6
+    assert set(idf.active) == set(mdf.active) == set(MULTIPLIERS_STAR)
+    # Multipliers are sensitivities of the same optimum: equal to MDF's (spec #12 Validation).
+    for label, expected in MULTIPLIERS_STAR.items():
+        tolerance = MULTIPLIER_TOL[label]
+        assert idf.multipliers[label] == pytest.approx(expected, abs=tolerance), label
+        assert idf.multipliers[label] == pytest.approx(mdf.multipliers[label], abs=tolerance)
+    # Consistency multipliers exist (free sign, not asserted); every other label is inactive.
+    assert {"y1:cons", "y2:cons"} <= set(idf.multipliers)
+    for label, value in idf.multipliers.items():
+        if label not in MULTIPLIERS_STAR and not label.endswith(":cons"):
+            assert value == 0.0, label
+    assert idf.kkt_residual <= 1e-6
