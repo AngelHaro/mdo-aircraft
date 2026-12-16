@@ -326,14 +326,13 @@ def test_idf_multistart() -> None:
         assert result.message.startswith("Optimization terminated successfully")
         assert max(result.g) <= 1e-6
         assert max(abs(result.h)) <= 1e-6
-        # Data fact (spec #12 PR): start 10 (z = (-8.72, 4.35), x = 2.36) ends at the interior
-        # optimum with a forward-FD KKT residual of 1.03e-6 at step 1e-7 (central: 2.3e-7, and
-        # 8.4e-6 / 2.9e-7 at steps 1e-6 / 1e-8: truncation error), just above KKT_TOL. Such a
-        # result is not converged, and only by that margin.
-        if not result.converged:
-            assert abs(result.objective - INTERIOR_F) <= 1e-6
-            assert result.kkt_residual <= 2e-6
-    assert sum(result.converged for result in results) >= 9
+    # Data fact (2.2 §Drivers, IDF): SLSQP with ftol 1e-10 stops start 10 (z = (-8.72, 4.35),
+    # x = 2.36) at the interior optimum with a KKT residual of 1.03e-6, just above KKT_TOL, so it
+    # may be not converged, and only by that margin; every other start converges.
+    assert all(result.converged for result in results[:9])
+    if not results[9].converged:
+        assert abs(results[9].objective - INTERIOR_F) <= 1e-6
+        assert results[9].kkt_residual <= 2e-6
     assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
 
 
