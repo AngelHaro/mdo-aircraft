@@ -3,7 +3,7 @@
 Implementation: S4 · Issue: #22 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.aero.discipline import AeroDiscipline as A; d = A('cfm56_5b4', 'config/reference', m_star=1.15); print(d.evaluate({'wing_area_m2': 122.4, 'aspect_ratio': 9.4, 'sweep_c4_rad': 0.43575, 'thickness_mean': 0.119, 'fan_diameter_m': 1.73482, 'mach_cruise': 0.78, 'altitude_cruise_m': 10668.0, 'cl_cruise': 0.5}))"`
-Status: queued
+Status: done
 
 ## Goal
 The aerodynamic discipline of SPECIFICATIONS §2.6: from the geometry (#16) and a flight condition
