@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 
+import numpy
 import pytest
 
 from mdo.core import (
@@ -16,7 +17,9 @@ from mdo.core import (
     Problem,
     Value,
     Variable,
+    fd_step_study,
 )
+from mdo.core.drivers import DEFAULT_FD_STEP, DEFAULT_STUDY_STEPS
 from mdo.core.examples.sellar import SELLAR_YAML
 
 
@@ -147,3 +150,68 @@ def test_analytic_multipliers(
     # Equality sign rule: ours = -λ_scipy, so the cross-check against SLSQP stays silent.
     assert "multipliers differ" not in result.message
     check_feasible_if_converged(result)
+
+
+SELLAR_START = {"z": [5.0, 2.0], "x": 1.0}
+
+
+def test_step_study_sellar() -> None:
+    study = fd_step_study(sellar_mdf(DriverOptions()), SELLAR_START)
+    assert study.steps == DEFAULT_STUDY_STEPS
+    assert study.derivatives.shape == (12, 3, 3)  # steps, rows [f, g1, g2], u (z0, z1, x)
+    # Design-session prototype: change_k <= 1e-4 for k = 4…9, so the plateau covers 1e-5…1e-11.
+    assert study.plateau == (1e-5, 1e-11)
+    assert study.chosen == 1e-8
+    # Steps that are not strictly decreasing and positive are refused.
+    for steps in [(), (1e-3, 1e-3), (1e-4, 1e-3), (1e-3, 0.0)]:
+        with pytest.raises(ValueError, match="decreasing"):
+            fd_step_study(sellar_mdf(DriverOptions()), SELLAR_START, steps)
+
+
+class Noisy(Discipline):
+    """``y = x + 1e-3 * r(x)``, ``r`` uniform, seeded by the bytes of ``x``.
+
+    Deterministic per point and uncorrelated between points, so derivatives at neighbouring steps
+    never agree (design session at x = 0.3: every change between 1e-2 and 9e1).
+    """
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Scalar ``x``."""
+        return (Variable("x", "1"),)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Scalar ``y``."""
+        return (Variable("y", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"y": ...}``."""
+        x = inputs["x"]
+        seed = int.from_bytes(numpy.float64(x).tobytes(), "little")
+        return {"y": x + 1e-3 * numpy.random.default_rng(seed).random()}
+
+
+def test_step_study_no_plateau() -> None:
+    problem = Problem([Noisy()], [DesignVariable("x", 0.0, 1.0, 0.3)], Objective("y"))
+    study = fd_step_study(MDF(problem, GaussSeidel(problem)), {"x": 0.3})
+    assert study.plateau is None
+    assert study.chosen == DEFAULT_FD_STEP == 1e-6
+
+
+def test_default_step_from_study() -> None:
+    driver = sellar_mdf(DriverOptions())
+    assert driver.step_study is None
+    first = driver.run()
+    assert driver.step_study is not None
+    study = driver.step_study
+    assert study.chosen == first.fd_step == 1e-8
+    assert first.converged
+    assert first.objective == pytest.approx(3.1833939516, rel=1e-4)
+    assert first.kkt_residual <= 1e-6
+    # A later run reuses the study: same step, no new study, and fewer evaluations than the
+    # first run, whose counts include the study's.
+    second = driver.run()
+    assert driver.step_study is study
+    assert second.fd_step == 1e-8
+    assert all(second.n_evaluations[k] < first.n_evaluations[k] for k in first.n_evaluations)

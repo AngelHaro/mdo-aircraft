@@ -10,9 +10,10 @@ multiplicadores") and the KKT residual.
 
 from __future__ import annotations
 
+import itertools
 import math
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -28,7 +29,38 @@ from mdo.core.variables import Value, _coerce
 KKT_TOL: float = 1e-6
 """``converged`` requires ``kkt_residual <= KKT_TOL``."""
 
+DEFAULT_FD_STEP: float = 1e-6
+"""Step (fraction of the range) when the study finds no plateau: SPECIFICATIONS §6."""
+
+PLATEAU_TOL: float = 1e-4
+"""Largest relative change between the derivatives of consecutive steps inside a plateau."""
+
+DEFAULT_STUDY_STEPS: tuple[float, ...] = tuple(10.0**-k for k in range(1, 13))
+"""Steps of :func:`fd_step_study`, fractions of the range: 1e-1 … 1e-12."""
+
 _MULTIPLIER_CHECK_TOL = 1e-3  # largest |ours - SLSQP's| multiplier before ``message`` says so
+
+
+@dataclass(frozen=True)
+class StepStudy:
+    """Finite-difference derivatives against the step, and the step chosen on their plateau.
+
+    Parameters
+    ----------
+    steps : tuple[float, ...]
+        Steps, fractions of each design-variable range, decreasing.
+    derivatives : numpy.ndarray
+        Shape ``(n_steps, n_rows, n_u)``: scaled ``d(row)/d(u)`` of the rows ``[f, g..., h...]``.
+    plateau : tuple[float, float] or None
+        ``(largest, smallest)`` step of the plateau; ``None`` if no consecutive pair agrees.
+    chosen : float
+        Middle step of the plateau, or ``DEFAULT_FD_STEP`` without one.
+    """
+
+    steps: tuple[float, ...]
+    derivatives: numpy.ndarray
+    plateau: tuple[float, float] | None
+    chosen: float
 
 
 @dataclass(frozen=True)
@@ -207,6 +239,11 @@ class MDF:
         The MDA solver of ``problem``.
     options : DriverOptions
         Optimiser options.
+
+    Attributes
+    ----------
+    step_study : StepStudy or None
+        Set by the first run when ``options.fd_step`` is ``None``; later runs reuse its step.
     """
 
     formulation: Literal["MDF"] = "MDF"
@@ -217,6 +254,7 @@ class MDF:
         self.problem = problem
         self.mda = mda
         self.options = options
+        self.step_study: StepStudy | None = None
         self._layout = _Layout(problem)
 
     def _evaluator(self) -> _Evaluator:
@@ -299,10 +337,16 @@ class MDF:
         )
 
     def _step(self, evaluator: _Evaluator, u0: numpy.ndarray) -> float:
-        """Return the finite-difference step of this run (fraction of the range)."""
-        if self.options.fd_step is None:
-            raise NotImplementedError("the step study is not available yet")
-        return float(self.options.fd_step)
+        """Return the finite-difference step of this run (fraction of the range).
+
+        ``options.fd_step`` if given; otherwise the first run studies the step at its start
+        (its evaluations count in that run) and every later run reuses ``step_study.chosen``.
+        """
+        if self.options.fd_step is not None:
+            return float(self.options.fd_step)
+        if self.step_study is None:
+            self.step_study = _study(evaluator, u0, None, self.options.fd_scheme)
+        return self.step_study.chosen
 
     def _result(
         self,
@@ -339,6 +383,74 @@ class MDF:
             wall_time_s=wall_time_s,
             fd_step=step,
         )
+
+
+def fd_step_study(
+    driver: MDF | IDF,  # noqa: F821 - IDF is added by #12
+    x: Mapping[str, Value],
+    steps: Sequence[float] | None = None,
+) -> StepStudy:
+    """Finite-difference step study at the design ``x`` (primer §8, Starship lesson).
+
+    For each step, the scaled Jacobian of every row with the driver's scheme. Between consecutive
+    steps ``k`` and ``k + 1``, ``change_k = max(|D[k+1] - D[k]| / max(|D[k]|, 1))`` elementwise.
+    The plateau is the longest run of consecutive ``k`` with ``change_k <= PLATEAU_TOL`` (ties: the
+    run with the larger steps); a run ``k = a…b`` covers steps ``a…b+1`` and the chosen step is
+    ``steps[(a + b + 1) // 2]``. Without a plateau the chosen step is ``DEFAULT_FD_STEP``.
+
+    Parameters
+    ----------
+    driver : MDF or IDF
+        The driver whose functions, scaling and scheme are studied.
+    x : Mapping[str, Value]
+        Design, unscaled; missing names take the problem's initial value.
+    steps : Sequence[float] or None
+        Steps as fractions of each design-variable range, positive and decreasing; default
+        ``DEFAULT_STUDY_STEPS``.
+
+    Returns
+    -------
+    StepStudy
+        Derivatives against the step, plateau and chosen step.
+
+    Raises
+    ------
+    ValueError
+        If ``steps`` is empty, not positive or not strictly decreasing.
+    """
+    layout = driver._layout
+    u = layout.pack({**layout.initial(), **x})
+    return _study(driver._evaluator(), u, steps, driver.options.fd_scheme)
+
+
+def _study(
+    evaluator: _Evaluator, u: numpy.ndarray, steps: Sequence[float] | None, scheme: str
+) -> StepStudy:
+    """Run the step study of :func:`fd_step_study` with ``evaluator`` at the scaled ``u``."""
+    steps = tuple(float(s) for s in (DEFAULT_STUDY_STEPS if steps is None else steps))
+    if not steps or min(steps) <= 0 or any(b >= a for a, b in itertools.pairwise(steps)):
+        raise ValueError(f"steps must be positive and strictly decreasing, got {steps}")
+    derivatives = numpy.stack([evaluator.jacobian(u, step, scheme) for step in steps])
+    changes = [
+        float(numpy.max(numpy.abs(later - earlier) / numpy.maximum(numpy.abs(earlier), 1.0)))
+        for earlier, later in itertools.pairwise(derivatives)
+    ]
+    best: tuple[int, int] | None = None  # (a, b) of the longest run of passing k
+    k = 0
+    while k < len(changes):
+        if changes[k] > PLATEAU_TOL:
+            k += 1
+            continue
+        a = k
+        while k + 1 < len(changes) and changes[k + 1] <= PLATEAU_TOL:
+            k += 1
+        if best is None or k - a > best[1] - best[0]:
+            best = (a, k)
+        k += 1
+    if best is None:
+        return StepStudy(steps, derivatives, None, DEFAULT_FD_STEP)
+    i, j = best[0], best[1] + 1
+    return StepStudy(steps, derivatives, (steps[i], steps[j]), steps[(i + j) // 2])
 
 
 @dataclass(frozen=True)

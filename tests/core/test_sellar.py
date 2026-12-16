@@ -207,3 +207,15 @@ def test_mdf_multipliers_and_active_set() -> None:
         else:
             assert value == 0.0, label
     assert result.kkt_residual <= 1e-6
+
+
+def test_mdf_interior_local_optimum() -> None:
+    # Non-vertex optimum (only g1 active): here the KKT residual measures stationarity.
+    result = sellar_mdf().run({"z": [-6.251, 1.577], "x": 8.352})
+    assert result.converged
+    assert result.objective == pytest.approx(4.1307589, abs=1e-6)
+    assert result.x["z"] == pytest.approx((-1.71714, 0.13846), abs=1e-3)
+    assert result.x["x"] == pytest.approx(0.11276, abs=1e-3)
+    assert set(result.active) == {"g1:upper"}
+    assert result.multipliers["g1:upper"] == pytest.approx(1.00767, abs=1e-3)
+    assert result.kkt_residual <= 1e-6
