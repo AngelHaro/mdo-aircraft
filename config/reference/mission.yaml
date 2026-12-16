@@ -19,3 +19,22 @@ reference_cruise:              # t_ref is taken at M 0.78 (blueprint decision 5)
     read_on: 2026-12-15
   mach_nd: 0.78
   altitude_fl: 350
+
+reserves:                      # fuel on board at the end of the trip, not burned on the design mission
+  # Airbus does not state the reserves of its payload-range charts (AC rev. May 2023, 3-2-1: no
+  # text; figures: "given for information only"). Policy chosen by AH (#24): EASA basic fuel scheme
+  # (conservative choice) with an Airbus-style 200 nm alternate. Mission segments follow the UPM
+  # notes (AAF tema 8: missed-approach climb, cruise to alternate, descent, hold, landing; reserves
+  # as a fraction of landing weight); the 30 min final reserve is also in AAF tema 21. The reserves
+  # fraction is refitted by the ceo calibration (#28, #30); these values are its starting structure.
+  source:
+    document: "EASA AMC1 CAT.OP.MPA.181 (basic fuel scheme, Air Ops, ED Decision 2022/005/R); alternate distance: Airbus A320 Family technical appendices, May 2009 (range-capability charts, 'JAR 3% flight profile, 200nm alternate'; unofficial copy)"
+    read_on: 2026-12-16
+    url: https://www.easa.europa.eu/en/downloads/136239/en
+    locator: "AMC1 CAT.OP.MPA.181(c)(1)-(5); Airbus 2009 deck pp. 30-34"
+  status: estimate
+  contingency_trip_fraction_nd: 0.05   # 5 % of trip fuel (EASA basic scheme)
+  contingency_min_hold_min: 5          # at least 5 min holding at 1500 ft above destination
+  alternate_distance_nm: 200           # Airbus brochures; not a regulatory value
+  final_reserve_hold_min: 30           # turbine aeroplanes, holding speed, 1500 ft, ISA
+  final_reserve_altitude_ft: 1500
