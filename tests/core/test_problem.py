@@ -1,6 +1,8 @@
 """Problem construction rules, couplings, row labels and scaled functions (2.2 §Problem)."""
 
+import re
 from collections.abc import Callable, Mapping
+from pathlib import Path
 
 import numpy
 import pytest
@@ -9,6 +11,7 @@ from mdo.core import (
     Constraint,
     DesignVariable,
     Discipline,
+    GaussSeidel,
     Objective,
     Problem,
     ProblemDefinitionError,
@@ -16,7 +19,7 @@ from mdo.core import (
     Value,
     Variable,
 )
-from mdo.core.examples.sellar import SellarDis1, SellarDis2, SellarObjective
+from mdo.core.examples.sellar import SELLAR_YAML, SellarDis1, SellarDis2, SellarObjective
 from mdo.core.examples.toys import Affine
 
 
@@ -294,3 +297,54 @@ def test_evaluate_functions_scaling() -> None:
         problem.evaluate_functions({"w": values["w"]})
     with pytest.raises(KeyError, match="'w'"):
         problem.evaluate_functions({"total": 1.0})
+
+
+DATA = Path(__file__).with_name("data")
+
+# Each bad fixture changes one thing in valid_minimal.yaml; the fragment the message must hold.
+YAML_ERRORS = {
+    "bad_unknown_top_key.yaml": "solver",
+    "bad_unknown_dv_key.yaml": "scale",
+    "bad_class_no_colon.yaml": "mdo.core.examples.sellar.SellarDis1",
+    "bad_class_missing.yaml": "mdo.core.examples.sellar:Nope",
+    "bad_module_missing.yaml": "mdo.core.nope:SellarDis1",
+    "bad_class_not_discipline.yaml": "mdo.core.variables:Variable",
+    "bad_duplicate_design_variable.yaml": "'x'",
+    "bad_duplicate_key.yaml": "'objective' at line 9",
+    "bad_duplicate_key_in_design_variable.yaml": "'lower' at line 6",
+}
+
+
+def test_yaml_fixtures_listed() -> None:
+    assert {path.name for path in DATA.glob("bad_*.yaml")} == set(YAML_ERRORS)
+
+
+@pytest.mark.parametrize("filename", sorted(YAML_ERRORS))
+def test_yaml_errors(filename: str) -> None:
+    with pytest.raises(ProblemDefinitionError, match=re.escape(YAML_ERRORS[filename])):
+        Problem.from_yaml(DATA / filename)
+
+
+def test_from_yaml_sellar() -> None:
+    from_file = Problem.from_yaml(SELLAR_YAML)
+    in_code = Problem(
+        sellar_disciplines(),
+        sellar_dvs(),
+        Objective("f"),
+        [Constraint("g1", upper=0.0), Constraint("g2", upper=0.0, source="Sellar et al. 1996")],
+        name="sellar",
+    )
+    assert from_file.name == "sellar"
+    assert [d.name for d in from_file.disciplines] == ["dis1", "SellarDis2", "SellarObjective"]
+    assert from_file.couplings == in_code.couplings
+    assert from_file.constraints == in_code.constraints
+    assert from_file.objective == in_code.objective
+    x = {"z": [5.0, 2.0], "x": 1.0}
+    values_file = GaussSeidel(from_file).solve(x).values
+    values_code = GaussSeidel(in_code).solve(x).values
+    assert values_file.keys() == values_code.keys()
+    for name, value in values_code.items():
+        assert type(values_file[name]) is type(value)
+        numpy.testing.assert_array_equal(values_file[name], value)
+    # Positive control of the bad fixtures; default name is the file stem.
+    assert Problem.from_yaml(DATA / "valid_minimal.yaml").name == "valid_minimal"

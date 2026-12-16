@@ -9,10 +9,14 @@ the bounds live in the problem's design variables.
 from __future__ import annotations
 
 import math
+import pathlib
 from collections.abc import Mapping
 
 from mdo.core.discipline import Discipline
 from mdo.core.variables import Value, Variable
+
+SELLAR_YAML: pathlib.Path = pathlib.Path(__file__).with_name("sellar.yaml")
+"""The Sellar problem as a YAML file; disciplines ``dis1``, ``SellarDis2``, ``SellarObjective``."""
 
 _Z = Variable("z", "1", shape=(2,))
 _X = Variable("x", "1")

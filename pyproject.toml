@@ -51,6 +51,9 @@ version = { attr = "mdo.__version__" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"mdo.core.examples" = ["*.yaml"]
+
 # ---------------------------------------------------------------------
 # Ruff: formatter + linter
 # ---------------------------------------------------------------------

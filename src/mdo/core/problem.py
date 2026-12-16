@@ -7,12 +7,16 @@ conversion.
 from __future__ import annotations
 
 import dataclasses
+import importlib
 import math
+import os
+import pathlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy
+import yaml
 
 from mdo.core.discipline import Discipline
 from mdo.core.errors import ProblemDefinitionError, UnitMismatchError
@@ -144,6 +148,61 @@ class Problem:
             for discipline in self.disciplines
             for output in (variable.name for variable in discipline.outputs)
             if self._consumers.get(output)
+        )
+
+    @classmethod
+    def from_yaml(cls, path: str | os.PathLike[str]) -> Problem:
+        """Build a problem from a YAML file (schema of contract 2.2 §YAML schema).
+
+        The file is read with a safe loader that refuses a key repeated in one mapping. Lists
+        become float64 arrays and numbers floats, by the declared shape of each variable.
+
+        Parameters
+        ----------
+        path : str or os.PathLike
+            Problem file; its stem is the default problem name.
+
+        Returns
+        -------
+        Problem
+            The problem, checked by the construction rules.
+
+        Raises
+        ------
+        ProblemDefinitionError
+            Unknown or missing key, repeated key, invalid ``class`` string, class that cannot be
+            imported or is not a :class:`~mdo.core.discipline.Discipline`, or any construction
+            rule.
+        """
+        path = pathlib.Path(path)
+        try:
+            data = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+        except yaml.YAMLError as error:
+            raise ProblemDefinitionError(f"problem file {str(path)!r}: {error}") from error
+        top = _mapping(data, f"problem file {str(path)!r}", _TOP_KEYS, required=_TOP_REQUIRED)
+        disciplines = [
+            _build_discipline(item, f"disciplines[{i}]")
+            for i, item in enumerate(_sequence(top["disciplines"], "disciplines"))
+        ]
+        design_variables = [
+            DesignVariable(**_mapping(item, f"design_variables[{i}]", _DV_KEYS, _DV_REQUIRED))
+            for i, item in enumerate(_sequence(top.get("design_variables", []), "design_variables"))
+        ]
+        objective = Objective(**_mapping(top["objective"], "objective", _OBJECTIVE_KEYS, {"name"}))
+        constraints = [
+            Constraint(**_mapping(item, f"constraints[{i}]", _CONSTRAINT_KEYS, {"name"}))
+            for i, item in enumerate(_sequence(top.get("constraints", []), "constraints"))
+        ]
+        parameters = top.get("parameters") or {}
+        if not isinstance(parameters, Mapping):
+            raise ProblemDefinitionError("parameters must be a mapping of name to value")
+        return cls(
+            disciplines,
+            design_variables,
+            objective,
+            constraints,
+            parameters,
+            name=str(top.get("name", path.stem)),
         )
 
     # -- construction rules ---------------------------------------------------------------
@@ -337,6 +396,93 @@ class Problem:
         if shape == ():
             return [name]
         return [f"{name}[{i}]" for i in range(math.prod(shape))]
+
+
+_TOP_KEYS = {"name", "disciplines", "design_variables", "objective", "constraints", "parameters"}
+_TOP_REQUIRED = {"disciplines", "objective"}
+_DISCIPLINE_KEYS = {"class", "name", "kwargs"}
+_DV_KEYS = {"name", "lower", "upper", "initial", "ref"}
+_DV_REQUIRED = {"name", "lower", "upper", "initial"}
+_OBJECTIVE_KEYS = {"name", "ref", "sense"}
+_CONSTRAINT_KEYS = {"name", "upper", "lower", "equals", "ref", "source"}
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """Safe loader that refuses a key repeated in one mapping.
+
+    Plain ``safe_load`` keeps the last duplicate silently. Same rule as the private loader of
+    ``mdo.common.data``, which ``mdo.core`` must not import.
+    """
+
+
+def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.MappingNode) -> dict:
+    """Construct a mapping, raising ``ProblemDefinitionError`` on a repeated key."""
+    loader.flatten_mapping(node)
+    seen: set[object] = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node)
+        line = key_node.start_mark.line + 1
+        try:
+            duplicate = key in seen
+        except TypeError as error:
+            raise ProblemDefinitionError(f"unhashable key at line {line}") from error
+        if duplicate:
+            raise ProblemDefinitionError(f"duplicate key {key!r} at line {line}")
+        seen.add(key)
+    return loader.construct_mapping(node)
+
+
+_UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
+def _mapping(data: object, where: str, allowed: set[str], required: set[str]) -> dict[str, Any]:
+    """Check that ``data`` is a mapping with only ``allowed`` keys and every ``required`` key."""
+    if not isinstance(data, Mapping):
+        raise ProblemDefinitionError(f"{where} must be a mapping, got {type(data).__name__}")
+    unknown = sorted(str(key) for key in data if key not in allowed)
+    if unknown:
+        raise ProblemDefinitionError(f"{where}: unknown keys {unknown}")
+    missing = sorted(required - set(data))
+    if missing:
+        raise ProblemDefinitionError(f"{where}: missing keys {missing}")
+    return dict(data)
+
+
+def _sequence(data: object, where: str) -> list[object]:
+    """Check that ``data`` is a list."""
+    if not isinstance(data, list):
+        raise ProblemDefinitionError(f"{where} must be a list, got {type(data).__name__}")
+    return data
+
+
+def _build_discipline(item: object, where: str) -> Discipline:
+    """Import ``"<module>:<Class>"`` and construct it with ``kwargs`` (and ``name``)."""
+    entry = _mapping(item, where, _DISCIPLINE_KEYS, {"class"})
+    spec = entry["class"]
+    module_name, colon, class_name = str(spec).partition(":")
+    if not (isinstance(spec, str) and colon and module_name and class_name):
+        raise ProblemDefinitionError(
+            f"{where}: class {spec!r} is not of the form '<module>:<Class>'"
+        )
+    try:
+        target = getattr(importlib.import_module(module_name), class_name)
+    except (ImportError, AttributeError) as error:
+        raise ProblemDefinitionError(
+            f"{where}: class {spec!r} cannot be imported: {error}"
+        ) from error
+    if not (isinstance(target, type) and issubclass(target, Discipline)):
+        raise ProblemDefinitionError(f"{where}: class {spec!r} is not a Discipline subclass")
+    kwargs = entry.get("kwargs") or {}
+    if not isinstance(kwargs, Mapping):
+        raise ProblemDefinitionError(f"{where}: kwargs of {spec!r} must be a mapping")
+    if "name" in entry:
+        kwargs = {**kwargs, "name": entry["name"]}
+    try:
+        return target(**kwargs)
+    except TypeError as error:
+        raise ProblemDefinitionError(f"{where}: cannot construct {spec!r}: {error}") from error
 
 
 def _unique_names(design_variables: Sequence[DesignVariable]) -> list[DesignVariable]:
