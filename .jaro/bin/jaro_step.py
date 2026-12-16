@@ -63,14 +63,6 @@ WRAPPER = (
     "        code = 127\n"
     "open(exit_f, 'w').write(str(code))\n"
 )
-if os.name == "nt":
-    DETACH = {
-        "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP
-        | getattr(subprocess, "DETACHED_PROCESS", 0x8)
-        | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-    }
-else:
-    DETACH = {"start_new_session": True}
 
 
 def run_dir(root: Path, issue: int) -> Path:
@@ -199,14 +191,9 @@ def launch(root: Path, issue: int, cmd: list[str], prompt: Path) -> int:
     exit_f.unlink(missing_ok=True)
     (d / "result.json").unlink(missing_ok=True)
     files = [str(exit_f), str(prompt), str(d / "builder.json"), str(d / "builder.err")]
-    proc = subprocess.Popen(
-        [sys.executable, "-c", WRAPPER, *files, *cmd],
-        cwd=root,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        **DETACH,
-    )
+    from jaro_lib import spawn_detached
+
+    proc = spawn_detached([sys.executable, "-c", WRAPPER, *files, *cmd], cwd=root)
     (d / "builder.pid").write_text(str(proc.pid), encoding="utf-8")
     return proc.pid
 
@@ -404,14 +391,39 @@ def _progress(root: Path, spec: str | None) -> str:
     return " · ".join(lines)[-300:]
 
 
+def _dead_confirm_s() -> float:
+    try:
+        return float(os.environ.get("JARO_DEAD_CONFIRM_S", "15"))
+    except ValueError:
+        return 15.0
+
+
 def finished(d: Path) -> bool:
+    """Whether the builder of a run folder has ended. Its wrapper writes builder.exit when it does;
+    without that file the builder only counts as ended after two looks at its pid
+    `JARO_DEAD_CONFIRM_S` apart (15 s) with no new output in between (1.3, X2). In mdo-aircraft #6
+    a single wrong look (1.1.1) blocked a live builder: the queue made its `wip` commit at 09:30:49
+    while the builder kept working and committed P1 and P2 at 09:33 and 09:34."""
     exit_f = d / "builder.exit"
     if exit_f.exists() and exit_f.read_text().strip():
         return True
-    pid = (
-        (d / "builder.pid").read_text().strip() if (d / "builder.pid").exists() else ""
-    )
-    return not _alive(pid)
+    pid_f = d / "builder.pid"
+    pid = pid_f.read_text().strip() if pid_f.exists() else ""
+    if _alive(pid):
+        return False
+    if not pid:
+        return True
+    out_f = d / "builder.json"
+    before = out_f.stat().st_mtime if out_f.exists() else 0.0
+    wait_s = _dead_confirm_s()
+    if wait_s > 0:
+        time.sleep(wait_s)
+    if exit_f.exists() and exit_f.read_text().strip():
+        return True
+    if _alive(pid):
+        return False
+    after = out_f.stat().st_mtime if out_f.exists() else 0.0
+    return after == before
 
 
 def wait(root: Path, issue: int, max_s: float = 540, poll_s: float = 5.0) -> dict:

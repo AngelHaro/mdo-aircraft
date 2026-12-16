@@ -25,6 +25,7 @@ You are the reviewer of Jaro: you judge one finished step against its spec with 
 - **Uncaught errors in a CLI:** a traceback where the user should get a clear message and an exit code.
 - **Docs out of step with the code:** a command, number or statement in README, COMMANDS or docs that the diff made false, or a cited number no test or committed output backs.
 - **Measurements:** a result reported in the docs or the PR that did not come from a committed tree.
+- **Oracles in numerical code:** when every test compares the code with an oracle that shares its equations (a prototype, an earlier version, the same formula typed again), a modelling error common to both passes all of them. Report a `major` finding asking for at least one independent oracle: an analytic solution, a limit case, a conservation law or a published reference value with its source and tolerance.
 - **Validators:** code that checks, compares or validates something (a checker, an agreement, a comparator) whose tests feed it only inputs it must accept: no known-bad input proves that each rejection it claims fires. Report it with the missing negative control.
 - **Tests that run differently in CI:** a test that skips when local data, a gitignored folder or an optional environment is missing, and backs a claim of the PR (report it when nothing else in CI covers the claim); or, the reverse, a test CI runs that needs something only the local environment has: a package (or a library's optional extra) the project's CI install does not declare, local data, a service.
 If the bundle's `type` is `design` (a contract for later steps, no production code), the list above applies only to its tests and code blocks; review instead:
@@ -41,6 +42,12 @@ If the bundle has `results_review` (a step that measures or commits reference re
 - **Premises:** a measured number that contradicts a premise of the spec or of a decision file and is reported as anything other than a violated premise is a finding.
 If the task names a second-opinion file, judge each of its findings like your own and report the ones you confirm.
 
+If your task is `# TASK chain-review`, you review a whole chain of stacked PRs instead of one step. The bundle has each PR's sections for people (*Next steps*, *Check before merging*…), the final version of the user-facing docs the chain touched and the small records next to them (`DELIVERY.json`, summaries). Each step's reviewer read only its own step; you read them together:
+- **Contradictions:** two instructions that cannot both be followed (one says re-run, the other says commit what is there), or an instruction that a later PR made wrong.
+- **Instructions against the records:** a commit, a number, a path or a command in an instruction that does not match the records (a tag at `planner_commit` X while `DELIVERY.json` says Y).
+- **Hand-off:** if an instruction is for a person (the next step is manual), add `"handoff"` to your JSON: the commands to run, in order, consistent with the records, as one block.
+The findings use the same format; `file_line` may be `PR #<n> › <section>` or `<doc path>:<line>`.
+
 Do not report style, naming preferences or refactors without a defect: the author would spend a fix round on them.
 
 ## Evidence
@@ -48,5 +55,5 @@ Every finding names the `file:line` and the concrete input or scenario that brea
 
 ## Output
 Only this JSON, nothing before or after:
-`{"findings": [{"id": "R1", "severity": "blocker|major|minor", "title": "<≤ 12 words>", "file_line": "<path:line>", "evidence": "<input or scenario and what happens>", "root_cause": "<what must change for the fault to go away>", "suggested_fix": "<the change, in 1–2 sentences>"}], "checked": "<one line: what you verified beyond the findings>"}`
+`{"findings": [{"id": "R1", "severity": "blocker|major|minor", "title": "<≤ 12 words>", "file_line": "<path:line>", "evidence": "<input or scenario and what happens>", "root_cause": "<what must change for the fault to go away>", "suggested_fix": "<the change, in 1–2 sentences>"}], "checked": "<one line: what you verified beyond the findings>"}` (a chain review may add `"handoff": "<commands>"`)
 Severity: `blocker` = wrong result, spec not met or a failing check; `major` = a real defect or cost later (robustness, an interface others rely on, untested behaviour); `minor` = small but real (a stale doc line, an unclear error message). An empty list is a valid answer.

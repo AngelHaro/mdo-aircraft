@@ -25,7 +25,14 @@ import argparse
 import re
 from pathlib import Path
 
-from jaro_lib import emit, parse_issue_fields, repo_root, run
+from jaro_lib import (
+    emit,
+    load_config,
+    parse_issue_fields,
+    repo_root,
+    run,
+    unknown_aliases,
+)
 
 SECTIONS = [
     "Goal",
@@ -359,6 +366,39 @@ def type_problems(text: str, touches: list[str]) -> list[dict]:
     return []
 
 
+FIXED_OUT_RE = re.compile(
+    r"(?:--out(?:put)?(?:-dir)?|-o)[ =]+(?!\{run\})(?!\.jaro/runs)(\S+)"
+)
+
+
+def smoke_problems(text: str, cfg: dict) -> list[dict]:
+    """1.3 (M3): a smoke line any shell can run, twice. commonroad-planner #131 used the alias
+    `PYCR` (the builder patched the spec, outside Touches); #32 wrote to a fixed `--out` that the
+    tool wants new, so a second run failed (follow-up #136)."""
+    clean = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    m = re.search(r"(?mi)^Smoke:[ \t]*(.*?)[ \t]*$", clean)
+    if not m:
+        return []
+    cmd = m.group(1).strip().strip("`").strip()
+    if cmd.lower().rstrip(".") in ("", "none", "-", "n/a"):
+        return []
+    out = []
+    for name in unknown_aliases(cmd, cfg):
+        out.append({
+            "kind": "spec",
+            "detail": f"Smoke uses `{name}`, which no shell knows: write the command, or declare "
+            f"it under `aliases:` in .jaro/config.yml",
+        })  # fmt: skip
+    fixed = FIXED_OUT_RE.search(cmd)
+    if fixed:
+        out.append({
+            "kind": "criteria",
+            "detail": f"Smoke writes to a fixed output `{fixed.group(1)}`: if the tool wants a new "
+            "folder a second run fails; use `{run}` (a fresh folder under .jaro/runs/<N>/)",
+        })  # fmt: skip
+    return out
+
+
 def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> dict:
     secs = sections(text)
     problems = []
@@ -375,6 +415,11 @@ def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> di
     problems += plan_step_problems(text)
     problems += data_problems(text)
     problems += measurement_problems(text)
+    try:
+        cfg = load_config(root)
+    except Exception:  # noqa: BLE001 - no config: aliases unknown
+        cfg = {}
+    problems += smoke_problems(text, cfg)
     touches = parse_issue_fields(body).get("touches", [])
     problems += touches_problems(text, touches)
     problems += type_problems(text, touches)
@@ -395,6 +440,7 @@ def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> di
             "measurement",
             "files-in-touches",
             "type",
+            "smoke",
         ],
         "type": step_type(text),
     }

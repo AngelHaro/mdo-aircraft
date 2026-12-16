@@ -12,6 +12,9 @@
       jaro <p1> <p2> …        one after the other: the preflight of each project first, with
                               Ángel present; then the queues run in that order
       jaro <p1> <p2> --parallel  the same preflights, then the queues at once (1.2)
+      jaro <p2> --after <p1>  the preflight of p2 now; its queue starts when p1's ends (1.3)
+      jaro hub start|status|stop  one Remote Control server per project, to launch from the
+                              phone (1.3, hub.py)
       jaro status             projects.py status
 
 The registry and the chain live in ~/.jaro/ (JARO_HOME overrides it), outside every repository.
@@ -25,6 +28,13 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+
+# 1.3 (X1): UTF-8 output on every console and redirect (Windows writes cp1252 otherwise).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass
 
 
 def home() -> Path:
@@ -107,11 +117,19 @@ def _count(slug: str, label: str) -> int:
 
 def status() -> dict:
     rows = []
+    installed = installed_plugin()[0]
     for name, info in sorted(registry().items()):
         path = Path(info["path"])
         row = {"project": name, "path": str(path), "exists": path.is_dir()}
         if path.is_dir():
             row["queue_running"] = _queue_running(path)
+            # 1.3 (K3): a project behind the installed plugin (mdo-aircraft stayed on 1.1.1 after
+            # the 1.2 release and its 1.1.1 daemon kept failing on Windows).
+            row["jaro"] = project_version(path)
+            if installed and row["jaro"] and _vt(row["jaro"]) < _vt(installed):
+                row["behind"] = (
+                    f"{row['jaro']} < {installed}: `jaro {name}` lo sincroniza"
+                )
             slug = _repo_slug(path)
             try:
                 if slug:
@@ -141,6 +159,70 @@ def status() -> dict:
                 pass
         rows.append(row)
     return {"ok": True, "projects": rows}
+
+
+# --------------------------------------------------------------------------- versions (1.3)
+def _vt(v: str) -> tuple:
+    return tuple(
+        int("".join(c for c in p if c.isdigit()) or 0) for p in (v or "0").split(".")
+    )
+
+
+def plugin_version(plugin_root: Path) -> str:
+    try:
+        data = json.loads(
+            (plugin_root / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return ""
+    return data.get("version", "") if data.get("name", "jaro") == "jaro" else ""
+
+
+def installed_plugin() -> tuple[str, Path | None]:
+    """The newest installed copy of the Jaro plugin (Claude Code's plugin folder)."""
+    base = Path(
+        os.environ.get("JARO_PLUGINS_DIR") or Path.home() / ".claude" / "plugins"
+    )
+    best: tuple[str, Path | None] = ("", None)
+    if not base.is_dir():
+        return best
+    for script in base.glob("**/scripts/projects.py"):
+        root = script.parent.parent
+        ver = plugin_version(root)
+        if ver and _vt(ver) > _vt(best[0]):
+            best = (ver, root)
+    return best
+
+
+def refresh_launcher(argv: list[str]) -> int | None:
+    """1.3 (K1): the `jaro` command runs ~/.jaro/bin/projects.py, which only a sync used to
+    refresh: the first `jaro` after a release ran the old launcher (WSL, 15/12: the 1.1 queue
+    session in don't-ask mode after the 1.2 merge). If the installed plugin is newer, copy its
+    scripts here and run the new launcher. None = nothing to do (go on in this process)."""
+    here = Path(__file__).resolve().parent
+    if here != (home() / "bin").resolve() or os.environ.get("JARO_REFRESHED"):
+        return None
+    ver, plugin = installed_plugin()
+    mine = (
+        (here / "VERSION").read_text(encoding="utf-8").strip()
+        if (here / "VERSION").exists()
+        else "0"
+    )
+    if not plugin or _vt(ver) <= _vt(mine):
+        return None
+    import shutil
+
+    for f in (plugin / "scripts").glob("*.py"):
+        shutil.copy2(f, here / f.name)
+    (here / "VERSION").write_text(ver, encoding="utf-8")
+    print(f"jaro: lanzador actualizado {mine} → {ver}")
+    env = {**os.environ, "JARO_REFRESHED": "1"}
+    return subprocess.call([sys.executable, str(here / "projects.py"), *argv], env=env)
+
+
+def project_version(path: Path) -> str:
+    f = path / ".jaro" / "plugin-version"
+    return f.read_text(encoding="utf-8").strip() if f.exists() else ""
 
 
 # --------------------------------------------------------------------------- launching
@@ -205,6 +287,18 @@ def plan(args: list[str]) -> dict:
     reg = registry()
     if args[:1] == ["status"]:
         return {"mode": "status"}
+    if args[:1] == ["hub"]:
+        return {"mode": "hub", "args": args[1:]}
+    after = ""
+    if "--after" in args:  # 1.3 (J4): `jaro b --after a`
+        i = args.index("--after")
+        after = args[i + 1] if i + 1 < len(args) else ""
+        args = args[:i] + args[i + 2 :]
+        if after not in reg:
+            return {
+                "mode": "error",
+                "error": f"--after: {after or '?'} is not a registered project",
+            }
     parallel = "--parallel" in args
     args = [a for a in args if a != "--parallel"]
     names = []
@@ -218,10 +312,11 @@ def plan(args: list[str]) -> dict:
         return {"mode": "here", "text": " ".join(args)}
     if len(names) == 1:
         return {
-            "mode": "one",
+            "mode": "after" if after else "one",
             "project": names[0],
             "path": reg[names[0]]["path"],
             "text": rest,
+            **({"after": after, "after_path": reg[after]["path"]} if after else {}),
         }
     return {
         "mode": "parallel" if parallel else "chain",
@@ -274,11 +369,65 @@ def chain_advance(root: Path) -> dict:
     return {"chain": nxt["name"], **start_daemon(Path(nxt["path"]))}
 
 
+def queue_alive(path: Path) -> bool:
+    """The project's queue process is running (pid here, or a fresh heartbeat from the other
+    environment, 1.3)."""
+    if _queue_running(path):
+        return True
+    try:
+        hb = json.loads(
+            (path / ".jaro/runs/daemon.heartbeat").read_text(encoding="utf-8")
+        )
+        import time
+
+        return time.time() - float(hb.get("time", 0)) < 120
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def after(p: dict) -> int:
+    """1.3 (J4): `jaro b --after a`: the preflight of b now, with Ángel present; b's queue starts
+    by itself when a's queue ends (through the chain a's queue process already follows), or now
+    if a's queue is not running."""
+    code = _queue_session(Path(p["path"]), f"preflight-only {p['text']}".strip())
+    if code != 0:
+        print(f"jaro: el preflight de {p['project']} terminó con código {code}")
+        return code
+    if not queue_alive(Path(p["after_path"])):
+        res = start_daemon(Path(p["path"]))
+        print(
+            f"jaro: la cola de {p['after']} no está en marcha; arranco {p['project']}: {json.dumps(res)}"
+        )
+        return 0 if res.get("ok") else 1
+    chain = _load("chain.json")
+    order = chain.get("order") or []
+    names = [x["name"] for x in order]
+    entry = {"name": p["project"], "path": p["path"]}
+    if p["after"] in names:
+        order.insert(names.index(p["after"]) + 1, entry)
+    else:
+        order = [{"name": p["after"], "path": p["after_path"]}, entry]
+        chain["current"] = 0
+    chain["order"] = order
+    _save("chain.json", chain)
+    print(f"jaro: {p['project']} arrancará cuando termine la cola de {p['after']}")
+    return 0
+
+
 def launch(args: list[str]) -> int:
     p = plan(args)
     if p["mode"] == "status":
         print(json.dumps(status(), indent=2, ensure_ascii=False))
         return 0
+    if p["mode"] == "hub":
+        import hub
+
+        return hub.main(p["args"] or ["status"])
+    if p["mode"] == "error":
+        print(f"jaro: {p['error']}")
+        return 1
+    if p["mode"] == "after":
+        return after(p)
     if p["mode"] == "here":
         root = _git_root()
         if not root:
@@ -314,6 +463,9 @@ def launch(args: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    refreshed = refresh_launcher(argv)
+    if refreshed is not None:
+        return refreshed
     if argv[:1] == ["launch"]:
         return launch(argv[1:])
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])

@@ -140,9 +140,84 @@ def apply(root: Path, cfg: dict, commit: bool) -> dict:
     return {**result, "ok": True}
 
 
+SYNC_PREFIX = "jaro/sync-"
+SYNC_FILE = (
+    "sync-branch.json"  # .jaro/runs/: the open sync PR the steps of this run stack on
+)
+
+
+def sync_branch(root: Path) -> str:
+    """1.3 (X6): the branch of an open sync PR ('' if none or merged): ready steps start from it
+    instead of `main`, so the queue runs the new Jaro from its first step."""
+    from jaro_lib import runs_dir
+
+    f = runs_dir(root) / SYNC_FILE
+    try:
+        info = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    branch = info.get("branch") or ""
+    if not branch:
+        return ""
+    try:
+        import gh_rest as gh
+
+        pr = gh.pr_view(int(info["pr"])) if info.get("pr") else {}
+        if pr and pr.get("state") != "OPEN":
+            f.unlink(missing_ok=True)
+            return ""
+    except Exception:  # noqa: BLE001, S110 - offline: keep the branch, the step still runs
+        pass
+    exists = run(
+        ["git", "ls-remote", "--heads", "origin", branch], cwd=root, check=False
+    )
+    return branch if exists.strip() else ""
+
+
+def apply_pr(root: Path, cfg: dict) -> dict:
+    """1.3 (X6, K3): before the preflight, a newer plugin is synced in a PR of its own
+    (`jaro/sync-<version>`), not inside the first step's PR (mdo-aircraft #58 carried
+    `chore: sync Jaro 1.2.0`). The queue's steps stack on it until Ángel merges it."""
+    repo = cfg.get("plugin_repo", "AngelHaro/jaro")
+    remote, _ = remote_version(repo)
+    local = local_version(root)
+    if version_tuple(remote) <= version_tuple(local):
+        return {"ok": True, "local": local, "remote": remote, "newer": False}
+    back = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root).strip()
+    branch = f"{SYNC_PREFIX}{remote}"
+    run(["git", "fetch", "origin"], cwd=root, check=False)
+    run(["git", "checkout", "-B", branch, "origin/main"], cwd=root)
+    res = apply(root, cfg, commit=True)
+    if not res.get("ok") or not res.get("committed"):
+        run(["git", "checkout", back], cwd=root, check=False)
+        return {**res, "ok": bool(res.get("ok")), "pr": None}
+    run(["git", "push", "-u", "origin", branch], cwd=root, check=False)
+    pr = None
+    try:
+        import gh_rest as gh
+
+        made = gh.pr_create(
+            title=f"Sync Jaro {remote}",
+            body=f"Jaro {local} → {remote} (`/jaro:sync`, before the queue's preflight). "
+            "Merge it first: the queue's steps are stacked on this branch until then.",
+            base="main",
+            head=branch,
+        )
+        pr = made.get("number")
+    except Exception as exc:  # noqa: BLE001 - the branch is pushed; the PR can be opened by hand
+        res["pr_error"] = str(exc)[:200]
+    from jaro_lib import runs_dir
+
+    (runs_dir(root) / SYNC_FILE).write_text(
+        json.dumps({"branch": branch, "pr": pr, "version": remote}), encoding="utf-8"
+    )
+    run(["git", "checkout", back], cwd=root, check=False)
+    return {**res, "ok": True, "branch": branch, "pr": pr}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["check", "apply"])
+    ap.add_argument("cmd", choices=["check", "apply", "apply-pr"])
     ap.add_argument("--commit", action="store_true")
     a = ap.parse_args(argv)
     root = repo_root()
@@ -158,6 +233,8 @@ def main(argv: list[str] | None = None) -> int:
                     "newer": version_tuple(remote) > version_tuple(local),
                 }
             )
+        elif a.cmd == "apply-pr":
+            emit(apply_pr(root, cfg))
         else:
             emit(apply(root, cfg, a.commit))
     except Exception as exc:  # noqa: BLE001 - an update problem must never stop the queue

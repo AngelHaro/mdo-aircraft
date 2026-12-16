@@ -17,6 +17,24 @@ import sys
 from pathlib import Path
 from typing import Any
 
+
+def utf8_stdio() -> None:
+    """1.3 (X1): every Jaro script writes UTF-8, whatever the console or the file it writes to.
+    On Windows a redirected stdout uses the ANSI code page (cp1252): the 1.2 daemon died in
+    mdo-aircraft on the first log line with "→" (`#6 → <PR url>`), right after each PR, and
+    `jaro_metrics.py` died on its `print` before posting (no metrics on #58, #59, #61)."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if (getattr(stream, "encoding", "") or "").lower().replace(
+                "-", ""
+            ) != "utf8":
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+utf8_stdio()
+
 JARO_DIR = ".jaro"
 LEGACY_DIR = ".olympus"  # AI Olympus config, read when .jaro/config.yml is missing
 CONFIG_NAME = "config.yml"
@@ -68,6 +86,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "follow_ups": "issue",
     # 1.1.1: the chain report at the end of a queue run ("issue" or "off").
     "chain_report": "issue",
+    # 1.3 (M1): at the end of a run with ≥ 2 PRs, one reviewer pass over their instructions for
+    # people and the docs they touched ("auto" or "off").
+    "chain_review": "auto",
+    # 1.3 (M3): names the repository's rules use for commands (`PYCR: /path/to/python`), expanded
+    # in the spec's Smoke line; PY is always python_cmd.
+    "aliases": {},
     # 1.2 (F1): inside WSL, a Windows-side wsl.exe stays attached while the daemon runs.
     "wsl_keepalive": True,
     "commit_format": "S{impl} #{issue} {step}: {summary}",
@@ -678,3 +702,75 @@ def pid_alive(pid) -> bool:
     except (OSError, ValueError):
         return False
     return True
+
+
+# --------------------------------------------------------------------------- detached processes (1.3)
+CREATE_NEW_PROCESS_GROUP = 0x00000200
+CREATE_NO_WINDOW = 0x08000000
+CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+
+def py_env(extra: dict | None = None) -> dict:
+    """Environment for a Python child of Jaro: UTF-8 in and out (1.3, X1)."""
+    env = dict(os.environ)
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    env.update(extra or {})
+    return env
+
+
+def spawn_detached(cmd: list[str], cwd: Path | str | None = None, stdout=None, stderr=None,
+                   env: dict | None = None) -> subprocess.Popen:  # fmt: skip
+    """Start a process that outlives its caller (the daemon, the builder, a long run).
+
+    Windows (1.3, W1/W2): a new process group with its own *hidden* console
+    (`CREATE_NO_WINDOW`), never `DETACHED_PROCESS`. A process without a console makes Windows open
+    a visible console for every console program it starts (git, python, claude): hundreds of
+    windows that Ángel closed, killing what was behind them. Children inherit the hidden console.
+    It also asks to leave the caller's job (`CREATE_BREAKAWAY_FROM_JOB`), so closing the terminal
+    or the Claude Code session that started it does not take it down; a job that forbids that
+    answers "access denied", and the process is started inside it instead.
+    POSIX: a new session (`setsid`), out of the terminal's process group and its SIGHUP."""
+    kw: dict = {
+        "cwd": str(cwd) if cwd else None,
+        "stdin": subprocess.DEVNULL,
+        "stdout": stdout if stdout is not None else subprocess.DEVNULL,
+        "stderr": stderr if stderr is not None else subprocess.DEVNULL,
+        "env": env,
+    }
+    if os.name != "nt":
+        return subprocess.Popen(cmd, start_new_session=True, **kw)
+    base = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+    try:
+        return subprocess.Popen(
+            cmd, creationflags=base | CREATE_BREAKAWAY_FROM_JOB, **kw
+        )
+    except OSError:
+        return subprocess.Popen(cmd, creationflags=base, **kw)
+
+
+# --------------------------------------------------------------------------- smoke lines (1.3, M3)
+ALIAS_RE = re.compile(r"(?:^|&&|\|\||;|\|)\s*([A-Z][A-Z0-9_]{1,})(?=\s)")
+
+
+def expand_aliases(cmd: str, cfg: dict) -> str:
+    """Replace the aliases of `.jaro/config.yml` (`aliases: {PYCR: <python>}`) in a command line.
+    A repository's rules may call its Python `PYCR`; no shell knows that name (commonroad-planner
+    #131: the builder had to patch its spec's smoke line, outside Touches)."""
+    aliases = dict(cfg.get("aliases") or {})
+    py = cfg.get("python_cmd") or ""
+    if py:
+        aliases.setdefault("PY", py)
+
+    def sub(m):
+        name = m.group(1)
+        if name not in aliases:
+            return m.group(0)
+        return m.group(0).replace(name, str(aliases[name]), 1)
+
+    return ALIAS_RE.sub(sub, cmd)
+
+
+def unknown_aliases(cmd: str, cfg: dict) -> list[str]:
+    known = set((cfg.get("aliases") or {}).keys()) | {"PY"}
+    return [n for n in ALIAS_RE.findall(cmd) if n not in known]

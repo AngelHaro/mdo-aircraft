@@ -33,6 +33,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path, PurePosixPath
 
 from jaro_lib import (
@@ -227,7 +228,15 @@ def step_smoke(root: Path, state: dict) -> str:
     if not m:
         return ""
     cmd = m.group(1).strip().strip("`").strip()
-    return "" if cmd.lower().rstrip(".") in ("", "none", "-", "n/a") else cmd
+    if cmd.lower().rstrip(".") in ("", "none", "-", "n/a"):
+        return ""
+    from jaro_lib import expand_aliases, load_config
+
+    issue = state.get("issue") or "x"
+    # 1.3 (M3): aliases of the config, and `{run}` = a fresh folder of this run, so a smoke with an
+    # output folder can run twice (commonroad-planner #32's fixed --out failed the second time).
+    cmd = expand_aliases(cmd, load_config(root))
+    return cmd.replace("{run}", f".jaro/runs/{issue}/smoke-{int(time.time())}")
 
 
 def run_checks(

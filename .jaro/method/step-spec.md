@@ -10,7 +10,7 @@ Write "None." under a heading that does not apply, never delete it.
 
 Implementation: S<n> · Issue: #<issue> · Branch: created by the queue
 Type: code <!-- or "measurement": a step whose main output is a run's results (adds "### Run" and "### Measurement" below); or "design": a step that fixes a contract for later steps and writes no production code (the queue stacks its dependents on its PR, like any other) -->
-Smoke: None. <!-- or one end-to-end command on a small input (< 1 min) that shows this step works; checks.py --full runs it in the final review instead of the project's commands.smoke -->
+Smoke: None. <!-- or one end-to-end command on a small input (< 1 min) that shows this step works; checks.py --full runs it in the final review instead of the project's commands.smoke. Real commands or aliases from `aliases:` in .jaro/config.yml; an output folder is `{run}` (fresh each time), so it can run twice -->
 Status: queued
 
 ## Goal
