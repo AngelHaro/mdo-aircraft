@@ -4,6 +4,7 @@ import math
 
 import numpy
 import pytest
+from scipy import optimize
 
 from mdo.core import (
     IDF,
@@ -18,8 +19,10 @@ from mdo.core import (
     Newton,
     Objective,
     Problem,
+    fd_step_study,
     multistart,
 )
+from mdo.core.drivers import KKT_TOL
 from mdo.core.examples.sellar import SELLAR_YAML, SellarDis1, SellarDis2, SellarObjective
 from mdo.core.examples.toys import Affine
 
@@ -326,14 +329,44 @@ def test_idf_multistart() -> None:
         assert result.message.startswith("Optimization terminated successfully")
         assert max(result.g) <= 1e-6
         assert max(abs(result.h)) <= 1e-6
-    # Data fact (2.2 §Drivers, IDF): SLSQP with ftol 1e-10 stops start 10 (z = (-8.72, 4.35),
-    # x = 2.36) at the interior optimum with a KKT residual of 1.03e-6, just above KKT_TOL, so it
-    # may be not converged, and only by that margin; every other start converges.
+    # Data fact (2.2 §Drivers, IDF): start 10 (z = (-8.72, 4.35), x = 2.36) ends at the interior
+    # optimum with a forward-FD KKT residual of 1.03e-6, just above KKT_TOL, so it may be not
+    # converged, and only by that margin; every other start converges. The point itself is
+    # stationary: the excess is forward-FD truncation (test_idf_start10_stationary_by_central_fd).
     assert all(result.converged for result in results[:9])
     if not results[9].converged:
         assert abs(results[9].objective - INTERIOR_F) <= 1e-6
         assert results[9].kkt_residual <= 2e-6
     assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
+
+
+def test_idf_start10_stationary_by_central_fd() -> None:
+    # Review of queue B: the end point of start 10 is stationary to 2.2e-7 by central FD at every
+    # step 1e-5...1e-8, while its forward-FD residual grows with the step (O(h) truncation). The
+    # KKT system is rebuilt here from public pieces (central step study + NNLS), not from the
+    # driver's own report.
+    problem = Problem.from_yaml(SELLAR_YAML)
+    end = multistart(sellar_idf(), n_starts=10, seed=0)[9]
+    assert abs(end.objective - INTERIOR_F) <= 1e-6
+    point = {**end.x, "y1": end.outputs["y1"], "y2": end.outputs["y2"]}  # copies = outputs
+    steps = (1e-5, 1e-6, 1e-7, 1e-8)
+    central = fd_step_study(IDF(problem, DriverOptions(fd_scheme="central")), point, steps)
+    forward = fd_step_study(IDF(problem), point, steps)
+
+    def kkt(jacobian: numpy.ndarray) -> float:
+        # Rows [f, g1, g2, y1:cons, y2:cons]; at this interior point only g1 is active and no
+        # bound is active, so the columns are grad g1 and +/- grad of the consistency rows.
+        grad_f, grad_g1, grad_h = jacobian[0], jacobian[1], jacobian[3:5]
+        matrix = numpy.column_stack([grad_g1, *grad_h, *(-grad_h)])
+        solution, _ = optimize.nnls(matrix, -grad_f)
+        return float(numpy.max(numpy.abs(grad_f + matrix @ solution)))
+
+    central_kkt = [kkt(jacobian) for jacobian in central.derivatives]
+    forward_kkt = [kkt(jacobian) for jacobian in forward.derivatives]
+    assert max(central_kkt) <= 5e-7 < KKT_TOL
+    # Control: the forward residual exceeds KKT_TOL at the larger steps and falls ~10x per decade.
+    assert forward_kkt[0] > 10 * KKT_TOL and forward_kkt[1] > KKT_TOL
+    assert forward_kkt[0] / forward_kkt[1] > 5.0
 
 
 def test_mdf_idf_evaluation_report() -> None:
