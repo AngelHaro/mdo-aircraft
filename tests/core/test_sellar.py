@@ -6,17 +6,20 @@ import numpy
 import pytest
 
 from mdo.core import (
+    MDF,
     Broyden,
     Constraint,
     DesignVariable,
     Discipline,
+    DriverOptions,
     GaussSeidel,
     Jacobi,
     Newton,
     Objective,
     Problem,
+    multistart,
 )
-from mdo.core.examples.sellar import SellarDis1, SellarDis2, SellarObjective
+from mdo.core.examples.sellar import SELLAR_YAML, SellarDis1, SellarDis2, SellarObjective
 from mdo.core.examples.toys import Affine
 
 # OpenMDAO Sellar documentation, MDA at z = (5, 2), x = 1 (2.2 §Sellar reference).
@@ -167,3 +170,71 @@ def test_broyden_reference() -> None:
     assert broyden.iterations < GaussSeidel(sellar_problem()).solve(X_REF).iterations
     # F(y_0) and B_0 before iterating, then one F per iteration: iterations + 1.
     assert broyden.n_evaluations == {"dis1": 6, "SellarDis2": 6, "SellarObjective": 1}
+
+
+# Sellar optimum of spec #11 Validation (design-session prototype, numpy 2.5.3, scipy 1.18.1);
+# tolerances of SPECIFICATIONS §7: 1e-4 relative on f*, 1e-3 absolute on the design.
+F_STAR = 3.1833939516
+Z_STAR = (1.97764, 0.0)
+
+
+def sellar_mdf(options: DriverOptions | None = None) -> MDF:
+    problem = Problem.from_yaml(SELLAR_YAML)
+    return MDF(problem, GaussSeidel(problem), options or DriverOptions(fd_step=1e-8))
+
+
+def test_mdf_optimum() -> None:
+    result = sellar_mdf().run()
+    assert result.converged
+    assert result.objective == pytest.approx(F_STAR, rel=1e-4)
+    assert result.x["z"] == pytest.approx(Z_STAR, abs=1e-3)
+    assert result.x["x"] == pytest.approx(0.0, abs=1e-3)
+    assert result.outputs["y1"] == pytest.approx(3.16, abs=1e-6)
+    assert result.kkt_residual <= 1e-6
+    assert result.fd_step == 1e-8
+
+
+def test_mdf_multipliers_and_active_set() -> None:
+    result = sellar_mdf().run()
+    assert set(result.active) == {"g1:upper", "z[1]:lb", "x:lb"}
+    # 3 active constraints in 3 variables make the KKT system square, so the residual is ~1e-15
+    # here whatever the gradient error; the error goes into the multipliers instead (x:lb is
+    # FD-sensitive: 0.00720 with step 1e-4, hence its wider tolerance).
+    expected = {"g1:upper": 0.98684, "z[1]:lb": 0.98159, "x:lb": 0.00623}
+    tolerance = {"g1:upper": 1e-3, "z[1]:lb": 1e-3, "x:lb": 5e-4}
+    for label, value in result.multipliers.items():
+        if label in expected:
+            assert value == pytest.approx(expected[label], abs=tolerance[label]), label
+        else:
+            assert value == 0.0, label
+    assert result.kkt_residual <= 1e-6
+
+
+def test_mdf_interior_local_optimum() -> None:
+    # Non-vertex optimum (only g1 active): here the KKT residual measures stationarity.
+    result = sellar_mdf().run({"z": [-6.251, 1.577], "x": 8.352})
+    assert result.converged
+    assert result.objective == pytest.approx(4.1307589, abs=1e-6)
+    assert result.x["z"] == pytest.approx((-1.71714, 0.13846), abs=1e-3)
+    assert result.x["x"] == pytest.approx(0.11276, abs=1e-3)
+    assert set(result.active) == {"g1:upper"}
+    assert result.multipliers["g1:upper"] == pytest.approx(1.00767, abs=1e-3)
+    assert result.kkt_residual <= 1e-6
+
+
+def test_multistart_sellar() -> None:
+    driver = sellar_mdf(DriverOptions())
+    results = multistart(driver, n_starts=10, seed=0)
+    # The step study runs once at the problem's initial design, before the starts.
+    assert driver.step_study is not None
+    assert driver.step_study.chosen == 1e-8
+    assert len(results) == 10
+    # Prototype: 6 at the global optimum, 4 at the interior local one; the split is not asserted.
+    local = 4.1307589
+    for result in results:
+        assert result.converged
+        assert result.fd_step == 1e-8
+        assert min(abs(result.objective - F_STAR), abs(result.objective - local)) <= 1e-6
+        assert max(result.g) <= 1e-6  # feasibility rule: converged implies feasible rows
+        assert max(abs(result.h), default=0.0) <= 1e-6
+    assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
