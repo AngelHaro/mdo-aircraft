@@ -204,6 +204,9 @@ def test_lists_become_tuples() -> None:
         ("sexagesimal_float.yaml", ReferenceDataError, "base 60"),
         ("octal.yaml", ReferenceDataError, "'017'"),
         ("hexadecimal.yaml", ReferenceDataError, "'0x1f'"),
+        # Review of queue A: YAML 1.1 reads on/off/yes/no as booleans.
+        ("bool_under_unit.yaml", ReferenceDataError, "span_m: bool under a unit key"),
+        ("date_under_unit.yaml", ReferenceDataError, "duration_s: date under a unit key"),
     ],
 )
 def test_negative_controls(fixture: str, error: type[Exception], message: str) -> None:

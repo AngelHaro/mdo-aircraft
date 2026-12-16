@@ -311,6 +311,11 @@ def _convert_leaf(key: str, value: object, path: str, source: Source | None) -> 
             )
         return key, value
     if isinstance(value, bool | datetime.date):
+        if _unit_suffix(key) is not None:
+            # YAML 1.1 reads yes/no/on/off as booleans: `span_m: on` would load as True.
+            raise ReferenceDataError(
+                f"{path}: {type(value).__name__} under a unit key, expected a number"
+            )
         return key, value
     raise ReferenceDataError(f"{path}: unsupported value {value!r}")
 

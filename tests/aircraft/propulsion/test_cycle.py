@@ -286,3 +286,65 @@ def test_infeasible_fpr_inside_bracket_counts_as_inf() -> None:
     wide = cycle.design_point(MACH, H_FL350_M, 12.0, 40.0, 1550.0, fpr_bounds=(1.15, 11.15))
     assert wide.fpr == pytest.approx(reference.fpr, abs=1e-5)
     assert wide.fpr_at_bound is False
+
+
+# --- Independent oracles (review of queue A) ---------------------------------------------------
+# The tests above compare with the primer prototype, which shares the equations of the module.
+# These use analytical results of the ideal cycle instead (Mattingly, *Elements of Gas Turbine
+# Propulsion*, ch. 5 ideal cycle analysis; Cumpsty, *Jet Propulsion*, ch. 5).
+
+IDEAL = CycleTechnology(
+    eta_is_fan=1.0,
+    eta_is_comp=1.0,
+    eta_is_turb=1.0,
+    pi_inlet=1.0,
+    pi_burner=1.0,
+    eta_mech=1.0,
+    eta_burner=1.0,
+)
+
+
+@pytest.mark.parametrize(("bpr", "fpr", "opr"), [(5.7, 1.6, 32.0), (11.0, 1.4, 40.0)])
+def test_ideal_cycle_thermal_efficiency_is_brayton(bpr: float, fpr: float, opr: float) -> None:
+    """Ideal components: eta_th = 1 - 1/(tau_r tau_c), up to the fuel mass in the jet.
+
+    Brayton neglects the fuel mass added in the combustor; the module carries it, so the two
+    differ by O(f) (f ~ 0.02 here): 6e-5 relative at these points, inside the 1e-3 tolerance.
+    """
+    p = cycle_point(MACH, H_FL350_M, bpr, fpr, opr, 1450.0, IDEAL)
+    gx = (1.4 - 1.0) / 1.4
+    tau_r = 1.0 + 0.2 * MACH**2
+    assert p.eta_thermal == pytest.approx(1.0 - 1.0 / (tau_r * opr**gx), rel=1e-3)
+
+
+def test_ideal_cycle_conserves_energy() -> None:
+    """Ideal cycle: the jet kinetic-energy gain is eta_th times the fuel heat.
+
+    eta_mech = eta_burner = 1, and the gain is computed from the velocities, not from
+    eta_overall / eta_propulsive.
+    """
+    p = cycle_point(MACH, H_FL350_M, 5.7, 1.6, 32.0, 1450.0, IDEAL)
+    f = p.fuel_air_ratio
+    d_ke = 0.5 * ((1.0 + f) * p.c9_m_s**2 + 5.7 * p.c19_m_s**2 - 6.7 * p.c0_m_s**2)
+    assert d_ke / (f * LHV_KEROSENE_J_KG) == pytest.approx(p.eta_thermal, rel=1e-12)
+
+
+@pytest.mark.parametrize("bpr", [5.7, 11.0])
+def test_ideal_optimum_fpr_equalises_jet_velocities(bpr: float) -> None:
+    """Ideal turbofan: the TSFC optimum at fixed BPR has equal core and bypass jet velocities.
+
+    Lagrange condition on thrust at fixed jet energy. The bounds are widened so that the optimum
+    is interior; the golden-section search must find c9 = c19.
+    """
+    point = cycle.design_point(MACH, H_FL350_M, bpr, 32.0, 1450.0, IDEAL, fpr_bounds=(1.05, 6.0))
+    assert not point.fpr_at_bound
+    assert point.c9_m_s == pytest.approx(point.c19_m_s, rel=1e-6)
+
+
+@pytest.mark.parametrize(
+    "field", ["eta_is_fan", "eta_is_comp", "eta_is_turb", "pi_inlet", "pi_burner", "eta_mech"]
+)
+@pytest.mark.parametrize("value", [0.0, -0.9, 90.0, 1.0001, math.nan])
+def test_cycle_technology_out_of_range_raises(field: str, value: float) -> None:
+    with pytest.raises(ValueError, match=f"CycleTechnology.{field}"):
+        CycleTechnology(**{field: value})

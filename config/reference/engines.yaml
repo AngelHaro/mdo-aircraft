@@ -44,10 +44,11 @@ leap_1a26:
   fan_diameter_in: 78.0
   takeoff:
     source:
-      document: Aircraft Commerce 2021 (secondary, primer Table 10)
-      read_on: 2026-12-14
-    status: to_check
-    thrust_lbf: 26000
+      document: FAA TCDS E00089EN, rev. 1 (11 Mar 2016)
+      read_on: 2026-12-16
+      url: https://airinsight.com/wp-content/uploads/2016/03/E00089EN_Rev_1.pdf
+      locator: "Ratings, static thrust at sea level, take-off (5 min), LEAP-1A26: 27,120 lb (12,064 daN)"
+    thrust_lbf: 27120                # was 26000 (Aircraft Commerce 2021, secondary): 4.3 % low
   nacelle:
     source:
       document: Airbus A320 AC, rev. May 01/23

@@ -40,7 +40,7 @@ Done when: ISA, loader and geometry tested; ceo clearance reproduced. Depends on
 |---|---|---|---|---|---|---|
 | #14 | step | `mdo.common`: units, ISA to 20 km, constants, sourced YAML loader | #6 | G1 | [plans/14-common-utilities.md](plans/14-common-utilities.md) | done |
 | #15 | step | Reference YAMLs for ceo, neo, engines, mission and `a320_identity.yaml` (§1.5); loader rejects unsourced values | #14 | G1 | — | done |
-| #16 | step | Geometry: cranked wing (A320 root, kink, tip proportions scaled with $S$, $AR$), equivalent trapezoid, wetted areas, nacelle, clearance (eq. 44) calibrated to the ceo | #15 | G1 | — | open |
+| #16 | step | Geometry: reference-trapezoid wing (no kink; MAC reported against the real 4.19 m), Sforza wetted areas, cylinder nacelle, clearance (eq. 44) from each engine's measured installation (SPECIFICATIONS §2.4) | #15, #18 | G1 | [plans/16-geometry.md](plans/16-geometry.md) | done |
 
 ## S3 · Propulsion (#17)
 
