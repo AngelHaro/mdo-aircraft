@@ -148,7 +148,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 |---|---|---|---|
 | 2.1 | Common utilities | Units, ISA atmosphere, constants, sourced YAML loading | new (ISA prototype in `make_artifacts.py`) |
 | 2.2 | MDO core | Variables, disciplines, MDA solvers, MDF/IDF drivers, derivatives, optimality report | new |
-| 2.3 | Reference data | A320ceo/neo, engines and mission assumptions with sources | built (#15); reserves with #24 |
+| 2.3 | Reference data | A320ceo/neo, engines and mission assumptions with sources | built (#15); reserves and field curves (#24) |
 | 2.4 | Geometry | Wing planform, fuselage, nacelle, ground-clearance geometry | new |
 | 2.5 | Propulsion | Turbofan cycle, fan sizing, engine and nacelle weight, thrust lapse | prototype in primer §3.4 |
 | 2.6 | Aerodynamics | Drag build-up, Oswald factor, wave drag, polar | new |
@@ -210,11 +210,11 @@ Starship lessons). Validated with the Sellar problem.
 source and the date it was read.
 
 **Contract.** `config/reference/` holds `a320_airbus_ac.yaml` (Airbus AC rev. May 2023: clearances,
-approach speeds, payload–range points), `a320ceo.yaml`, `a320neo.yaml` (EASA TCDS A.064 weights,
+approach speeds, payload–range points, take-off and landing field curves), `a320ceo.yaml`, `a320neo.yaml` (EASA TCDS A.064 weights,
 MMO, ceiling, fuel), `engines.yaml` (EASA TCDS E.003 for the CFM56-5B4 and FAA TCDS E00089EN for the LEAP-1A26:
 weights, take-off thrust, fan diameters, BPR; see `docs/knowledge/spec/2.5-propulsion.md`),
-`mission.yaml` (Roskam segment fractions and the reference cruise point; the reserves policy is
-added with #24, from the Airbus AC),
+`mission.yaml` (Roskam segment fractions, the reference cruise point and the reserves policy:
+EASA basic fuel scheme with a 200 nm alternate, because the Airbus AC states none; #24),
 `a320_identity.yaml` (class A of §1.5 and the bounds of class B, each with its reason) and later
 `a321*.yaml`. Units in the key name (`_m`, `_kg`, `_nm`); converted to SI at load.
 
