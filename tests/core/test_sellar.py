@@ -2,10 +2,22 @@
 
 import math
 
+import numpy
 import pytest
 
-from mdo.core import Constraint, DesignVariable, GaussSeidel, Jacobi, Objective, Problem
+from mdo.core import (
+    Broyden,
+    Constraint,
+    DesignVariable,
+    Discipline,
+    GaussSeidel,
+    Jacobi,
+    Newton,
+    Objective,
+    Problem,
+)
 from mdo.core.examples.sellar import SellarDis1, SellarDis2, SellarObjective
+from mdo.core.examples.toys import Affine
 
 # OpenMDAO Sellar documentation, MDA at z = (5, 2), x = 1 (2.2 §Sellar reference).
 Y1_REF = 25.58830237
@@ -62,3 +74,96 @@ def test_jacobi_reference() -> None:
     # Iterations from the design-session prototype (spec #9 Validation), tol 1e-8.
     assert result.iterations == 11
     assert result.n_evaluations == {"dis1": 11, "SellarDis2": 11, "SellarObjective": 1}
+
+
+# Partials check points of spec #10 Validation: the MDA reference and the second local optimum
+# of #11.
+PARTIALS_POINTS = [
+    {"z": numpy.array([5.0, 2.0]), "x": 1.0, "y1": Y1_REF, "y2": Y2_REF},
+    {"z": numpy.array([-1.71714, 0.13846]), "x": 0.11276, "y1": 3.16, "y2": 0.19895},
+]
+FD_STEP = 1e-7  # relative forward-difference step of spec #10 Validation
+PARTIALS_ABS_TOL = 1e-6
+
+
+def fd_partials(discipline: Discipline, point: dict) -> dict[tuple[str, str], numpy.ndarray]:
+    """Forward FD of every (output, input) pair, step 1e-7 * max(|u_i|, 1), written here."""
+    local = {variable.name: point[variable.name] for variable in discipline.inputs}
+    base = discipline.evaluate(local)
+    partials = {}
+    for variable in discipline.inputs:
+        flat = numpy.atleast_1d(numpy.asarray(local[variable.name], dtype=float))
+        for output in discipline.outputs:
+            partials[(output.name, variable.name)] = numpy.zeros((1, flat.size))
+        for i in range(flat.size):
+            moved = flat.copy()
+            step = FD_STEP * max(abs(moved[i]), 1.0)
+            moved[i] += step
+            value = moved if variable.shape else float(moved[0])
+            result = discipline.evaluate({**local, variable.name: value})
+            for output in discipline.outputs:
+                partials[(output.name, variable.name)][0, i] = (
+                    result[output.name] - base[output.name]
+                ) / step
+    return partials
+
+
+def partials_error(discipline: Discipline, point: dict, analytic: dict) -> float:
+    """Largest absolute difference between ``analytic`` (missing pairs zero) and forward FD."""
+    reference = fd_partials(discipline, point)
+    assert set(analytic) <= set(reference)
+    return max(
+        float(numpy.max(numpy.abs(analytic.get(key, numpy.zeros_like(fd)) - fd)))
+        for key, fd in reference.items()
+    )
+
+
+@pytest.mark.parametrize("point", PARTIALS_POINTS)
+@pytest.mark.parametrize(
+    "discipline",
+    [SellarDis1(), SellarDis2(), SellarObjective(), Affine("y", {"a": 0.975, "b": -2.0}, 1.0)],
+)
+def test_partials_match_fd(discipline: Discipline, point: dict) -> None:
+    point = {**point, "a": point["y1"], "b": point["y2"]}
+    local = {variable.name: point[variable.name] for variable in discipline.inputs}
+    analytic = discipline.compute_partials(local)
+    assert analytic is not None
+    for (output, variable), array in analytic.items():
+        sizes = {
+            v.name: int(numpy.prod(v.shape)) for v in (*discipline.inputs, *discipline.outputs)
+        }
+        assert array.shape == (sizes[output], sizes[variable])
+    assert partials_error(discipline, point, analytic) <= PARTIALS_ABS_TOL
+    # Negative control: every analytic partial with a flipped sign fails the check (all the
+    # nonzero partials of these disciplines are >= 0.1 in magnitude at both points, except
+    # df/dy2 = -exp(-y2), so it is skipped at the reference point where exp(-12) ~ 6e-6).
+    for key, array in analytic.items():
+        if float(numpy.max(numpy.abs(array))) < 10 * PARTIALS_ABS_TOL:
+            continue
+        flipped = {**analytic, key: -array}
+        assert partials_error(discipline, point, flipped) > PARTIALS_ABS_TOL, key
+
+
+def test_newton_reference() -> None:
+    newton = Newton(sellar_problem()).solve(X_REF)
+    check_reference_state(newton.values)
+    assert newton.converged
+    # Iterations from the design-session prototype (spec #10 Validation), tol 1e-8.
+    assert newton.iterations == 4
+    assert len(newton.residual_history) == 4
+    assert newton.residual_history[-1] <= 1e-8 < newton.residual_history[-2]
+    assert newton.iterations < GaussSeidel(sellar_problem()).solve(X_REF).iterations
+    # One evaluation per block discipline per iteration (analytic partials, no FD calls).
+    assert newton.n_evaluations == {"dis1": 4, "SellarDis2": 4, "SellarObjective": 1}
+
+
+def test_broyden_reference() -> None:
+    broyden = Broyden(sellar_problem()).solve(X_REF)
+    check_reference_state(broyden.values)
+    assert broyden.converged
+    # Iterations from the design-session prototype (spec #10 Validation), tol 1e-8.
+    assert broyden.iterations == 5
+    assert broyden.residual_history[-1] <= 1e-8 < broyden.residual_history[-2]
+    assert broyden.iterations < GaussSeidel(sellar_problem()).solve(X_REF).iterations
+    # F(y_0) and B_0 before iterating, then one F per iteration: iterations + 1.
+    assert broyden.n_evaluations == {"dis1": 6, "SellarDis2": 6, "SellarObjective": 1}

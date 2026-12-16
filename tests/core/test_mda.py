@@ -6,6 +6,7 @@ import numpy
 import pytest
 
 from mdo.core import (
+    Broyden,
     DesignVariable,
     Discipline,
     DisciplineEvaluationError,
@@ -13,6 +14,7 @@ from mdo.core import (
     Jacobi,
     MDANotConverged,
     N2Report,
+    Newton,
     Objective,
     Problem,
     ProblemDefinitionError,
@@ -270,3 +272,297 @@ def test_n2_report_reordering() -> None:
     tied = n2_report(reversed_chain(extra=1))
     assert tied.reordered == ("da", "db", "dc", "de0")
     assert tied.feedbacks_reordered == 0
+
+
+def pair(k: float, cls: type[Affine] = Affine) -> Problem:
+    """Build the pair a = 1 + k b, b = 2 + k a with disciplines of class ``cls``, plus ``obj``."""
+    return Problem(
+        [
+            cls("a", {"b": k}, 1.0, name="da"),
+            cls("b", {"a": k}, 2.0, name="db"),
+            Affine("f", {"a": 1.0}, name="obj"),
+        ],
+        [],
+        Objective("f"),
+    )
+
+
+class AffineFD(Affine):
+    """``Affine`` without analytic partials: the core falls back to finite differences."""
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> None:
+        """Return ``None``."""
+        return None
+
+
+class AffineBadShape(Affine):
+    """``Affine`` whose partials have shape (2, 1) where (1, 1) is declared."""
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict:
+        """Return arrays of the wrong shape."""
+        return {(self.outputs[0].name, key): numpy.zeros((2, 1)) for key in inputs}
+
+
+def test_newton_stiff_pair() -> None:
+    result = Newton(stiff_pair()).solve({})
+    # Linear pair: the first Newton step lands on the exact solution, the second is s = 0.
+    assert result.iterations == 2
+    assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-9)
+    assert result.values["b"] == pytest.approx(B_EXACT, rel=1e-9)
+    assert result.values["f"] == pytest.approx(A_EXACT, rel=1e-9)
+    assert result.n_evaluations == {"da": 2, "db": 2, "obj": 1}
+    # Gauss-Seidel needs ~306 iterations on the same pair (test_feed_forward_evaluated_once).
+    assert result.iterations < GaussSeidel(stiff_pair(), max_iter=1000).solve({}).iterations
+
+
+def test_newton_fd_fallback() -> None:
+    analytic = Newton(pair(K)).solve({})
+    fd = Newton(pair(K, AffineFD)).solve({})
+    assert fd.iterations == analytic.iterations == 2
+    # 1e-8 relative (the MDA tol), not 1e-9: the FD Jacobian at the guess a = b = 1 has a
+    # rounding error ~ eps * |F| / h ~ 2e-16 * 2 / 1e-7 ~ 4e-9 per element, so the first step
+    # misses the exact solution by ~6.4e-9 relative (measured), and the second step (6.6e-9,
+    # below tol) stops there. The analytic Newton lands on it to 1e-16.
+    for name in ("a", "b", "f"):
+        assert fd.values[name] == pytest.approx(analytic.values[name], rel=1e-8)
+    # One FD call per internal-coupling input (one scalar each) per iteration.
+    assert fd.n_evaluations == {"da": 4, "db": 4, "obj": 1}
+    assert analytic.n_evaluations == {"da": 2, "db": 2, "obj": 1}
+    # Negative control: partials of the wrong shape are refused.
+    with pytest.raises(DisciplineEvaluationError, match=r"shape \(2, 1\)") as caught:
+        Newton(pair(K, AffineBadShape)).solve({})
+    assert caught.value.discipline == "da"
+
+
+def test_newton_singular_raises() -> None:
+    # k = 1: J = I - dF/dy = [[1, -1], [-1, 1]] is singular.
+    with pytest.raises(MDANotConverged, match="singular") as caught:
+        Newton(pair(1.0)).solve({})
+    result = caught.value.result
+    assert result.converged is False
+    assert result.iterations == 0
+    assert result.n_evaluations == {"da": 1, "db": 1, "obj": 0}
+    message = str(caught.value)
+    for fragment in ("Newton", "'da'", "'db'"):
+        assert fragment in message
+    # Control: the same pair with k = 0.5 is regular and converges.
+    assert Newton(pair(0.5)).solve({}).converged
+
+
+def test_newton_fd_fallback_regular_pair() -> None:
+    # On a well-conditioned pair (k = 0.5, cond(J) = 3) the FD fallback meets the 1e-9 of the
+    # spec's P1 criterion; the stiff pair (cond(J) = 79) needs 1e-8 (test_newton_fd_fallback).
+    analytic = Newton(pair(0.5)).solve({})
+    fd = Newton(pair(0.5, AffineFD)).solve({})
+    assert fd.iterations == analytic.iterations == 2
+    for name in ("a", "b", "f"):
+        assert fd.values[name] == pytest.approx(analytic.values[name], rel=1e-9)
+    assert fd.n_evaluations["da"] > analytic.n_evaluations["da"]
+
+
+class Returns2(Affine):
+    """``Affine`` whose ``compute_partials`` returns a fixed mapping."""
+
+    def __init__(self, partials: dict, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._partials = partials
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict:
+        """Return the fixed mapping."""
+        return self._partials
+
+
+@pytest.mark.parametrize(
+    ("partials", "fragment"),
+    [
+        ({("a", "q"): numpy.ones((1, 1))}, "not a declared"),
+        ({("z", "b"): numpy.ones((1, 1))}, "not a declared"),
+        ({("a", "b"): numpy.array([[numpy.nan]])}, "not finite"),
+        ({("a", "b"): numpy.array([[numpy.inf]])}, "not finite"),
+    ],
+)
+def test_partials_rejected(partials: dict, fragment: str) -> None:
+    problem = Problem(
+        [Returns2(partials, "a", {"b": K}, 1.0, name="da"), Affine("b", {"a": K}, 2.0, name="db")],
+        [],
+        Objective("a"),
+    )
+    for solver in (Newton, Broyden):
+        with pytest.raises(DisciplineEvaluationError, match=fragment) as caught:
+            solver(problem).solve({})
+        assert caught.value.discipline == "da"
+    # Control: the declared, finite partial of the same discipline is accepted.
+    good = Problem(
+        [
+            Returns2({("a", "b"): numpy.array([[K]])}, "a", {"b": K}, 1.0, name="da"),
+            Affine("b", {"a": K}, 2.0, name="db"),
+        ],
+        [],
+        Objective("a"),
+    )
+    assert Newton(good).solve({}).values["a"] == pytest.approx(A_EXACT, rel=1e-9)
+
+
+class Linear(Discipline):
+    """``out = constant + matrix @ inp`` on array variables; partials optional."""
+
+    def __init__(
+        self, out: str, inp: str, matrix: numpy.ndarray, constant: numpy.ndarray, analytic: bool
+    ) -> None:
+        super().__init__(name=f"d{out}")
+        self._matrix, self._constant, self._analytic = matrix, constant, analytic
+        self._in = Variable(inp, "1", shape=(matrix.shape[1],))
+        self._out = Variable(out, "1", shape=(matrix.shape[0],))
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """The array input."""
+        return (self._in,)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """The array output."""
+        return (self._out,)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``constant + matrix @ inp``."""
+        return {self._out.name: self._constant + self._matrix @ inputs[self._in.name]}
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict | None:
+        """Return ``matrix`` if analytic, else ``None``."""
+        if not self._analytic:
+            return None
+        return {(self._out.name, self._in.name): self._matrix}
+
+
+@pytest.mark.parametrize("analytic", [True, False])
+@pytest.mark.parametrize("solver", [Newton, Broyden])
+def test_array_couplings(solver: type, analytic: bool) -> None:
+    # v (2,) = c + M w, w (3,) = d + N v: the linear solution is v = (I - M N)^-1 (c + M d).
+    m = numpy.array([[0.3, -0.2, 0.1], [0.4, 0.0, -0.5]])
+    n = numpy.array([[0.2, 0.1], [-0.3, 0.6], [0.5, -0.4]])
+    c, d = numpy.array([1.0, -2.0]), numpy.array([0.5, 3.0, -1.0])
+    v = numpy.linalg.solve(numpy.eye(2) - m @ n, c + m @ d)
+    w = d + n @ v
+    problem = Problem(
+        [Linear("v", "w", m, c, analytic), Linear("w", "v", n, d, analytic), SumOf("v")],
+        [],
+        Objective("s"),
+    )
+    result = solver(problem).solve({})
+    assert result.values["v"] == pytest.approx(v, rel=1e-9 if analytic else 1e-8)
+    assert result.values["w"] == pytest.approx(w, rel=1e-9 if analytic else 1e-8)
+    # Same iterates as Gauss-Seidel's fixed point.
+    gs = GaussSeidel(problem).solve({})
+    assert result.values["v"] == pytest.approx(gs.values["v"], rel=1e-7)
+    assert result.iterations == 2
+    # FD: one extra call per element of the internal-coupling input (w: 3, v: 2) per Jacobian;
+    # Newton builds one per iteration, Broyden one (B_0).
+    jacobians = result.iterations if solver is Newton else 1
+    calls = result.iterations + (0 if solver is Newton else 1)
+    extra = (3, 2) if not analytic else (0, 0)
+    assert result.n_evaluations["dv"] == calls + jacobians * extra[0]
+    assert result.n_evaluations["dw"] == calls + jacobians * extra[1]
+
+
+class SumOf(Discipline):
+    """Scalar ``s = sum(v)`` of a (2,) array, a feed-forward objective."""
+
+    def __init__(self, inp: str) -> None:
+        super().__init__(name="dsum")
+        self._in = Variable(inp, "1", shape=(2,))
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """The (2,) array."""
+        return (self._in,)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """``s``."""
+        return (Variable("s", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the sum."""
+        return {"s": float(numpy.sum(inputs[self._in.name]))}
+
+
+def test_sellar_dis2_partials_at_zero() -> None:
+    # sqrt(|y1|) has no derivative at y1 = 0: SellarDis2 returns None there (FD in the core).
+    z = numpy.array([5.0, 2.0])
+    assert SellarDis2().compute_partials({"z": z, "y1": 0.0}) is None
+    # Control: both signs of y1 give the analytic partial sign(y1) * 0.5 / sqrt(|y1|).
+    for y1 in (4.0, -4.0):
+        partials = SellarDis2().compute_partials({"z": z, "y1": y1})
+        assert partials[("y2", "y1")] == pytest.approx(
+            numpy.array([[numpy.sign(y1) * 0.25]]), rel=1e-15
+        )
+
+
+def test_broyden_stiff_pair() -> None:
+    result = Broyden(stiff_pair()).solve({})
+    # B_0 is the exact Jacobian of the linear pair: the first step is exact, the second s = 0
+    # (to rounding: 0.0 locally, one ulp of a = 1.2e-16 relative with CI's BLAS) converges
+    # before the update (which, at s = 0 exactly, would divide by s^T s = 0).
+    assert result.iterations == 2
+    assert result.residual_history[-1] <= 1e-15
+    assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-9)
+    assert result.values["b"] == pytest.approx(B_EXACT, rel=1e-9)
+    # F(y_0) once before iterating, then one F per iteration.
+    assert result.n_evaluations == {"da": 3, "db": 3, "obj": 1}
+    # Singular B_0 (k = 1) is reported, as for Newton.
+    with pytest.raises(MDANotConverged, match="singular"):
+        Broyden(pair(1.0)).solve({})
+
+
+def test_gauss_seidel_rate_diagnostic() -> None:
+    result = GaussSeidel(stiff_pair(), max_iter=1000).solve({})
+    # Spec #10 Validation: 306 +- 3 iterations.
+    assert abs(result.iterations - 306) <= 3
+    # The tail ratio of the residuals is the spectral radius of GS on the linear 2-cycle, k**2.
+    ratio = result.residual_history[-1] / result.residual_history[-2]
+    assert ratio == pytest.approx(K**2, abs=1e-3)
+    # The change-based stop underestimates the error by ~ rho / (1 - rho) ~ 19: the last step
+    # is <= 1e-8 but the error against the exact solution is ~1.9e-7, hence 1e-6 here.
+    assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-6)
+    assert abs(result.values["a"] - A_EXACT) / A_EXACT > result.residual_history[-1]
+
+
+@pytest.mark.parametrize("solver", [GaussSeidel, Newton, Broyden])
+def test_not_converged_message(solver: type) -> None:
+    max_iter = 100 if solver is GaussSeidel else 1
+    problem = stiff_pair() if solver is GaussSeidel else sellar_problem()
+    x = {} if solver is GaussSeidel else {"z": [5.0, 2.0], "x": 1.0}
+    with pytest.raises(MDANotConverged) as caught:
+        solver(problem, max_iter=max_iter).solve(x)
+    result = caught.value.result
+    assert result.converged is False
+    assert result.iterations == max_iter
+    message = str(caught.value)
+    block = ("'da'", "'db'") if solver is GaussSeidel else ("'dis1'", "'SellarDis2'")
+    for fragment in (solver.__name__, *block, f"after {max_iter} iterations"):
+        assert fragment in message
+    assert f"residual {result.residual_history[-1]:.3e}" in message
+    # The coupling named is the one with the largest residual element of the last iteration.
+    if solver is GaussSeidel:
+        # e_a = e_b / k after each sweep (test_max_iter_raises): a has the larger step.
+        assert "coupling 'a'" in message
+    else:
+        steps = sellar_first_newton_step()
+        worst = max(steps, key=steps.__getitem__)
+        assert f"coupling {worst!r}" in message
+        assert result.residual_history[-1] == pytest.approx(steps[worst], rel=1e-12)
+
+
+def sellar_first_newton_step() -> dict[str, float]:
+    """Relative step of each coupling in the first Newton (= Broyden, B_0 = J) iteration.
+
+    Sellar at z = (5, 2), x = 1 from the guess y = (1, 1), written by hand: F1 = 25 + 2 + 1 -
+    0.2 y2, F2 = sqrt(y1) + 7, J = I - dF/dy = [[1, 0.2], [-0.5 / sqrt(y1), 1]].
+    """
+    y = numpy.array([1.0, 1.0])
+    f = numpy.array([28.0 - 0.2 * y[1], numpy.sqrt(y[0]) + 7.0])
+    jacobian = numpy.array([[1.0, 0.2], [-0.5 / numpy.sqrt(y[0]), 1.0]])
+    s = numpy.linalg.solve(jacobian, f - y)
+    # 2.2 residual: |new - old| / max(|old|, ref) with old = 1 = ref.
+    return {"y1": abs(s[0]), "y2": abs(s[1])}
