@@ -1,6 +1,7 @@
 """Aerodynamic discipline: cruise polar and maximum lift of a wing (SPECIFICATIONS §2.6).
 
-Wraps the functions of :mod:`mdo.aircraft.aero.drag` and :mod:`mdo.aircraft.aero.highlift` behind
+Wraps the functions of :mod:`mdo.aircraft.aero.drag`, :mod:`mdo.aircraft.aero.highlift` and
+:mod:`mdo.aircraft.aero.buffet` behind
 the :class:`mdo.core.discipline.Discipline` contract. The constructor loads the reference files
 once and keeps only frozen dataclasses, so the instance can be pickled for parallel evaluation.
 Derivatives are left to finite differences in the core (the chain contains a root search).
@@ -11,6 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import get_args
 
+from mdo.aircraft.aero.buffet import BuffetSeed, BuffetWing, buffet_cl
 from mdo.aircraft.aero.drag import (
     AirframeAero,
     DragFactorFits,
@@ -57,6 +59,7 @@ _OUTPUTS: tuple[Variable, ...] = (
     Variable("cl_max_clean", "1", ref=1.3),
     Variable("cl_max_takeoff", "1", ref=2.0),
     Variable("cl_max_landing", "1", ref=2.7),
+    Variable("cl_buffet", "1", ref=0.9),
 )
 
 
@@ -68,8 +71,9 @@ class AeroDiscipline(Discipline):
     ``cl_cruise``. Outputs: ``cd0`` (:class:`~mdo.aircraft.aero.drag.ZeroLiftDrag` total),
     ``oswald``, ``mach_dd`` (at ``thickness_mean`` and ``cl_cruise``), ``cd_wave``, ``cd``,
     ``lift_to_drag`` (``cl_cruise / cd``), ``cl_max_clean``, ``cl_max_takeoff`` and
-    ``cl_max_landing`` (in ``takeoff_config`` and ``landing_config``). ``ValueError`` of the
-    geometry and aerodynamic functions propagates unchanged.
+    ``cl_max_landing`` (in ``takeoff_config`` and ``landing_config``), ``cl_buffet`` (1.0 g
+    buffet-onset C_L at ``mach_cruise``, :func:`~mdo.aircraft.aero.buffet.buffet_cl` from the A320
+    FCOM seed). ``ValueError`` of the geometry and aerodynamic functions propagates unchanged.
 
     Parameters
     ----------
@@ -138,6 +142,11 @@ class AeroDiscipline(Discipline):
         )
         self.fits: DragFactorFits = DragFactorFits.from_reference(datcom)
         self.high_lift: HighLiftModel = calibrate_high_lift(identity_tree, design_data)
+        self.buffet_seed: BuffetSeed = BuffetSeed.from_reference(design_data, identity_tree)
+        # Tip t/c moves in proportion to the design mean t/c (step spec #73, Decisions).
+        self.tip_to_mean_thickness: float = float(
+            identity_tree.wing.thickness_tip_nd / identity_tree.wing.thickness_mean_nd
+        )
         # The tails are class A: their wetted areas do not depend on the design wing or engine,
         # so the reference wing and the engine's own fan give the airframe data once.
         w = identity_tree.wing
@@ -161,11 +170,11 @@ class AeroDiscipline(Discipline):
 
     @property
     def outputs(self) -> tuple[Variable, ...]:
-        """Polar terms, cruise C_D and L/D, and the three C_L,max."""
+        """Polar terms, cruise C_D and L/D, the three C_L,max and the buffet-onset C_L."""
         return _OUTPUTS
 
     def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
-        """Return the cruise polar and the maximum lift coefficients at ``inputs``."""
+        """Return the cruise polar, the maximum and the buffet-onset lift coefficients."""
         design_wing = wing(
             float(inputs["wing_area_m2"]),
             float(inputs["aspect_ratio"]),
@@ -205,4 +214,9 @@ class AeroDiscipline(Discipline):
             "cl_max_clean": cl_max(self.high_lift, design_wing, None),
             "cl_max_takeoff": cl_max(self.high_lift, design_wing, self.takeoff_config),
             "cl_max_landing": cl_max(self.high_lift, design_wing, self.landing_config),
+            "cl_buffet": buffet_cl(
+                self.buffet_seed,
+                BuffetWing.from_wing(design_wing, self.tip_to_mean_thickness),
+                mach,
+            ),
         }

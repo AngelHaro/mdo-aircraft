@@ -280,7 +280,9 @@ and $R_{WB}$, nacelles on the inlet-lip thickness) times a calibration factor $k
 factor (Nita–Scholz), drag-divergence Mach by Torenbeek eq. 7-38 with a calibrated $M^*$ and wave
 drag by the Lock form of AAF tema 5, $C_D$, $L/D$; $C_{L,max}$ clean and per high-lift configuration
 by AAF tema 13 with one lumped factor per configuration calibrated on the A320 VS1g stall speeds.
-Buffet-onset $C_L(M)$ is designed and built in its own step. Methods and decisions:
+Buffet-onset $C_L(M)$ at 1.0 g by the Bérard–Isikveren (2009) transfer of the A320 FCOM
+buffet-onset curve as seed (sweep and tip-thickness factors; output `cl_buffet` at the cruise
+Mach). Methods and decisions:
 `docs/knowledge/spec/2.6-aerodynamics.md`.
 
 **Rules.** Nacelle drag enters only through the nacelle wetted area and its form factor (the lip
@@ -288,7 +290,8 @@ thickness rule of primer §4.1); no hidden nacelle penalty elsewhere.
 
 **Source and status.** Built in #22 (`src/mdo/aircraft/aero/`): A320 cruise $C_{D0}$ 0.01713
 inside AAF's 0.014–0.020, $e$ 0.833, approach speed within 0.2 % of the Airbus AC (ceo).
-Primer §4; order-of-magnitude checks in primer Table 4. Buffet onset open.
+Primer §4; order-of-magnitude checks in primer Table 4. Buffet onset built in #73: the A320
+target returns the FCOM chart (C_LB 0.832 at M 0.78).
 
 ### Weights
 **Purpose.** Empty weight and its split, so that wing and engine changes are paid for correctly.
