@@ -349,6 +349,156 @@ def test_newton_singular_raises() -> None:
     assert Newton(pair(0.5)).solve({}).converged
 
 
+def test_newton_fd_fallback_regular_pair() -> None:
+    # On a well-conditioned pair (k = 0.5, cond(J) = 3) the FD fallback meets the 1e-9 of the
+    # spec's P1 criterion; the stiff pair (cond(J) = 79) needs 1e-8 (test_newton_fd_fallback).
+    analytic = Newton(pair(0.5)).solve({})
+    fd = Newton(pair(0.5, AffineFD)).solve({})
+    assert fd.iterations == analytic.iterations == 2
+    for name in ("a", "b", "f"):
+        assert fd.values[name] == pytest.approx(analytic.values[name], rel=1e-9)
+    assert fd.n_evaluations["da"] > analytic.n_evaluations["da"]
+
+
+class Returns2(Affine):
+    """``Affine`` whose ``compute_partials`` returns a fixed mapping."""
+
+    def __init__(self, partials: dict, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)
+        self._partials = partials
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict:
+        """Return the fixed mapping."""
+        return self._partials
+
+
+@pytest.mark.parametrize(
+    ("partials", "fragment"),
+    [
+        ({("a", "q"): numpy.ones((1, 1))}, "not a declared"),
+        ({("z", "b"): numpy.ones((1, 1))}, "not a declared"),
+        ({("a", "b"): numpy.array([[numpy.nan]])}, "not finite"),
+        ({("a", "b"): numpy.array([[numpy.inf]])}, "not finite"),
+    ],
+)
+def test_partials_rejected(partials: dict, fragment: str) -> None:
+    problem = Problem(
+        [Returns2(partials, "a", {"b": K}, 1.0, name="da"), Affine("b", {"a": K}, 2.0, name="db")],
+        [],
+        Objective("a"),
+    )
+    for solver in (Newton, Broyden):
+        with pytest.raises(DisciplineEvaluationError, match=fragment) as caught:
+            solver(problem).solve({})
+        assert caught.value.discipline == "da"
+    # Control: the declared, finite partial of the same discipline is accepted.
+    good = Problem(
+        [
+            Returns2({("a", "b"): numpy.array([[K]])}, "a", {"b": K}, 1.0, name="da"),
+            Affine("b", {"a": K}, 2.0, name="db"),
+        ],
+        [],
+        Objective("a"),
+    )
+    assert Newton(good).solve({}).values["a"] == pytest.approx(A_EXACT, rel=1e-9)
+
+
+class Linear(Discipline):
+    """``out = constant + matrix @ inp`` on array variables; partials optional."""
+
+    def __init__(
+        self, out: str, inp: str, matrix: numpy.ndarray, constant: numpy.ndarray, analytic: bool
+    ) -> None:
+        super().__init__(name=f"d{out}")
+        self._matrix, self._constant, self._analytic = matrix, constant, analytic
+        self._in = Variable(inp, "1", shape=(matrix.shape[1],))
+        self._out = Variable(out, "1", shape=(matrix.shape[0],))
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """The array input."""
+        return (self._in,)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """The array output."""
+        return (self._out,)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``constant + matrix @ inp``."""
+        return {self._out.name: self._constant + self._matrix @ inputs[self._in.name]}
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict | None:
+        """Return ``matrix`` if analytic, else ``None``."""
+        if not self._analytic:
+            return None
+        return {(self._out.name, self._in.name): self._matrix}
+
+
+@pytest.mark.parametrize("analytic", [True, False])
+@pytest.mark.parametrize("solver", [Newton, Broyden])
+def test_array_couplings(solver: type, analytic: bool) -> None:
+    # v (2,) = c + M w, w (3,) = d + N v: the linear solution is v = (I - M N)^-1 (c + M d).
+    m = numpy.array([[0.3, -0.2, 0.1], [0.4, 0.0, -0.5]])
+    n = numpy.array([[0.2, 0.1], [-0.3, 0.6], [0.5, -0.4]])
+    c, d = numpy.array([1.0, -2.0]), numpy.array([0.5, 3.0, -1.0])
+    v = numpy.linalg.solve(numpy.eye(2) - m @ n, c + m @ d)
+    w = d + n @ v
+    problem = Problem(
+        [Linear("v", "w", m, c, analytic), Linear("w", "v", n, d, analytic), SumOf("v")],
+        [],
+        Objective("s"),
+    )
+    result = solver(problem).solve({})
+    assert result.values["v"] == pytest.approx(v, rel=1e-9 if analytic else 1e-8)
+    assert result.values["w"] == pytest.approx(w, rel=1e-9 if analytic else 1e-8)
+    # Same iterates as Gauss-Seidel's fixed point.
+    gs = GaussSeidel(problem).solve({})
+    assert result.values["v"] == pytest.approx(gs.values["v"], rel=1e-7)
+    assert result.iterations == 2
+    # FD: one extra call per element of the internal-coupling input (w: 3, v: 2) per Jacobian;
+    # Newton builds one per iteration, Broyden one (B_0).
+    jacobians = result.iterations if solver is Newton else 1
+    calls = result.iterations + (0 if solver is Newton else 1)
+    extra = (3, 2) if not analytic else (0, 0)
+    assert result.n_evaluations["dv"] == calls + jacobians * extra[0]
+    assert result.n_evaluations["dw"] == calls + jacobians * extra[1]
+
+
+class SumOf(Discipline):
+    """Scalar ``s = sum(v)`` of a (2,) array, a feed-forward objective."""
+
+    def __init__(self, inp: str) -> None:
+        super().__init__(name="dsum")
+        self._in = Variable(inp, "1", shape=(2,))
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """The (2,) array."""
+        return (self._in,)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """``s``."""
+        return (Variable("s", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the sum."""
+        return {"s": float(numpy.sum(inputs[self._in.name]))}
+
+
+def test_sellar_dis2_partials_at_zero() -> None:
+    # sqrt(|y1|) has no derivative at y1 = 0: SellarDis2 returns None there (FD in the core).
+    z = numpy.array([5.0, 2.0])
+    assert SellarDis2().compute_partials({"z": z, "y1": 0.0}) is None
+    # Control: both signs of y1 give the analytic partial sign(y1) * 0.5 / sqrt(|y1|).
+    for y1 in (4.0, -4.0):
+        partials = SellarDis2().compute_partials({"z": z, "y1": y1})
+        assert partials[("y2", "y1")] == pytest.approx(
+            numpy.array([[numpy.sign(y1) * 0.25]]), rel=1e-15
+        )
+
+
 def test_broyden_stiff_pair() -> None:
     result = Broyden(stiff_pair()).solve({})
     # B_0 is the exact Jacobian of the linear pair: the first step is exact, the second s = 0
