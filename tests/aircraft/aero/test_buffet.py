@@ -248,3 +248,28 @@ def test_discipline_cl_buffet(trees, seed):
         assert abs(forward - backward) / abs(forward) < 1e-4, (variable, forward, backward)
         off_knot = central(variable, (1e-4, 1e-5, 1e-6), mach_cruise=0.77)
         assert spread(off_knot) < 1e-5, (variable, off_knot)
+
+
+def test_fractional_factor_limits_and_degrees():
+    """Limit cases of eqs. 17a-17b and the degrees of Phi_L, by hand.
+
+    With the 2-D tip t/c and camber kept equal (3-D values scaled by cos L1 / cos L0), only Phi_L
+    acts: it is 1 at the alpha root M_2D 0.40002. With the sweep kept, a tip t/c change acts only
+    through Phi_t/c: 1 at the omega root 0.67937. At M_2D 0.6 the paper sweeps (31.6424 ->
+    25.1513 deg, dL -0.20514) give by hand alpha = -0.1024 + 0.6**2.4872 = 0.17828, weight
+    316.424 / 317.424 = 0.99685, Phi_L = (1 - 0.99685 * 0.20514)**0.17828 = 0.96004; with L in
+    radians the weight would be 0.8467 and Phi_L 0.9666, so 1e-4 catches the unit.
+    """
+    seed_wing = PAPER_SEED
+    ratio = math.cos(sweep_tmax_rad(PAPER_TARGET)) / math.cos(sweep_tmax_rad(seed_wing))
+    sweep_only = dataclasses.replace(
+        PAPER_TARGET,
+        tip_thickness_ratio=seed_wing.tip_thickness_ratio * ratio,
+        tip_camber=seed_wing.tip_camber * ratio,
+    )
+    assert fractional_factor(0.40002, seed_wing, sweep_only) == pytest.approx(1.0, abs=1e-5)
+    assert fractional_factor(0.6, seed_wing, sweep_only) == pytest.approx(0.96004, abs=1e-4)
+    thicker = dataclasses.replace(seed_wing, tip_thickness_ratio=0.130)
+    assert fractional_factor(0.67937, seed_wing, thicker) == pytest.approx(1.0, abs=1e-4)
+    assert fractional_factor(0.75, seed_wing, thicker) < 1.0  # thicker tip buffets earlier
+    assert fractional_factor(0.6, seed_wing, seed_wing) == 1.0
