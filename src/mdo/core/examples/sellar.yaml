@@ -1,0 +1,15 @@
+name: sellar                                   # optional, default: file stem
+disciplines:                                   # execution order
+  - class: "mdo.core.examples.sellar:SellarDis1"   # "<module>:<Class>", imported with importlib
+    name: dis1                                 # optional
+    kwargs: {}                                 # optional, passed to the constructor
+  - class: "mdo.core.examples.sellar:SellarDis2"
+  - class: "mdo.core.examples.sellar:SellarObjective"
+design_variables:
+  - {name: z, lower: [-10.0, 0.0], upper: [10.0, 10.0], initial: [5.0, 2.0]}
+  - {name: x, lower: 0.0, upper: 10.0, initial: 1.0, ref: 1.0}
+objective: {name: f, ref: 1.0, sense: min}
+constraints:
+  - {name: g1, upper: 0.0}
+  - {name: g2, upper: 0.0, source: "Sellar et al. 1996"}
+parameters: {}

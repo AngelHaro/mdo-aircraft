@@ -1,0 +1,8 @@
+disciplines:
+  - {class: "mdo.core.examples.sellar:SellarDis1", name: dis1}
+  - {class: "mdo.core.examples.sellar:SellarDis2"}
+  - {class: "mdo.core.examples.sellar:SellarObjective"}
+design_variables:
+  - {name: z, lower: [-10.0, 0.0], upper: [10.0, 10.0], initial: [5.0, 2.0]}
+  - {name: x, lower: 0.0, upper: 10.0, initial: 1.0}
+objective: {name: f
