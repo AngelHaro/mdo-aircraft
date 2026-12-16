@@ -27,10 +27,10 @@ Done when: Sellar solved with MDF and IDF, every MDA solver tested. Depends on: 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #8 | design (major) | Core contracts: `Variable`, `Discipline`, `Problem` YAML schema, `OptResult` | #5 | G1 | — | done |
-| #9 | step | Variables, disciplines, Gauss–Seidel and Jacobi MDA with N² feedback report; Sellar MDA test | #8, #6 | G1 | — | open |
-| #10 | step | Broyden and Newton MDA; `MDANotConverged`; convergence diagnostics | #9 | G1 | — | open |
-| #11 | step | MDF driver on SLSQP: scaling, FD step study, multistart, KKT residual and multipliers; Sellar MDF optimum | #9 | G1 | — | open |
-| #12 | step | IDF formulation; Sellar IDF optimum equals MDF | #11 | G1 | — | open |
+| #9 | step | Variables, disciplines, Gauss–Seidel and Jacobi MDA with N² feedback report; Sellar MDA test | #8, #6 | G1 | [plans/9-core-variables-mda.md](plans/9-core-variables-mda.md) | done |
+| #10 | step | Broyden and Newton MDA; `MDANotConverged`; convergence diagnostics | #9 | G1 | [plans/10-newton-broyden-mda.md](plans/10-newton-broyden-mda.md) | done |
+| #11 | step | MDF driver on SLSQP: scaling, FD step study, multistart, KKT residual and multipliers; Sellar MDF optimum | #9 | G1 | [plans/11-mdf-driver.md](plans/11-mdf-driver.md) | done |
+| #12 | step | IDF formulation; Sellar IDF optimum equals MDF | #11 | G1 | [plans/12-idf-driver.md](plans/12-idf-driver.md) | done |
 
 ## S2 · Common, data and geometry (#13)
 
@@ -60,7 +60,7 @@ Done when: each discipline passes its standalone test. Depends on: S2, S3. Touch
 |---|---|---|---|---|---|---|
 | #22 | step | Aerodynamics: build-up, Oswald, wave drag, polar, $C_{L,max}$, buffet onset; primer Table 4 ranges | #16 | G2 | — | open |
 | #23 | step | Weights: OEW split, Raymer wing weight, propulsion group, fixed and remodelled modes | #16, #20 | G2 | — | open |
-| #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | open |
+| #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | done |
 | #25 | step | Mission: Roskam fractions, Breguet cruise, reserves, payload–range A/B/C, $K$, block time | #22, #23, #24 | G2 | — | open |
 | #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet, KS aggregation | #25 | G2 | — | open |
 
