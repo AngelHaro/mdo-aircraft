@@ -290,7 +290,11 @@ class MDF:
         evaluator = self._evaluator()
         u0 = layout.pack({**layout.initial(), **(x0 or {})})
         evaluator.point(u0)
-        step = self._step(evaluator, u0)
+        try:
+            step = self._step(evaluator, u0)
+        except MDANotConverged as error:  # at a point of the step study, not at x0
+            wall_time_s = time.perf_counter() - start
+            return self._failure(evaluator, u0, _Abort(error), math.nan, wall_time_s)
         scheme = self.options.fd_scheme
         n_g = evaluator.n_g
 
@@ -532,6 +536,12 @@ def multistart(
         Results in start order; a start whose MDA fails at the start point itself
         (``MDANotConverged`` from ``run``) is skipped, so the list can be shorter than
         ``n_starts``.
+
+    Raises
+    ------
+    MDANotConverged
+        If the MDA fails at a point of the step study at the initial design: no step can be
+        chosen for the starts (give ``DriverOptions.fd_step`` instead).
     """
     layout = driver._layout
     if driver.step_study is None and driver.options.fd_step is None:

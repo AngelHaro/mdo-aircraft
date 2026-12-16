@@ -17,6 +17,7 @@ from mdo.core import (
     Objective,
     OptResult,
     Problem,
+    ProblemDefinitionError,
     Value,
     Variable,
     fd_step_study,
@@ -301,3 +302,87 @@ def test_mda_failure_at_start() -> None:
     assert all(result.converged is False for result in results)
     assert all("MDANotConverged" in result.message for result in results)
     assert all(result.x["x"] < 0.9 for result in results)
+
+
+class Gentle(Shifted):
+    """Test discipline: ``f = 0.05 (x - 2)**2 + 1e-3 a``, a small first SLSQP step."""
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"f": ...}``."""
+        return {"f": 0.05 * (inputs["x"] - 2.0) ** 2 + 1e-3 * inputs["a"]}
+
+
+def failing_problem(objective: Discipline, initial: float) -> Problem:
+    """Build the problem of :func:`failing_mdf` with another objective discipline and start."""
+    return Problem(
+        [Product("a", "b", 1.0), Product("b", "a", 2.0), objective],
+        [DesignVariable("x", 0.0, 1.5, initial)],
+        Objective("f"),
+    )
+
+
+def test_mda_failure_after_accepted_iterate() -> None:
+    # The gentle objective makes the first step short (x = 0.64, MDA converges) and the second
+    # one long (into x > 0.948, MDA fails): the result is at the accepted iterate.
+    problem = failing_problem(Gentle(), 0.5)
+    result = MDF(problem, GaussSeidel(problem, max_iter=100), DriverOptions(fd_step=1e-8)).run()
+    # Oracle: the iterate after one SLSQP iteration, from a run stopped by maxiter=1.
+    one_step = MDF(
+        problem, GaussSeidel(problem, max_iter=100), DriverOptions(fd_step=1e-8, maxiter=1)
+    ).run()
+    assert one_step.message == "Iteration limit reached"
+    assert result.converged is False
+    assert result.x["x"] == one_step.x["x"]
+    assert 0.5 < result.x["x"] < 0.9
+    assert result.objective == pytest.approx(0.05 * (result.x["x"] - 2.0) ** 2, abs=1e-1)
+    failing = float(result.message.split("{'x': ")[1].split("}")[0])
+    assert failing > 0.9
+
+
+def test_mda_failure_in_step_study() -> None:
+    # The MDA converges at x0 = 0.85 but fails at the study point 0.85 + 0.1 * 1.5 = 1.0: the run
+    # ends at x0, not converged, with no step.
+    problem = failing_problem(Shifted(), 0.5)
+    driver = MDF(problem, GaussSeidel(problem, max_iter=100))
+    result = driver.run({"x": 0.85})
+    assert result.converged is False
+    assert result.message.startswith("MDANotConverged at {'x': 1.0}")
+    assert result.x["x"] == 0.85
+    assert math.isnan(result.fd_step)
+    assert result.kkt_residual == math.inf
+    assert driver.step_study is None
+    # multistart cannot choose a step when the study at the initial design fails: it raises.
+    problem = failing_problem(Shifted(), 0.9)
+    with pytest.raises(MDANotConverged):
+        multistart(MDF(problem, GaussSeidel(problem, max_iter=100)), 3, seed=0)
+
+
+@pytest.mark.parametrize("scheme", ["forward", "central"])
+def test_fd_schemes_and_box(scheme: str) -> None:
+    # f = a**2 + b**2 at a on a bound and b = 0.3 inside, step 0.1 of the range 4 (h = 0.4).
+    # Inward one-sided at a = +-2: (4 - 1.6**2) / 0.4 = 3.6 (a step out of the box would give
+    # 4.4); central at b: exactly 0.6 (a divisor h instead of 2h would give 1.2); forward at b:
+    # 0.6 + h = 1.0.
+    problem = Problem(
+        [Quadratic()],
+        [DesignVariable("a", -2.0, 2.0, 2.0), DesignVariable("b", -2.0, 2.0, 0.3)],
+        Objective("f"),
+        [Constraint("c", lower=1.0)],
+    )
+    driver = MDF(problem, GaussSeidel(problem), DriverOptions(fd_scheme=scheme))
+    expected_b = 0.6 if scheme == "central" else 1.0
+    for a, expected_a in [(2.0, 3.6), (-2.0, -3.6)]:
+        derivatives = fd_step_study(driver, {"a": a, "b": 0.3}, (1e-1,)).derivatives[0]
+        assert derivatives[0] == pytest.approx([expected_a, expected_b], abs=1e-12)
+        assert derivatives[1] == pytest.approx([-1.0, -1.0], abs=1e-12)  # c >= 1: row 1 - c
+    # The central scheme also reaches the analytic optimum of the first analytic case.
+    result = MDF(problem, GaussSeidel(problem), DriverOptions(fd_step=1e-8, fd_scheme=scheme)).run(
+        {"a": 1.5, "b": 1.5}
+    )
+    assert result.converged
+    assert result.multipliers["c:lower"] == pytest.approx(1.0, abs=1e-4)
+
+
+def test_unknown_start_name() -> None:
+    with pytest.raises(ProblemDefinitionError, match="y1"):
+        sellar_mdf(DriverOptions(fd_step=1e-8)).run({"y1": 1.0})

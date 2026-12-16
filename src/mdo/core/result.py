@@ -44,7 +44,8 @@ class OptResult:
     wall_time_s : float
         Wall time of the run.
     fd_step : float
-        Finite-difference step used, as a fraction of each design-variable range.
+        Finite-difference step used, as a fraction of each design-variable range; ``nan`` if the
+        MDA failed during the step study of the run.
     """
 
     formulation: Literal["MDF", "IDF"]
