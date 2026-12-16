@@ -75,6 +75,7 @@ class Returns(Discipline):
         ({"y": float("nan")}, (), "not finite"),
         ({"y": float("inf")}, (), "not finite"),
         ({"y": [1.0, -numpy.inf]}, (2,), "not finite"),
+        ([("y", 1.0)], (), "list"),
     ],
 )
 def test_discipline_output_errors(returned: object, shape: tuple[int, ...], fragment: str) -> None:
@@ -172,6 +173,8 @@ def test_solve_input_errors() -> None:
         GaussSeidel(chain).solve({})
     with pytest.raises(UnitMismatchError, match="'x'"):
         GaussSeidel(chain).solve({"x": [1.0, 2.0]})
+    with pytest.raises(UnitMismatchError, match="'a'"):
+        GaussSeidel(problem).solve({}, guess={"a": [1.0, 2.0]})
     # A guess at the exact solution converges in one iteration.
     exact = GaussSeidel(problem).solve({}, guess={"a": A_EXACT, "b": B_EXACT})
     assert exact.iterations == 1

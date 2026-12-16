@@ -261,14 +261,13 @@ class Problem:
             raise ProblemDefinitionError(f"{what} is not an input of any discipline")
         if dv.name in self._producer:
             raise ProblemDefinitionError(f"{what} is an output of {self._producer[dv.name]!r}")
-        if dv.ref is not None and not (math.isfinite(dv.ref) and dv.ref > 0):
-            raise ProblemDefinitionError(f"{what}: ref must be finite and > 0, got {dv.ref}")
+        ref = None if dv.ref is None else _positive_ref(dv.ref, what)
         lower = self._convert(dv.name, dv.lower, "lower bound")
         upper = self._convert(dv.name, dv.upper, "upper bound")
         initial = self._convert(dv.name, dv.initial, "initial value")
         if not numpy.all(numpy.less(lower, upper)):
             raise ProblemDefinitionError(f"{what}: lower {lower} is not below upper {upper}")
-        return dataclasses.replace(dv, lower=lower, upper=upper, initial=initial)
+        return dataclasses.replace(dv, lower=lower, upper=upper, initial=initial, ref=ref)
 
     def _check_inputs(self) -> None:
         """Every input is exactly one of: a discipline output, a design variable, a parameter."""
@@ -305,9 +304,7 @@ class Problem:
             raise ProblemDefinitionError(f"{what} is not scalar")
         if objective.sense not in ("min", "max"):
             raise ProblemDefinitionError(f"{what}: sense {objective.sense!r} is not min or max")
-        if not (math.isfinite(objective.ref) and objective.ref > 0):
-            raise ProblemDefinitionError(f"{what}: ref must be finite and > 0")
-        return objective
+        return dataclasses.replace(objective, ref=_positive_ref(objective.ref, what))
 
     def _check_constraint(self, constraint: Constraint) -> Constraint:
         """Check that a constraint is on an output and has equals, or upper and/or lower."""
@@ -319,14 +316,13 @@ class Problem:
             raise ProblemDefinitionError(f"{what}: equals excludes upper and lower")
         if constraint.equals is None and not has_bound:
             raise ProblemDefinitionError(f"{what} has neither equals, upper nor lower")
-        if not (math.isfinite(constraint.ref) and constraint.ref > 0):
-            raise ProblemDefinitionError(f"{what}: ref must be finite and > 0")
+        ref = _positive_ref(constraint.ref, what)
         converted = {
             field: self._convert(constraint.name, getattr(constraint, field), f"{field} bound")
             for field in ("upper", "lower", "equals")
             if getattr(constraint, field) is not None
         }
-        return dataclasses.replace(constraint, **converted)
+        return dataclasses.replace(constraint, ref=ref, **converted)
 
     # -- functions seen by the optimiser --------------------------------------------------
 
@@ -483,6 +479,20 @@ def _build_discipline(item: object, where: str) -> Discipline:
         return target(**kwargs)
     except TypeError as error:
         raise ProblemDefinitionError(f"{where}: cannot construct {spec!r}: {error}") from error
+
+
+def _positive_ref(ref: object, what: str) -> float:
+    """Convert a scaling reference to ``float`` and check that it is finite and > 0.
+
+    A YAML ``1e3`` (no dot) is read as a string by YAML 1.1; ``float`` accepts it.
+    """
+    try:
+        value = float(ref)  # type: ignore[arg-type]
+    except (TypeError, ValueError) as error:
+        raise ProblemDefinitionError(f"{what}: ref {ref!r} is not a number") from error
+    if not (math.isfinite(value) and value > 0):
+        raise ProblemDefinitionError(f"{what}: ref must be finite and > 0, got {ref!r}")
+    return value
 
 
 def _unique_names(design_variables: Sequence[DesignVariable]) -> list[DesignVariable]:

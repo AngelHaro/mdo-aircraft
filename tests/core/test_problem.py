@@ -207,6 +207,66 @@ CONSTRUCTION_ERRORS: dict[str, tuple[Callable[[], object], type[Exception], str]
         ProblemDefinitionError,
         "'a'",
     ),
+    "constraint not an output": (
+        lambda: chain(constraints=[Constraint("x", upper=1.0)]),
+        ProblemDefinitionError,
+        "'x'",
+    ),
+    "design variable not an input": (
+        lambda: chain(
+            design_variables=[
+                DesignVariable("x", 0.0, 1.0, 0.5),
+                DesignVariable("q", 0.0, 1.0, 0.5),
+            ]
+        ),
+        ProblemDefinitionError,
+        "'q'",
+    ),
+    "design variable ref zero": (
+        lambda: chain(design_variables=[DesignVariable("x", 0.0, 1.0, 0.5, ref=0.0)]),
+        ProblemDefinitionError,
+        "'x'",
+    ),
+    "design variable ref not a number": (
+        lambda: chain(design_variables=[DesignVariable("x", 0.0, 1.0, 0.5, ref="abc")]),
+        ProblemDefinitionError,
+        "'x'",
+    ),
+    "objective sense": (
+        lambda: chain(objective=Objective("b", sense="maximise")),
+        ProblemDefinitionError,
+        "'b'",
+    ),
+    "objective ref negative": (
+        lambda: chain(objective=Objective("b", ref=-1.0)),
+        ProblemDefinitionError,
+        "'b'",
+    ),
+    "objective ref infinite": (
+        lambda: chain(objective=Objective("b", ref=float("inf"))),
+        ProblemDefinitionError,
+        "'b'",
+    ),
+    "constraint ref zero": (
+        lambda: chain(constraints=[Constraint("a", upper=1.0, ref=0.0)]),
+        ProblemDefinitionError,
+        "'a'",
+    ),
+    "constraint bound wrong shape": (
+        lambda: array_problem(constraints=[Constraint("w", upper=[1.0, 2.0])]),
+        UnitMismatchError,
+        "'w'",
+    ),
+    "parameter not an input": (
+        lambda: chain(parameters={"b": 1.0}),
+        ProblemDefinitionError,
+        "'b'",
+    ),
+    "parameter not a variable": (
+        lambda: chain(parameters={"q": 1.0}),
+        ProblemDefinitionError,
+        "'q'",
+    ),
 }
 
 
@@ -312,6 +372,15 @@ YAML_ERRORS = {
     "bad_duplicate_design_variable.yaml": "'x'",
     "bad_duplicate_key.yaml": "'objective' at line 9",
     "bad_duplicate_key_in_design_variable.yaml": "'lower' at line 6",
+    "bad_missing_objective.yaml": "['objective']",
+    "bad_disciplines_not_list.yaml": "disciplines must be a list",
+    "bad_kwargs_not_mapping.yaml": "kwargs",
+    "bad_kwargs_unknown.yaml": "cannot construct 'mdo.core.examples.sellar:SellarDis1'",
+    "bad_syntax.yaml": "bad_syntax.yaml",
+    "bad_parameters_not_mapping.yaml": "parameters must be a mapping",
+    "bad_objective_ref.yaml": "'abc'",
+    "bad_unhashable_key.yaml": "unhashable key at line 9",
+    "bad_objective_not_mapping.yaml": "objective must be a mapping",
 }
 
 
@@ -348,3 +417,7 @@ def test_from_yaml_sellar() -> None:
         numpy.testing.assert_array_equal(values_file[name], value)
     # Positive control of the bad fixtures; default name is the file stem.
     assert Problem.from_yaml(DATA / "valid_minimal.yaml").name == "valid_minimal"
+    # YAML 1.1 reads 1e3 (no dot) as a string; a ref written so is still a number.
+    exponent = Problem.from_yaml(DATA / "valid_ref_exponent.yaml")
+    assert exponent.objective.ref == 1000.0
+    assert exponent.constraints[0].ref == 10.0
