@@ -11,12 +11,22 @@ from mdo.core.errors import (
     ProblemDefinitionError,
     UnitMismatchError,
 )
-from mdo.core.mda import MDA, GaussSeidel, Jacobi, MDAResult, N2Report, Newton, n2_report
+from mdo.core.mda import (
+    MDA,
+    Broyden,
+    GaussSeidel,
+    Jacobi,
+    MDAResult,
+    N2Report,
+    Newton,
+    n2_report,
+)
 from mdo.core.problem import Constraint, DesignVariable, Objective, Problem
 from mdo.core.variables import Value, Variable
 
 __all__ = [
     "MDA",
+    "Broyden",
     "Constraint",
     "DesignVariable",
     "Discipline",

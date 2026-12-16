@@ -301,6 +301,51 @@ class Newton(MDA):
         return step
 
 
+class Broyden(MDA):
+    """Broyden's "good" quasi-Newton method on ``r(y) = y - F(y)``.
+
+    Before iterating, ``F(y_0)`` and ``B_0 = J(y_0)`` (the Newton Jacobian at the guess) are
+    evaluated. Iteration k solves ``B_k s = -r(y_k)``, sets ``y_{k+1} = y_k + s`` and evaluates
+    ``F(y_{k+1})``; the residual is taken between ``y_k`` and ``y_{k+1}``. Only if the iteration
+    has not converged, the next one first updates
+    ``B_{k+1} = B_k + ((Δr - B_k s) s^T) / (s^T s)`` with ``Δr = r(y_{k+1}) - r(y_k)`` (so a
+    converging step ``s = 0`` never divides by zero). No line search.
+    Broyden (1965), "A class of methods for solving nonlinear simultaneous equations",
+    *Mathematics of Computation* 19(92), 577-593 ("good" update); Martins and Ning,
+    *Engineering Design Optimization* (2021), ch. 3 (equation number to be checked).
+    """
+
+    def _start_block(
+        self,
+        block: Sequence[Discipline],
+        internal: Sequence[str],
+        values: dict[str, Value],
+        evaluate: _Evaluate,
+    ) -> _Step:
+        """Evaluate ``F(y_0)`` and ``B_0``, then return the Broyden iteration of the block."""
+        layout = _Layout(self.problem, internal)
+        y = layout.pack(values)
+        outputs, matrix = _evaluate_block(block, layout, y, values, evaluate, partials=True)
+        residual = y - layout.pack(outputs)
+        pending: tuple[numpy.ndarray, numpy.ndarray] | None = None
+
+        def step() -> tuple[dict[str, Value], dict[str, Value]]:
+            nonlocal y, residual, matrix, pending
+            if pending is not None:
+                s, change = pending
+                matrix = matrix + numpy.outer(change - matrix @ s, s) / (s @ s)
+            s = _solve(matrix, -residual)
+            new = y + s
+            outputs, _ = _evaluate_block(block, layout, new, values, evaluate, partials=False)
+            new_residual = new - layout.pack(outputs)
+            pending = (s, new_residual - residual)
+            old_values, new_values = layout.unpack(y), layout.unpack(new)
+            y, residual = new, new_residual
+            return old_values, new_values
+
+        return step
+
+
 def _fixed_point(
     iterate: Callable[[Sequence[Discipline], dict[str, Value], _Evaluate], None],
     block: Sequence[Discipline],

@@ -6,6 +6,7 @@ import numpy
 import pytest
 
 from mdo.core import (
+    Broyden,
     Constraint,
     DesignVariable,
     Discipline,
@@ -154,3 +155,15 @@ def test_newton_reference() -> None:
     assert newton.iterations < GaussSeidel(sellar_problem()).solve(X_REF).iterations
     # One evaluation per block discipline per iteration (analytic partials, no FD calls).
     assert newton.n_evaluations == {"dis1": 4, "SellarDis2": 4, "SellarObjective": 1}
+
+
+def test_broyden_reference() -> None:
+    broyden = Broyden(sellar_problem()).solve(X_REF)
+    check_reference_state(broyden.values)
+    assert broyden.converged
+    # Iterations from the design-session prototype (spec #10 Validation), tol 1e-8.
+    assert broyden.iterations == 5
+    assert broyden.residual_history[-1] <= 1e-8 < broyden.residual_history[-2]
+    assert broyden.iterations < GaussSeidel(sellar_problem()).solve(X_REF).iterations
+    # F(y_0) and B_0 before iterating, then one F per iteration: iterations + 1.
+    assert broyden.n_evaluations == {"dis1": 6, "SellarDis2": 6, "SellarObjective": 1}

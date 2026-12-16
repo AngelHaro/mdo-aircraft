@@ -6,6 +6,7 @@ import numpy
 import pytest
 
 from mdo.core import (
+    Broyden,
     DesignVariable,
     Discipline,
     DisciplineEvaluationError,
@@ -346,3 +347,71 @@ def test_newton_singular_raises() -> None:
         assert fragment in message
     # Control: the same pair with k = 0.5 is regular and converges.
     assert Newton(pair(0.5)).solve({}).converged
+
+
+def test_broyden_stiff_pair() -> None:
+    result = Broyden(stiff_pair()).solve({})
+    # B_0 is the exact Jacobian of the linear pair: the first step is exact, the second s = 0
+    # converges before the update (which would divide by s^T s = 0).
+    assert result.iterations == 2
+    assert result.residual_history[-1] == 0.0
+    assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-9)
+    assert result.values["b"] == pytest.approx(B_EXACT, rel=1e-9)
+    # F(y_0) once before iterating, then one F per iteration.
+    assert result.n_evaluations == {"da": 3, "db": 3, "obj": 1}
+    # Singular B_0 (k = 1) is reported, as for Newton.
+    with pytest.raises(MDANotConverged, match="singular"):
+        Broyden(pair(1.0)).solve({})
+
+
+def test_gauss_seidel_rate_diagnostic() -> None:
+    result = GaussSeidel(stiff_pair(), max_iter=1000).solve({})
+    # Spec #10 Validation: 306 +- 3 iterations.
+    assert abs(result.iterations - 306) <= 3
+    # The tail ratio of the residuals is the spectral radius of GS on the linear 2-cycle, k**2.
+    ratio = result.residual_history[-1] / result.residual_history[-2]
+    assert ratio == pytest.approx(K**2, abs=1e-3)
+    # The change-based stop underestimates the error by ~ rho / (1 - rho) ~ 19: the last step
+    # is <= 1e-8 but the error against the exact solution is ~1.9e-7, hence 1e-6 here.
+    assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-6)
+    assert abs(result.values["a"] - A_EXACT) / A_EXACT > result.residual_history[-1]
+
+
+@pytest.mark.parametrize("solver", [GaussSeidel, Newton, Broyden])
+def test_not_converged_message(solver: type) -> None:
+    max_iter = 100 if solver is GaussSeidel else 1
+    problem = stiff_pair() if solver is GaussSeidel else sellar_problem()
+    x = {} if solver is GaussSeidel else {"z": [5.0, 2.0], "x": 1.0}
+    with pytest.raises(MDANotConverged) as caught:
+        solver(problem, max_iter=max_iter).solve(x)
+    result = caught.value.result
+    assert result.converged is False
+    assert result.iterations == max_iter
+    message = str(caught.value)
+    block = ("'da'", "'db'") if solver is GaussSeidel else ("'dis1'", "'SellarDis2'")
+    for fragment in (solver.__name__, *block, f"after {max_iter} iterations"):
+        assert fragment in message
+    assert f"residual {result.residual_history[-1]:.3e}" in message
+    # The coupling named is the one with the largest residual element of the last iteration.
+    if solver is GaussSeidel:
+        # e_a = e_b / k after each sweep (test_max_iter_raises): a has the larger step.
+        assert "coupling 'a'" in message
+    else:
+        steps = sellar_first_newton_step()
+        worst = max(steps, key=steps.__getitem__)
+        assert f"coupling {worst!r}" in message
+        assert result.residual_history[-1] == pytest.approx(steps[worst], rel=1e-12)
+
+
+def sellar_first_newton_step() -> dict[str, float]:
+    """Relative step of each coupling in the first Newton (= Broyden, B_0 = J) iteration.
+
+    Sellar at z = (5, 2), x = 1 from the guess y = (1, 1), written by hand: F1 = 25 + 2 + 1 -
+    0.2 y2, F2 = sqrt(y1) + 7, J = I - dF/dy = [[1, 0.2], [-0.5 / sqrt(y1), 1]].
+    """
+    y = numpy.array([1.0, 1.0])
+    f = numpy.array([28.0 - 0.2 * y[1], numpy.sqrt(y[0]) + 7.0])
+    jacobian = numpy.array([[1.0, 0.2], [-0.5 / numpy.sqrt(y[0]), 1.0]])
+    s = numpy.linalg.solve(jacobian, f - y)
+    # 2.2 residual: |new - old| / max(|old|, ref) with old = 1 = ref.
+    return {"y1": abs(s[0]), "y2": abs(s[1])}
