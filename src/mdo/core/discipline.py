@@ -96,7 +96,10 @@ class Discipline(abc.ABC):
         for variable in self.inputs:
             if variable.name not in inputs:
                 raise KeyError(f"discipline {self.name!r}: missing input {variable.name!r}")
-            local[variable.name] = inputs[variable.name]
+            value = inputs[variable.name]
+            # A copy of every array: a discipline that edits its input in place must not
+            # change the MDA state, the driver's cached points or the problem's parameters.
+            local[variable.name] = value.copy() if isinstance(value, numpy.ndarray) else value
         raw = self.compute(local)
         self.n_evaluations += 1
         if not isinstance(raw, Mapping):
