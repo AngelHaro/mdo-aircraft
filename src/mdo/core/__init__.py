@@ -4,7 +4,7 @@ It knows nothing about aircraft. Contract: ``docs/knowledge/spec/2.2-mdo-core.md
 """
 
 from mdo.core.discipline import Discipline
-from mdo.core.drivers import MDF, DriverOptions, StepStudy, fd_step_study, multistart
+from mdo.core.drivers import IDF, MDF, DriverOptions, StepStudy, fd_step_study, multistart
 from mdo.core.errors import (
     DisciplineEvaluationError,
     MDANotConverged,
@@ -27,6 +27,7 @@ from mdo.core.result import OptResult
 from mdo.core.variables import Value, Variable
 
 __all__ = [
+    "IDF",
     "MDA",
     "MDF",
     "Broyden",

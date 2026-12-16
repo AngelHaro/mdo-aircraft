@@ -6,6 +6,7 @@ import numpy
 import pytest
 
 from mdo.core import (
+    IDF,
     MDF,
     Broyden,
     Constraint,
@@ -238,3 +239,115 @@ def test_multistart_sellar() -> None:
         assert max(result.g) <= 1e-6  # feasibility rule: converged implies feasible rows
         assert max(abs(result.h), default=0.0) <= 1e-6
     assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
+
+
+# IDF of spec #12 Validation (design-session prototype, numpy 2.5.3, scipy 1.18.1): the same
+# optimum, active set and inequality multipliers as MDF, from the YAML start with copies = 1.
+Y2_STAR = 3.75528
+MULTIPLIERS_STAR = {"g1:upper": 0.98684, "z[1]:lb": 0.98159, "x:lb": 0.00623}
+MULTIPLIER_TOL = {"g1:upper": 1e-3, "z[1]:lb": 1e-3, "x:lb": 5e-4}
+
+
+def sellar_idf(options: DriverOptions | None = None) -> IDF:
+    return IDF(Problem.from_yaml(SELLAR_YAML), options or DriverOptions())
+
+
+def test_idf_matches_mdf() -> None:
+    mdf = sellar_mdf().run()
+    driver = sellar_idf()
+    idf = driver.run()
+    assert idf.converged
+    assert idf.formulation == "IDF"
+    assert idf.objective == pytest.approx(mdf.objective, rel=1e-4)
+    assert idf.objective == pytest.approx(3.18339, rel=1e-4)
+    assert idf.x["z"] == pytest.approx(mdf.x["z"], abs=1e-3)
+    assert idf.x["z"] == pytest.approx(Z_STAR, abs=1e-3)
+    assert idf.x["x"] == pytest.approx(mdf.x["x"], abs=1e-3)
+    assert idf.x["x"] == pytest.approx(0.0, abs=1e-3)
+    assert idf.outputs["y1"] == pytest.approx(3.16, abs=1e-3)
+    assert idf.outputs["y2"] == pytest.approx(Y2_STAR, abs=1e-3)
+    # Step study of the prototype: plateau 1e-5…1e-10, chosen 1e-7.
+    assert driver.step_study is not None
+    assert driver.step_study.plateau == (1e-5, 1e-10)
+    assert idf.fd_step == driver.step_study.chosen == 1e-7
+    # No MDA: each discipline once per point, so the three counts are equal.
+    assert idf.n_mda_iterations == 0
+    assert set(idf.n_evaluations) == {"dis1", "SellarDis2", "SellarObjective"}
+    assert len(set(idf.n_evaluations.values())) == 1
+    assert idf.n_evaluations["dis1"] > 0
+
+
+def test_idf_consistency_and_multipliers() -> None:
+    mdf = sellar_mdf().run()
+    idf = sellar_idf().run()
+    assert idf.h.shape == (2,)  # consistency rows y1:cons, y2:cons (Sellar has no h rows)
+    assert max(abs(idf.h)) <= 1e-6
+    assert set(idf.active) == set(mdf.active) == set(MULTIPLIERS_STAR)
+    # Multipliers are sensitivities of the same optimum: equal to MDF's (spec #12 Validation).
+    for label, expected in MULTIPLIERS_STAR.items():
+        tolerance = MULTIPLIER_TOL[label]
+        assert idf.multipliers[label] == pytest.approx(expected, abs=tolerance), label
+        assert idf.multipliers[label] == pytest.approx(mdf.multipliers[label], abs=tolerance)
+    # Consistency multipliers exist (free sign, not asserted); every other label is inactive.
+    assert {"y1:cons", "y2:cons"} <= set(idf.multipliers)
+    for label, value in idf.multipliers.items():
+        if label not in MULTIPLIERS_STAR and not label.endswith(":cons"):
+            assert value == 0.0, label
+    assert idf.kkt_residual <= 1e-6
+
+
+INTERIOR_F = 4.1307589  # second local optimum (spec #11/#12 Validation)
+
+
+def test_idf_interior_optimum() -> None:
+    # Non-vertex optimum (only g1 active): the KKT residual measures stationarity here.
+    result = sellar_idf().run({"z": [-6.251, 1.577], "x": 8.352})
+    assert result.converged
+    assert result.objective == pytest.approx(INTERIOR_F, abs=1e-6)
+    assert result.x["z"] == pytest.approx((-1.71714, 0.13846), abs=1e-3)
+    assert result.x["x"] == pytest.approx(0.11276, abs=1e-3)
+    assert result.outputs["y1"] == pytest.approx(3.16, abs=1e-3)
+    assert result.outputs["y2"] == pytest.approx(0.19895, abs=1e-3)
+    assert set(result.active) == {"g1:upper"}
+    assert result.multipliers["g1:upper"] == pytest.approx(1.00767, abs=1e-3)
+    assert result.kkt_residual <= 1e-6
+    assert max(abs(result.h)) <= 1e-6
+
+
+def test_idf_multistart() -> None:
+    driver = sellar_idf()
+    results = multistart(driver, n_starts=10, seed=0)
+    assert driver.step_study is not None
+    assert driver.step_study.chosen == 1e-7
+    assert len(results) == 10
+    for result in results:
+        # Every start reaches one of the two optima, feasible, with SLSQP success.
+        assert min(abs(result.objective - F_STAR), abs(result.objective - INTERIOR_F)) <= 1e-6
+        assert result.message.startswith("Optimization terminated successfully")
+        assert max(result.g) <= 1e-6
+        assert max(abs(result.h)) <= 1e-6
+    # Data fact (2.2 §Drivers, IDF): SLSQP with ftol 1e-10 stops start 10 (z = (-8.72, 4.35),
+    # x = 2.36) at the interior optimum with a KKT residual of 1.03e-6, just above KKT_TOL, so it
+    # may be not converged, and only by that margin; every other start converges.
+    assert all(result.converged for result in results[:9])
+    if not results[9].converged:
+        assert abs(results[9].objective - INTERIOR_F) <= 1e-6
+        assert results[9].kkt_residual <= 2e-6
+    assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
+
+
+def test_mdf_idf_evaluation_report() -> None:
+    # Learning output for #41: discipline calls of the whole run from the YAML start, step study
+    # included in both (default options).
+    problem = Problem.from_yaml(SELLAR_YAML)
+    mdf = MDF(problem, GaussSeidel(problem)).run()
+    idf = sellar_idf().run()
+    print(f"MDF n_evaluations: {mdf.n_evaluations} (MDA iterations {mdf.n_mda_iterations})")
+    print(f"IDF n_evaluations: {idf.n_evaluations}")
+    assert mdf.converged and idf.converged
+    assert idf.n_evaluations["dis1"] < mdf.n_evaluations["dis1"]
+    assert (
+        idf.n_evaluations["dis1"]
+        == idf.n_evaluations["SellarDis2"]
+        == idf.n_evaluations["SellarObjective"]
+    )

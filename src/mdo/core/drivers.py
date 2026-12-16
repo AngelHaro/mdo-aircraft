@@ -1,11 +1,12 @@
-"""Optimisation drivers: MDF on SLSQP with finite-difference gradients and an optimality report.
+"""Optimisation drivers: MDF and IDF on SLSQP with finite-difference gradients and a KKT report.
 
 The optimiser sees the scaled problem of contract 2.2 §Problem: design vector ``x / ref``, scaled
 objective and rows. Gradients are forward (or central) finite differences of every row together,
-with a step given as a fraction of each design-variable range. At the final point the driver
-recomputes the gradients and reports the active set, the Lagrange multipliers (non-negative least
-squares on the KKT stationarity condition, primer §8 "Condiciones de optimalidad y
-multiplicadores") and the KKT residual.
+with a step given as a fraction of each variable range. At the final point the driver recomputes
+the gradients and reports the active set, the Lagrange multipliers (non-negative least squares on
+the KKT stationarity condition, primer §8 "Condiciones de optimalidad y multiplicadores") and the
+KKT residual. MDF solves the MDA at every point; IDF adds a copy of every coupling to the vector
+and closes the loop with consistency equality rows (primer §8, MDF and IDF).
 """
 
 from __future__ import annotations
@@ -49,9 +50,10 @@ class StepStudy:
     Parameters
     ----------
     steps : tuple[float, ...]
-        Steps, fractions of each design-variable range, decreasing.
+        Steps, fractions of each variable range, decreasing.
     derivatives : numpy.ndarray
-        Shape ``(n_steps, n_rows, n_u)``: scaled ``d(row)/d(u)`` of the rows ``[f, g..., h...]``.
+        Shape ``(n_steps, n_rows, n_u)``: scaled ``d(row)/d(u)`` of the rows ``[f, g..., h...]``
+        (IDF: ``h`` includes the consistency rows and ``u`` the copies).
     plateau : tuple[float, float] or None
         ``(largest, smallest)`` step of the plateau; ``None`` if no consecutive pair agrees.
     chosen : float
@@ -75,7 +77,7 @@ class DriverOptions:
     maxiter : int
         SLSQP iteration limit.
     fd_step : float or None
-        Finite-difference step as a fraction of each design-variable range; ``None``: chosen by
+        Finite-difference step as a fraction of each variable range; ``None``: chosen by
         :func:`fd_step_study` on the plateau.
     fd_scheme : {"forward", "central"}
         Finite-difference scheme.
@@ -91,69 +93,121 @@ class DriverOptions:
 
 
 class _Layout:
-    """Flattening and scaling of the design variables (contract 2.2 §Problem, scaling).
+    """Flattening and scaling of the optimiser vector (contract 2.2 §Problem, scaling).
 
     ``u = x / ref`` with the design variables in ``Problem.design_variables`` order, arrays in C
-    order; bounds scaled the same way.
+    order; bounds scaled the same way. With ``copies`` (IDF), one copy per name of
+    ``Problem.couplings`` follows, scaled by its ``Variable.ref``, bounded by the ``Variable``'s
+    ``lower``/``upper`` (infinite when absent).
     """
 
-    def __init__(self, problem: Problem) -> None:
+    def __init__(self, problem: Problem, copies: bool = False) -> None:
         self.problem = problem
+        self.copies = copies
         self.names: list[str] = []
         self.shapes: list[tuple[int, ...]] = []
         self.slices: list[slice] = []
         refs: list[numpy.ndarray] = []
         lower: list[numpy.ndarray] = []
         upper: list[numpy.ndarray] = []
-        self.bound_labels: list[tuple[str, str]] = []
+        unit_range: list[numpy.ndarray] = []  # True: FD range taken as ref (scaled range 1)
+        self.bound_labels: list[tuple[str | None, str | None]] = []
+        entries = [
+            (
+                dv.name,
+                dv.ref if dv.ref is not None else problem.variables[dv.name].ref,
+                dv.lower,
+                dv.upper,
+            )
+            for dv in problem.design_variables
+        ]
+        self.n_design = len(entries)
+        if copies:
+            for name in problem.couplings:
+                variable = problem.variables[name]
+                low = -math.inf if variable.lower is None else variable.lower
+                high = math.inf if variable.upper is None else variable.upper
+                entries.append((name, variable.ref, low, high))
         start = 0
-        for dv in problem.design_variables:
-            shape = problem.variables[dv.name].shape
-            ref = dv.ref if dv.ref is not None else problem.variables[dv.name].ref
+        for k, (name, ref, low, high) in enumerate(entries):
+            shape = problem.variables[name].shape
             size = math.prod(shape)
-            self.names.append(dv.name)
+            self.names.append(name)
             self.shapes.append(shape)
             self.slices.append(slice(start, start + size))
             start += size
             refs.append(numpy.full(size, float(ref)))
-            lower.append(numpy.ravel(dv.lower).astype(float))
-            upper.append(numpy.ravel(dv.upper).astype(float))
-            elements = [dv.name] if shape == () else [f"{dv.name}[{i}]" for i in range(size)]
-            self.bound_labels += [(f"{e}:lb", f"{e}:ub") for e in elements]
+            low = numpy.broadcast_to(numpy.asarray(low, dtype=float), shape).ravel()
+            high = numpy.broadcast_to(numpy.asarray(high, dtype=float), shape).ravel()
+            lower.append(low)
+            upper.append(high)
+            design = k < self.n_design
+            finite = numpy.isfinite(low) & numpy.isfinite(high)
+            unit_range.append(numpy.zeros(size, bool) if design else ~finite)
+            elements = [name] if shape == () else [f"{name}[{i}]" for i in range(size)]
+            self.bound_labels += [
+                (
+                    f"{e}:lb" if design or numpy.isfinite(lo) else None,
+                    f"{e}:ub" if design or numpy.isfinite(hi) else None,
+                )
+                for e, lo, hi in zip(elements, low, high, strict=True)
+            ]
+            if k + 1 == self.n_design:
+                self.design_size = start
+        if self.n_design == 0:
+            self.design_size = 0
         self.ref = numpy.concatenate(refs)
-        self.lower_x = numpy.concatenate(lower)
-        self.upper_x = numpy.concatenate(upper)
-        self.lower = self.lower_x / self.ref
-        self.upper = self.upper_x / self.ref
+        lower_x = numpy.concatenate(lower)
+        upper_x = numpy.concatenate(upper)
+        self.lower = lower_x / self.ref
+        self.upper = upper_x / self.ref
+        # Scaled FD range: upper - lower, or 1 (range = ref) for a copy without two finite bounds.
+        self.fd_range = numpy.where(numpy.concatenate(unit_range), 1.0, self.upper - self.lower)
+        self.lower_x = lower_x[: self.design_size]  # design box (multistart)
+        self.upper_x = upper_x[: self.design_size]
         self.size = start
 
+    @property
+    def design_names(self) -> list[str]:
+        """Names of the design variables (the vector's first entries)."""
+        return self.names[: self.n_design]
+
     def pack(self, x: Mapping[str, Value]) -> numpy.ndarray:
-        """Scaled vector ``u`` of the design ``x`` (unscaled, every design-variable name)."""
+        """Scaled vector ``u`` of ``x`` (unscaled, every name of the vector)."""
         unknown = sorted(set(x) - set(self.names))
         if unknown:
-            raise ProblemDefinitionError(f"{unknown} in x0 are not design variables")
+            kinds = "design variables or couplings" if self.copies else "design variables"
+            raise ProblemDefinitionError(f"{unknown} in x0 are not {kinds}")
         flat = [numpy.ravel(numpy.asarray(x[name], dtype=float)) for name in self.names]
         return numpy.concatenate(flat) / self.ref
 
     def unpack(self, u: numpy.ndarray) -> dict[str, Value]:
-        """Unscaled design of the scaled vector ``u``."""
-        return self.design(numpy.asarray(u, dtype=float) * self.ref)
+        """Unscaled values of every name of the scaled vector ``u``."""
+        return self._values(numpy.asarray(u, dtype=float) * self.ref, self.names)
 
     def design(self, x: numpy.ndarray) -> dict[str, Value]:
-        """Unscaled design of the flat unscaled vector ``x``."""
+        """Unscaled design of the flat unscaled design vector ``x``."""
+        return self._values(x, self.design_names)
+
+    def _values(self, x: numpy.ndarray, names: list[str]) -> dict[str, Value]:
         return {
             name: _coerce(x[part].reshape(shape) if shape else float(x[part][0]), shape)
-            for name, shape, part in zip(self.names, self.shapes, self.slices, strict=True)
+            for name, shape, part in zip(names, self.shapes, self.slices, strict=False)
         }
 
     def initial(self) -> dict[str, Value]:
-        """Return the problem's initial design."""
-        return {dv.name: dv.initial for dv in self.problem.design_variables}
+        """Return the problem's initial design; copies (IDF) at ``ref * ones``."""
+        values: dict[str, Value] = {dv.name: dv.initial for dv in self.problem.design_variables}
+        for name, shape in zip(self.names, self.shapes, strict=True):
+            if name not in values:
+                ref = self.problem.variables[name].ref
+                values[name] = float(ref) if shape == () else numpy.full(shape, float(ref))
+        return values
 
 
 @dataclass
 class _Point:
-    """Rows ``[f, g..., h...]`` (scaled) and the full MDA state at one scaled point."""
+    """Rows ``[f, g..., h...]`` (scaled) and the state at one scaled point."""
 
     rows: numpy.ndarray
     values: dict[str, Value]
@@ -162,51 +216,41 @@ class _Point:
 class _Evaluator:
     """Memoised evaluation of the scaled rows; counts evaluations and MDA iterations.
 
-    Every distinct ``u`` is solved once, with a cold-start MDA (no guess), so the functions do not
-    depend on the optimiser's history.
+    Subclasses compute one point in ``_solve``; every distinct ``u`` is computed once.
     """
 
-    def __init__(self, problem: Problem, mda: MDA, layout: _Layout) -> None:
+    def __init__(self, problem: Problem, layout: _Layout) -> None:
         self.problem = problem
-        self.mda = mda
         self.layout = layout
-        self.n_g = len(problem.row_labels()[0])
+        self.labels: tuple[tuple[str, ...], tuple[str, ...]] = problem.row_labels()
+        self.n_g = len(self.labels[0])
         self.counts = {discipline.name: 0 for discipline in problem.disciplines}
         self.mda_iterations = 0
         self._points: dict[bytes, _Point] = {}
         self._jacobians: dict[tuple[bytes, float, str], numpy.ndarray] = {}
 
     def point(self, u: numpy.ndarray) -> _Point:
-        """Rows and state at ``u`` (solved once per distinct ``u``)."""
+        """Rows and state at ``u`` (computed once per distinct ``u``)."""
         u = numpy.ascontiguousarray(u, dtype=float)
         key = u.tobytes()
         cached = self._points.get(key)
         if cached is not None:
             return cached
-        try:
-            result = self.mda.solve(self.layout.unpack(u))
-        except MDANotConverged as error:
-            failed = error.result
-            self._add_counts(failed.n_evaluations, failed.iterations)
-            raise
-        self._add_counts(result.n_evaluations, result.iterations)
-        f, g, h = self.problem.evaluate_functions(result.values)
-        point = _Point(numpy.concatenate(([f], g, h)), result.values)
+        point = self._solve(u)
         self._points[key] = point
         return point
 
-    def _add_counts(self, n_evaluations: Mapping[str, int], iterations: int) -> None:
-        for name, count in n_evaluations.items():
-            self.counts[name] += count
-        self.mda_iterations += iterations
+    def _solve(self, u: numpy.ndarray) -> _Point:
+        raise NotImplementedError
 
     def jacobian(self, u: numpy.ndarray, step: float, scheme: str) -> numpy.ndarray:
         """Finite-difference Jacobian of every row with respect to ``u``, shape (rows, n_u).
 
         Component step (scaled units) ``h_i = step * (upper_i - lower_i)``, i.e. ``step`` times
-        the range divided by ``ref``. Forward: ``u + h e_i``, or ``u - h e_i`` when the forward
-        point leaves the box (the disciplines may be undefined outside it). Central: both sides,
-        or the inward one-sided difference when one side leaves the box. Primer §8 "Derivadas":
+        the range divided by ``ref``; for an IDF copy without two finite bounds the range is
+        ``ref`` (``h_i = step``). Forward: ``u + h e_i``, or ``u - h e_i`` when the forward point
+        leaves the box (the disciplines may be undefined outside it). Central: both sides, or the
+        inward one-sided difference when one side leaves the box. Primer §8 "Derivadas":
         truncation error O(h) forward, O(h**2) central.
         """
         u = numpy.ascontiguousarray(u, dtype=float)
@@ -218,7 +262,7 @@ class _Evaluator:
         lower, upper = self.layout.lower, self.layout.upper
         jacobian = numpy.empty((base.size, u.size))
         for i in range(u.size):
-            h = step * (upper[i] - lower[i])
+            h = step * self.layout.fd_range[i]
             forward = u[i] + h <= upper[i]
             backward = u[i] - h >= lower[i]
             if scheme == "central" and forward and backward:
@@ -237,39 +281,84 @@ class _Evaluator:
         return self.point(moved).rows
 
 
-class MDF:
-    """Multidisciplinary feasible architecture on SLSQP (primer §8, MDF).
+class _MDFEvaluator(_Evaluator):
+    """MDF point: a cold-start MDA (no guess), so the functions do not depend on the history."""
 
-    Every function evaluation solves the full MDA, cold-started, at the unscaled design.
+    def __init__(self, problem: Problem, mda: MDA, layout: _Layout) -> None:
+        super().__init__(problem, layout)
+        self.mda = mda
 
-    Parameters
-    ----------
-    problem : Problem
-        The problem.
-    mda : MDA
-        The MDA solver of ``problem``.
-    options : DriverOptions
-        Optimiser options.
+    def _solve(self, u: numpy.ndarray) -> _Point:
+        try:
+            result = self.mda.solve(self.layout.unpack(u))
+        except MDANotConverged as error:
+            failed = error.result
+            self._add_counts(failed.n_evaluations, failed.iterations)
+            raise
+        self._add_counts(result.n_evaluations, result.iterations)
+        f, g, h = self.problem.evaluate_functions(result.values)
+        return _Point(numpy.concatenate(([f], g, h)), result.values)
 
-    Attributes
-    ----------
-    step_study : StepStudy or None
-        Set by the first run when ``options.fd_step`` is ``None``; later runs reuse its step.
+    def _add_counts(self, n_evaluations: Mapping[str, int], iterations: int) -> None:
+        for name, count in n_evaluations.items():
+            self.counts[name] += count
+        self.mda_iterations += iterations
+
+
+class _IDFEvaluator(_Evaluator):
+    """IDF point: each discipline once, in order, reading the design, parameters and copies.
+
+    Rows ``[f, g..., h..., consistency...]`` with the consistency rows ``(ŷ - y) / ref`` of every
+    coupling in ``Problem.couplings`` order (primer §8, IDF).
     """
 
-    formulation: Literal["MDF"] = "MDF"
+    def __init__(self, problem: Problem, layout: _Layout) -> None:
+        super().__init__(problem, layout)
+        g_labels, h_labels = self.labels
+        consistency: list[str] = []
+        for name, shape in zip(layout.names, layout.shapes, strict=True):
+            if name in problem.couplings:
+                size = math.prod(shape)
+                elements = [name] if shape == () else [f"{name}[{i}]" for i in range(size)]
+                consistency += [f"{e}:cons" for e in elements]
+        self.labels = (g_labels, (*h_labels, *consistency))
+        self._copies = [
+            (name, part)
+            for name, part in zip(layout.names, layout.slices, strict=True)
+            if name in problem.couplings
+        ]
 
-    def __init__(
-        self, problem: Problem, mda: MDA, options: DriverOptions = DriverOptions()
-    ) -> None:
+    def _solve(self, u: numpy.ndarray) -> _Point:
+        layout = self.layout
+        vector = layout.unpack(u)
+        inputs = {**self.problem.parameters, **vector}  # never a fresh discipline output
+        outputs: dict[str, Value] = {}
+        for discipline in self.problem.disciplines:
+            outputs.update(discipline.evaluate(inputs))
+            self.counts[discipline.name] += 1
+        design = {name: vector[name] for name in layout.design_names}
+        values = {**design, **self.problem.parameters, **outputs}
+        f, g, h = self.problem.evaluate_functions(values)
+        consistency = [
+            u[part] - numpy.ravel(numpy.asarray(outputs[name], dtype=float)) / layout.ref[part]
+            for name, part in self._copies
+        ]
+        return _Point(numpy.concatenate(([f], g, h, *consistency)), values)
+
+
+class _Driver:
+    """SLSQP run, step choice, optimality report and result shared by MDF and IDF."""
+
+    formulation: Literal["MDF", "IDF"]
+
+    def __init__(self, problem: Problem, options: DriverOptions, layout: _Layout) -> None:
         self.problem = problem
-        self.mda = mda
         self.options = options
         self.step_study: StepStudy | None = None
-        self._layout = _Layout(problem)
+        self._layout = layout
 
     def _evaluator(self) -> _Evaluator:
-        return _Evaluator(self.problem, self.mda, self._layout)
+        raise NotImplementedError
 
     def run(self, x0: Mapping[str, Value] | None = None) -> OptResult:
         """Minimise the scaled objective from ``x0``.
@@ -277,8 +366,9 @@ class MDF:
         Parameters
         ----------
         x0 : Mapping[str, Value] or None
-            Start design, unscaled; missing names take the problem's initial value; ``None``: the
-            problem's initial design.
+            Start, unscaled: design variables and, for IDF, couplings (the start of their
+            copies); missing names take the problem's initial value (IDF copies: ``ref * ones``);
+            ``None``: the problem's initial design.
 
         Returns
         -------
@@ -355,7 +445,7 @@ class MDF:
             abort = _Abort(error)
             return self._failure(evaluator, u_final, abort, step, time.perf_counter() - start)
         message = str(res.message)
-        difference = _slsqp_difference(res, report.multipliers, self.problem.row_labels())
+        difference = _slsqp_difference(res, report.multipliers, evaluator.labels)
         if difference is not None and difference > _MULTIPLIER_CHECK_TOL:
             message += f"; multipliers differ from SLSQP by {difference:.3e}"
         tol = self.options.active_tol
@@ -398,7 +488,7 @@ class MDF:
         needs and a partial result must never look valid (spec #11 Decisions).
         """
         error = abort.error
-        failing = {name: _plain(error.result.values[name]) for name in self._layout.names}
+        failing = {name: _plain(error.result.values[name]) for name in self._layout.design_names}
         rows, lower, upper = _active_set(evaluator, u, self.options.active_tol)
         report = _Report(_active_labels(evaluator, rows, lower, upper), {}, math.inf)
         message = f"MDANotConverged at {failing}: {error}"
@@ -414,7 +504,7 @@ class MDF:
         step: float,
         wall_time_s: float,
     ) -> OptResult:
-        """Assemble the ``OptResult`` at the scaled point ``u``."""
+        """Assemble the ``OptResult`` at the scaled point ``u`` (``x``: design variables only)."""
         point = evaluator.point(u)
         g, h = _split(point.rows, evaluator.n_g)
         outputs = {
@@ -422,9 +512,10 @@ class MDF:
             for discipline in self.problem.disciplines
             for variable in discipline.outputs
         }
+        vector = self._layout.unpack(u)
         return OptResult(
-            formulation="MDF",
-            x=self._layout.unpack(u),
+            formulation=self.formulation,
+            x={name: vector[name] for name in self._layout.design_names},
             objective=float(point.values[self.problem.objective.name]),
             outputs=outputs,
             g=g,
@@ -441,8 +532,70 @@ class MDF:
         )
 
 
+class MDF(_Driver):
+    """Multidisciplinary feasible architecture on SLSQP (primer §8, MDF).
+
+    Every function evaluation solves the full MDA, cold-started, at the unscaled design.
+
+    Parameters
+    ----------
+    problem : Problem
+        The problem.
+    mda : MDA
+        The MDA solver of ``problem``.
+    options : DriverOptions
+        Optimiser options.
+
+    Attributes
+    ----------
+    step_study : StepStudy or None
+        Set by the first run when ``options.fd_step`` is ``None``; later runs reuse its step.
+    """
+
+    formulation: Literal["MDF"] = "MDF"
+
+    def __init__(
+        self, problem: Problem, mda: MDA, options: DriverOptions = DriverOptions()
+    ) -> None:
+        super().__init__(problem, options, _Layout(problem))
+        self.mda = mda
+
+    def _evaluator(self) -> _Evaluator:
+        return _MDFEvaluator(self.problem, self.mda, self._layout)
+
+
+class IDF(_Driver):
+    """Individual discipline feasible architecture on SLSQP (primer §8, IDF).
+
+    The vector is ``[u, ŷ]``: the scaled design, then a scaled copy of every coupling of
+    ``Problem.couplings``. Each discipline is evaluated once per point with its coupling inputs
+    taken from the copies, and the equality rows ``(ŷ - y) / ref`` (labels ``"<name>:cons"``)
+    close the loop; no MDA runs. Copies start at ``ref * ones`` unless ``x0`` gives them.
+
+    Parameters
+    ----------
+    problem : Problem
+        The problem.
+    options : DriverOptions
+        Optimiser options.
+
+    Attributes
+    ----------
+    step_study : StepStudy or None
+        Set by the first run when ``options.fd_step`` is ``None``; later runs reuse its step.
+    """
+
+    formulation: Literal["IDF"] = "IDF"
+
+    def __init__(self, problem: Problem, options: DriverOptions = DriverOptions()) -> None:
+        super().__init__(problem, options, _Layout(problem, copies=True))
+
+    def _evaluator(self) -> _Evaluator:
+        return _IDFEvaluator(self.problem, self._layout)
+
+
 def fd_step_study(
-    driver: MDF | IDF,  # noqa: F821 - IDF is added by #12
+    driver: MDF | IDF,
     x: Mapping[str, Value],
     steps: Sequence[float] | None = None,
 ) -> StepStudy:
@@ -459,9 +612,10 @@ def fd_step_study(
     driver : MDF or IDF
         The driver whose functions, scaling and scheme are studied.
     x : Mapping[str, Value]
-        Design, unscaled; missing names take the problem's initial value.
+        Point, unscaled, by the ``x0`` rule of ``run`` (IDF: design variables and couplings,
+        so the columns are the whole vector); missing names take the problem's initial value.
     steps : Sequence[float] or None
-        Steps as fractions of each design-variable range, positive and decreasing; default
+        Steps as fractions of each variable range, positive and decreasing; default
         ``DEFAULT_STUDY_STEPS``.
 
     Returns
@@ -510,7 +664,7 @@ def _study(
 
 
 def multistart(
-    driver: MDF | IDF,  # noqa: F821 - IDF is added by #12
+    driver: MDF | IDF,
     n_starts: int = 10,
     seed: int = 0,
 ) -> list[OptResult]:
@@ -546,7 +700,7 @@ def multistart(
     layout = driver._layout
     if driver.step_study is None and driver.options.fd_step is None:
         driver.step_study = fd_step_study(driver, layout.initial())
-    sampler = qmc.LatinHypercube(d=layout.size, rng=numpy.random.default_rng(seed))
+    sampler = qmc.LatinHypercube(d=layout.design_size, rng=numpy.random.default_rng(seed))
     starts = qmc.scale(sampler.random(n_starts), layout.lower_x, layout.upper_x)
     results = []
     for start in starts:
@@ -597,8 +751,8 @@ def _active_set(
 def _active_labels(
     evaluator: _Evaluator, rows: list[int], lower: list[int], upper: list[int]
 ) -> tuple[str, ...]:
-    g_labels = evaluator.problem.row_labels()[0]
-    bounds = evaluator.layout.bound_labels
+    g_labels = evaluator.labels[0]
+    bounds = evaluator.layout.bound_labels  # an active bound is finite, so its label exists
     return (
         *(g_labels[j] for j in rows),
         *(bounds[i][0] for i in lower),
@@ -636,11 +790,11 @@ def _optimality(
     else:
         solution = numpy.zeros(0)
         residual = float(numpy.max(numpy.abs(grad_f), initial=0.0))
-    g_labels, h_labels = evaluator.problem.row_labels()
+    g_labels, h_labels = evaluator.labels
     multipliers = dict.fromkeys(g_labels, 0.0)
     multipliers |= dict.fromkeys(h_labels, 0.0)
-    for lb, ub in evaluator.layout.bound_labels:
-        multipliers[lb] = multipliers[ub] = 0.0
+    for pair in evaluator.layout.bound_labels:
+        multipliers |= dict.fromkeys((label for label in pair if label is not None), 0.0)
     bounds = evaluator.layout.bound_labels
     k = 0
     for j in rows:
