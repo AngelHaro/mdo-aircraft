@@ -2,8 +2,9 @@
 
 The operating empty weight is a fixed calibrated rest plus the two parts that move with the
 design: the wing (Torenbeek, with the maximum zero-fuel weight as reference weight) and the
-propulsion group. Masses are in kg; Torenbeek's equation is homogeneous in ``W_ref / S``, so it is
-used in kg and m directly.
+propulsion group. Masses are in kg and lengths in m: the constant ``K_W`` is the SI value for
+masses in kg (the equation is not dimensionally homogeneous; ``W_ref / S`` in N/m**2 would change
+the result by g**-0.3).
 """
 
 import math

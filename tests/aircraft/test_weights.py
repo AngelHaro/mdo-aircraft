@@ -367,8 +367,9 @@ def test_discipline_invalid_construction_raises():
     for bad in (0.0, -1.0, math.nan):
         with pytest.raises(ValueError, match="w_rest_kg"):
             WeightsDiscipline("fixed", REFERENCE_DIR, bad)
-    with pytest.raises(ValueError, match="prop_weight_ref_kg"):
-        WeightsDiscipline("remodelled", REFERENCE_DIR, W_REST_KG, prop_weight_ref_kg=None)
+    for bad in (None, 0.0, -1.0, math.nan):
+        with pytest.raises(ValueError, match="prop_weight_ref_kg"):
+            WeightsDiscipline("remodelled", REFERENCE_DIR, W_REST_KG, prop_weight_ref_kg=bad)
     # Controls: the same arguments with the one fault removed construct.
     WeightsDiscipline("fixed", REFERENCE_DIR, W_REST_KG, variant="neo")
     WeightsDiscipline("remodelled", REFERENCE_DIR, W_REST_KG, prop_weight_ref_kg=7000.0)
