@@ -502,9 +502,10 @@ def test_sellar_dis2_partials_at_zero() -> None:
 def test_broyden_stiff_pair() -> None:
     result = Broyden(stiff_pair()).solve({})
     # B_0 is the exact Jacobian of the linear pair: the first step is exact, the second s = 0
-    # converges before the update (which would divide by s^T s = 0).
+    # (to rounding: 0.0 locally, one ulp of a = 1.2e-16 relative with CI's BLAS) converges
+    # before the update (which, at s = 0 exactly, would divide by s^T s = 0).
     assert result.iterations == 2
-    assert result.residual_history[-1] == 0.0
+    assert result.residual_history[-1] <= 1e-15
     assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-9)
     assert result.values["b"] == pytest.approx(B_EXACT, rel=1e-9)
     # F(y_0) once before iterating, then one F per iteration.
