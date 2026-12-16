@@ -294,3 +294,61 @@ def test_idf_consistency_and_multipliers() -> None:
         if label not in MULTIPLIERS_STAR and not label.endswith(":cons"):
             assert value == 0.0, label
     assert idf.kkt_residual <= 1e-6
+
+
+INTERIOR_F = 4.1307589  # second local optimum (spec #11/#12 Validation)
+
+
+def test_idf_interior_optimum() -> None:
+    # Non-vertex optimum (only g1 active): the KKT residual measures stationarity here.
+    result = sellar_idf().run({"z": [-6.251, 1.577], "x": 8.352})
+    assert result.converged
+    assert result.objective == pytest.approx(INTERIOR_F, abs=1e-6)
+    assert result.x["z"] == pytest.approx((-1.71714, 0.13846), abs=1e-3)
+    assert result.x["x"] == pytest.approx(0.11276, abs=1e-3)
+    assert result.outputs["y1"] == pytest.approx(3.16, abs=1e-3)
+    assert result.outputs["y2"] == pytest.approx(0.19895, abs=1e-3)
+    assert set(result.active) == {"g1:upper"}
+    assert result.multipliers["g1:upper"] == pytest.approx(1.00767, abs=1e-3)
+    assert result.kkt_residual <= 1e-6
+    assert max(abs(result.h)) <= 1e-6
+
+
+def test_idf_multistart() -> None:
+    driver = sellar_idf()
+    results = multistart(driver, n_starts=10, seed=0)
+    assert driver.step_study is not None
+    assert driver.step_study.chosen == 1e-7
+    assert len(results) == 10
+    for result in results:
+        # Every start reaches one of the two optima, feasible, with SLSQP success.
+        assert min(abs(result.objective - F_STAR), abs(result.objective - INTERIOR_F)) <= 1e-6
+        assert result.message.startswith("Optimization terminated successfully")
+        assert max(result.g) <= 1e-6
+        assert max(abs(result.h)) <= 1e-6
+        # Data fact (spec #12 PR): start 10 (z = (-8.72, 4.35), x = 2.36) ends at the interior
+        # optimum with a forward-FD KKT residual of 1.03e-6 at step 1e-7 (central: 2.3e-7, and
+        # 8.4e-6 / 2.9e-7 at steps 1e-6 / 1e-8: truncation error), just above KKT_TOL. Such a
+        # result is not converged, and only by that margin.
+        if not result.converged:
+            assert abs(result.objective - INTERIOR_F) <= 1e-6
+            assert result.kkt_residual <= 2e-6
+    assert sum(result.converged for result in results) >= 9
+    assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
+
+
+def test_mdf_idf_evaluation_report() -> None:
+    # Learning output for #41: discipline calls of the whole run from the YAML start, step study
+    # included in both (default options).
+    problem = Problem.from_yaml(SELLAR_YAML)
+    mdf = MDF(problem, GaussSeidel(problem)).run()
+    idf = sellar_idf().run()
+    print(f"MDF n_evaluations: {mdf.n_evaluations} (MDA iterations {mdf.n_mda_iterations})")
+    print(f"IDF n_evaluations: {idf.n_evaluations}")
+    assert mdf.converged and idf.converged
+    assert idf.n_evaluations["dis1"] < mdf.n_evaluations["dis1"]
+    assert (
+        idf.n_evaluations["dis1"]
+        == idf.n_evaluations["SellarDis2"]
+        == idf.n_evaluations["SellarObjective"]
+    )
