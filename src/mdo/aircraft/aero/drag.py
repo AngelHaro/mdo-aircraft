@@ -13,7 +13,6 @@ from typing import Any
 
 import numpy as np
 from numpy.polynomial import chebyshev
-from scipy.optimize import brentq
 
 from mdo.aircraft.geometry import (
     Nacelle,
@@ -453,6 +452,7 @@ def oswald_factor(wing: WingGeometry, fuselage_width_m: float) -> float:
 
 
 _MDD_LOWER: float = 0.40  # lower end of the M_DD bracket (step spec #22, Interfaces)
+_MDD_XTOL: float = 1e-12  # bracket width at which the M_DD bisection stops
 
 
 def _torenbeek_thickness(mach: float, cos_sweep: float, mach_prime: float) -> float:
@@ -469,7 +469,8 @@ def drag_divergence_mach(
 
     ``t/c = 0.30/M (1/(M c) - M c)**(1/3) [1 - ((5 + M**2 c**2)/(5 + M'**2 c**2))**3.5]**(2/3)``
     with ``c = cos L_c4`` and ``M' = m_star - cl/(4 c**2)``, solved for M by
-    :func:`scipy.optimize.brentq` on ``[0.40, min(M', 1/c) - 1e-9]``, ``xtol`` 1e-12. t/c is
+    bisection on ``[0.40, min(M', 1/c) - 1e-9]`` down to a bracket of 1e-12 (no
+    ``scipy.optimize`` outside ``studies/`` and the core drivers, SPECIFICATIONS §4). t/c is
     decreasing in M on that bracket and vanishes at M', so the root is unique.
 
     Parameters
@@ -505,15 +506,14 @@ def drag_divergence_mach(
             f"no drag-divergence Mach >= {_MDD_LOWER}: thickness_ratio {thickness_ratio!r} "
             "too large"
         )
-    upper = min(mach_prime, 1.0 / cos_sweep) - 1e-9
-    return float(
-        brentq(
-            lambda m: _torenbeek_thickness(m, cos_sweep, mach_prime) - thickness_ratio,
-            _MDD_LOWER,
-            upper,
-            xtol=1e-12,
-        )
-    )
+    lo, hi = _MDD_LOWER, min(mach_prime, 1.0 / cos_sweep) - 1e-9
+    while hi - lo > _MDD_XTOL:
+        mid = 0.5 * (lo + hi)
+        if _torenbeek_thickness(mid, cos_sweep, mach_prime) > thickness_ratio:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
 
 
 def wave_drag(mach: float, mach_dd: float) -> float:
