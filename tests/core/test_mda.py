@@ -566,3 +566,36 @@ def sellar_first_newton_step() -> dict[str, float]:
     s = numpy.linalg.solve(jacobian, f - y)
     # 2.2 residual: |new - old| / max(|old|, ref) with old = 1 = ref.
     return {"y1": abs(s[0]), "y2": abs(s[1])}
+
+
+class _InPlaceEditor(Discipline):
+    """Writes into its array input before reading it: a badly behaved discipline."""
+
+    inputs = property(lambda self: (Variable("v", "1", shape=(2,)),))
+    outputs = property(lambda self: (Variable("w", "1"),))
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``w = v[0] + v[1]`` after zeroing ``v`` in place."""
+        v = inputs["v"]
+        total = float(v[0] + v[1])
+        v[:] = 0.0  # the in-place edit that must not reach the caller
+        return {"w": total}
+
+
+def test_inputs_are_copies() -> None:
+    # Review of queue B: evaluate passes copies of array inputs, so an in-place edit inside
+    # compute changes neither the caller's state nor the problem's parameters.
+    discipline = _InPlaceEditor()
+    state = {"v": numpy.array([1.0, 2.0])}
+    assert discipline.evaluate(state) == {"w": 3.0}
+    numpy.testing.assert_array_equal(state["v"], [1.0, 2.0])  # control: compute zeroed its copy
+    problem = Problem(
+        [discipline],
+        [],
+        Objective("w"),
+        parameters={"v": [1.0, 2.0]},
+    )
+    first = GaussSeidel(problem).solve({})
+    second = GaussSeidel(problem).solve({})
+    assert first.values["w"] == second.values["w"] == 3.0
+    numpy.testing.assert_array_equal(problem.parameters["v"], [1.0, 2.0])

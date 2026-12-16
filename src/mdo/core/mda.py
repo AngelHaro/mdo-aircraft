@@ -217,7 +217,8 @@ class MDA(abc.ABC):
 class GaussSeidel(MDA):
     """Nonlinear Gauss-Seidel: block disciplines in order, each with the newest values.
 
-    Martins and Ning, *Engineering Design Optimization* (2021), Alg. 13.2.
+    Martins and Ning, *Engineering Design Optimization* (2021), §13.2.5, Alg. 13.2 without its
+    Aitken acceleration step.
     """
 
     def _start_block(
@@ -242,7 +243,7 @@ class Jacobi(MDA):
     """Nonlinear Jacobi: every block discipline with the values from the start of the iteration.
 
     The new outputs are written only after all block disciplines have run.
-    Martins and Ning, *Engineering Design Optimization* (2021), Alg. 13.1.
+    Martins and Ning, *Engineering Design Optimization* (2021), §13.2.5, Alg. 13.1.
     """
 
     def _start_block(
@@ -274,8 +275,8 @@ class Newton(MDA):
     ``y_{k+1} = y_k + s``; the residual is taken between ``y_k`` and ``y_{k+1}``. No line search.
     ``values`` holds the outputs evaluated at the last ``y_k``.
     Newton's method on the coupled residuals: Martins and Ning, *Engineering Design
-    Optimization* (2021), §13.2 (solving coupled numerical models; the algorithm number is to be
-    checked against the book).
+    Optimization* (2021), §13.2.5 "Solving Coupled Numerical Models", subsection "Newton's
+    Method" (Algs. 13.3-13.4 are its hierarchical forms; this is the flat reduced-space case).
     """
 
     def _start_block(
@@ -312,7 +313,7 @@ class Broyden(MDA):
     converging step ``s = 0`` never divides by zero). No line search.
     Broyden (1965), "A class of methods for solving nonlinear simultaneous equations",
     *Mathematics of Computation* 19(92), 577-593 ("good" update); Martins and Ning,
-    *Engineering Design Optimization* (2021), ch. 3 (equation number to be checked).
+    *Engineering Design Optimization* (2021), §13.2.5 and its derivation in Appendix C.1.
     """
 
     def _start_block(
