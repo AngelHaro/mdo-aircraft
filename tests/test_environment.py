@@ -51,3 +51,20 @@ def test_raw_results_are_ignored() -> None:
 )
 def test_result_summaries_are_tracked(relative_path: str) -> None:
     assert _check_ignore(relative_path) == 1
+
+
+# SPECIFICATIONS §4 *Boundaries*: only `studies/` and the `mdo.core` drivers import scipy.optimize.
+_SCIPY_OPTIMIZE_ALLOWED = {Path("src/mdo/core/drivers.py")}
+
+
+def test_scipy_optimize_only_in_core_drivers() -> None:
+    """No module of ``src/`` outside the core drivers imports ``scipy.optimize`` (#22 review)."""
+    offenders = []
+    for path in sorted((REPO_ROOT / "src").rglob("*.py")):
+        relative = path.relative_to(REPO_ROOT)
+        if relative in _SCIPY_OPTIMIZE_ALLOWED:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if "from scipy.optimize" in text or "import scipy.optimize" in text:
+            offenders.append(relative.as_posix())
+    assert offenders == []
