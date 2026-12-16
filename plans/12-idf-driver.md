@@ -3,7 +3,7 @@
 Implementation: S1 · Issue: #12 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.core import Problem, IDF; from mdo.core.examples.sellar import SELLAR_YAML; p = Problem.from_yaml(SELLAR_YAML); r = IDF(p).run(); print(r.converged, r.objective, r.x, r.h, r.n_evaluations)"`
-Status: queued
+Status: done
 
 ## Goal
 The second architecture: IDF. The optimiser also sees copies ŷ of every coupling and closes the
