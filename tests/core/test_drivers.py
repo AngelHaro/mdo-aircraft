@@ -1,0 +1,149 @@
+"""MDF driver: optimality report, counts, labels and negative controls (spec #11 Validation)."""
+
+from collections.abc import Mapping
+
+import pytest
+
+from mdo.core import (
+    MDF,
+    Constraint,
+    DesignVariable,
+    Discipline,
+    DriverOptions,
+    GaussSeidel,
+    Objective,
+    OptResult,
+    Problem,
+    Value,
+    Variable,
+)
+from mdo.core.examples.sellar import SELLAR_YAML
+
+
+def sellar_mdf(options: DriverOptions) -> MDF:
+    problem = Problem.from_yaml(SELLAR_YAML)
+    return MDF(problem, GaussSeidel(problem), options)
+
+
+def check_feasible_if_converged(result: OptResult, active_tol: float = 1e-6) -> None:
+    """Feasibility rule of spec #11: ``converged`` implies feasible scaled rows."""
+    if result.converged:
+        assert max(result.g, default=-1.0) <= active_tol
+        assert max(abs(result.h), default=0.0) <= active_tol
+
+
+def test_early_stop_is_not_converged() -> None:
+    # Negative control: one SLSQP iteration from the YAML start stops far from stationarity
+    # (prototype: KKT residual 5.3).
+    result = sellar_mdf(DriverOptions(fd_step=1e-8, maxiter=1)).run()
+    assert result.converged is False
+    assert result.kkt_residual > 1e-2
+    # Positive control: the same driver with the default iteration limit converges.
+    assert sellar_mdf(DriverOptions(fd_step=1e-8)).run().converged is True
+
+
+def test_counts_and_labels() -> None:
+    problem = Problem.from_yaml(SELLAR_YAML)
+    before = {d.name: d.n_evaluations for d in problem.disciplines}
+    result = MDF(problem, GaussSeidel(problem), DriverOptions(fd_step=1e-8)).run()
+    # Counts per discipline over the run equal the disciplines' own counters.
+    assert result.n_evaluations == {
+        d.name: d.n_evaluations - before[d.name] for d in problem.disciplines
+    }
+    assert all(count > 0 for count in result.n_evaluations.values())
+    # Sellar's cycle is dis1 <-> SellarDis2: one dis1 call per MDA iteration.
+    assert result.n_mda_iterations == result.n_evaluations["dis1"]
+    assert result.wall_time_s > 0.0
+    assert result.formulation == "MDF"
+    assert result.fd_step == 1e-8
+    assert set(result.multipliers) == {
+        "g1:upper",
+        "g2:upper",
+        "z[0]:lb",
+        "z[0]:ub",
+        "z[1]:lb",
+        "z[1]:ub",
+        "x:lb",
+        "x:ub",
+    }
+    assert set(result.outputs) == {"y1", "y2", "f", "g1", "g2"}
+    assert isinstance(result.x["x"], float)
+    assert result.x["z"].shape == (2,)
+    assert result.g.shape == (2,)
+    assert result.h.shape == (0,)
+    assert result.g[0] == pytest.approx(3.16 - result.outputs["y1"], abs=1e-12)
+    assert result.objective == result.outputs["f"]
+    check_feasible_if_converged(result)
+
+
+class Quadratic(Discipline):
+    """Test discipline: ``f = a**2 + b**2``, ``c = a + b`` (no coupling)."""
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Scalars ``a``, ``b``."""
+        return (Variable("a", "1"), Variable("b", "1"))
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Scalars ``f``, ``c``."""
+        return (Variable("f", "1"), Variable("c", "1"))
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"f": ..., "c": ...}``."""
+        a, b = inputs["a"], inputs["b"]
+        return {"f": a**2 + b**2, "c": a + b}
+
+
+# KKT by hand (∇f + Σ λ ∇g − ν_lb e + μ ∇h = 0, ∇f = 2 (a, b), ∇c = (1, 1)):
+# c >= 1: a = b = 0.5, (1, 1) - λ (1, 1) = 0 -> λ = 1;
+# c == 1: same point, (1, 1) + μ (1, 1) = 0 -> μ = -1;
+# c >= 1 with a >= 0.75: a = 0.75, b = 0.25, b-row 0.5 - λ = 0 -> λ = 0.5,
+#   a-row 1.5 - λ - ν = 0 -> ν = 1.
+ANALYTIC_CASES = [
+    (
+        Constraint("c", lower=1.0),
+        -2.0,
+        {"a": 0.5, "b": 0.5, "f": 0.5},
+        {"c:lower"},
+        {"c:lower": 1.0},
+    ),
+    (Constraint("c", equals=1.0), -2.0, {"a": 0.5, "b": 0.5, "f": 0.5}, set(), {"c:eq": -1.0}),
+    (
+        Constraint("c", lower=1.0),
+        0.75,
+        {"a": 0.75, "b": 0.25, "f": 0.625},
+        {"c:lower", "a:lb"},
+        {"c:lower": 0.5, "a:lb": 1.0},
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("constraint", "a_lower", "optimum", "active", "multipliers"), ANALYTIC_CASES
+)
+def test_analytic_multipliers(
+    constraint: Constraint,
+    a_lower: float,
+    optimum: dict[str, float],
+    active: set[str],
+    multipliers: dict[str, float],
+) -> None:
+    problem = Problem(
+        [Quadratic()],
+        [DesignVariable("a", a_lower, 2.0, 1.5), DesignVariable("b", -2.0, 2.0, 1.5)],
+        Objective("f"),
+        [constraint],
+    )
+    result = MDF(problem, GaussSeidel(problem), DriverOptions(fd_step=1e-8)).run()
+    assert result.converged
+    assert result.kkt_residual <= 1e-6
+    assert result.x["a"] == pytest.approx(optimum["a"], abs=1e-4)
+    assert result.x["b"] == pytest.approx(optimum["b"], abs=1e-4)
+    assert result.objective == pytest.approx(optimum["f"], abs=1e-4)
+    assert set(result.active) == active
+    for label, value in result.multipliers.items():
+        assert value == pytest.approx(multipliers.get(label, 0.0), abs=1e-4), label
+    # Equality sign rule: ours = -λ_scipy, so the cross-check against SLSQP stays silent.
+    assert "multipliers differ" not in result.message
+    check_feasible_if_converged(result)
