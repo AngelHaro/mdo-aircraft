@@ -167,7 +167,8 @@ The *Validation* values stay as written. No download is needed.
 - The GtG example box (n 1.3, M 0.73–0.82) is not used: its red path starts at n ≈ 1.58 and the chart gives C_LB 0.89 at M 0.73. (AH)
 - Free: private helper names; vectorised or scalar evaluation.
 - `test_aero_discipline.py` may only gain `cl_buffet` in an exact list of expected outputs — because a new output of `AeroDiscipline` must not fail #22's variable-table test. (AH, preflight)
-- #73 is launched only after #22 is merged — because #22 creates the `drivers/discipline` files and `AeroDiscipline` that #73 needs. (AH, preflight)
+- #73 is launched only after #22 is merged — because #22 creates `aero/drag.py`, `aero/discipline.py` and `AeroDiscipline`, which #73 extends. (AH, preflight)
+  Not honoured by the queue (16 Dec 2026): Jaro 1.3.0 has no wait-for-merge state and stacked #73 on the #22 branch (PR #80 on PR #77). Consequence handled in review: the #22 review fix was merged into this branch, so #80 is reviewed and merged after #77. (AH-agent)
 - #73 runs independently of #20 and #23 although all edit `SPECIFICATIONS.md` — because each changes only its own subsection (§2.5, §2.6, §2.7); a merge conflict is resolved by keeping both. (AH, preflight)
 
 ## Out of scope
