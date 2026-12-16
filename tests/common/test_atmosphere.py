@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from mdo.common.atmosphere import H_MAX_M, isa
+from mdo.common.atmosphere import H_MAX_M, dynamic_viscosity_pa_s, isa
 
 # U.S. Standard Atmosphere 1976 (NOAA/NASA/USAF), Table I, geopotential altitude:
 # h (m), T (K), p (Pa), rho (kg/m^3), a (m/s).
@@ -68,3 +68,15 @@ def test_array_and_scalar_types() -> None:
 def test_out_of_range_raises(h_m: float | np.ndarray) -> None:
     with pytest.raises(ValueError, match="altitude"):
         isa(h_m)
+
+
+def test_sutherland_viscosity() -> None:
+    """US76 eq. 51: sea level 1.7894e-5 Pa s (US76 Table I); cruise point of step spec #22."""
+    assert dynamic_viscosity_pa_s(288.15) == pytest.approx(1.7894e-5, rel=1e-4)
+    t_cruise_k = isa(10668.0).temperature_K
+    assert t_cruise_k == pytest.approx(218.808, rel=1e-6)
+    assert dynamic_viscosity_pa_s(t_cruise_k) == pytest.approx(1.43345e-5, rel=2e-3)
+    assert dynamic_viscosity_pa_s(300.0) > dynamic_viscosity_pa_s(200.0)  # gas: grows with T
+    for bad in (0.0, -10.0, math.nan, math.inf):
+        with pytest.raises(ValueError, match="temperature_K"):
+            dynamic_viscosity_pa_s(bad)

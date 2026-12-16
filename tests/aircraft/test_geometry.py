@@ -17,8 +17,11 @@ from mdo.aircraft.geometry import (
     calibrate_nacelle_length,
     installation_from_reference,
     nacelle,
+    sweep_at_chord,
+    trapezoid_mac_m,
     wetted_areas,
     wing,
+    wing_strip_area_m2,
 )
 from mdo.common.data import load
 
@@ -247,3 +250,41 @@ def test_tails_and_fuselage_fixed(airbus_ac, engines, calibration, identity, a32
         assert getattr(d_changed, name) == getattr(base, name), name
     # cylinder: diameter and length both scale with D_fan, so the area scales with its square
     assert d_changed.nacelles_m2 == pytest.approx(1.44 * base.nacelles_m2, rel=1e-12)
+
+
+def test_sweep_at_chord_matches_wing(a320_wing):
+    """Public sweep conversion equals the wing's LE, c/4 and c/2 sweeps; 0.35 c of spec #22."""
+    w = a320_wing
+    args = (w.sweep_c4_rad, w.aspect_ratio, w.taper_ratio)
+    assert sweep_at_chord(0.0, *args) == w.sweep_le_rad
+    assert sweep_at_chord(0.5, *args) == w.sweep_c2_rad
+    assert sweep_at_chord(0.25, *args) == pytest.approx(w.sweep_c4_rad, rel=1e-14)
+    assert math.degrees(sweep_at_chord(0.35, *args)) == pytest.approx(23.753, rel=REL)
+
+
+def test_trapezoid_mac_matches_wing(a320_wing):
+    """Trapezoid MAC equals the wing's; a rectangle's MAC is its chord; bad inputs raise."""
+    w = a320_wing
+    assert trapezoid_mac_m(w.area_m2, w.span_m, w.taper_ratio) == pytest.approx(w.mac_m, rel=1e-14)
+    assert trapezoid_mac_m(20.0, 10.0, 1.0) == pytest.approx(2.0, rel=1e-14)
+    # A320 horizontal tail of spec #22 Validation (Jenkinson S 31, b 12.45, taper 0.256)
+    assert trapezoid_mac_m(31.0, 12.45, 0.256) == pytest.approx(2.78119, rel=REL)
+    for args in ((0.0, 10.0, 0.5), (20.0, -1.0, 0.5), (20.0, 10.0, 0.0), (20.0, 10.0, 1.1)):
+        with pytest.raises(ValueError):
+            trapezoid_mac_m(*args)
+
+
+def test_strip_area_full_span_equals_area(a320_wing):
+    """Full span gives S; strips add up; a rectangle strip is chord x width; bad stations raise."""
+    w = a320_wing
+    half_m = w.span_m / 2.0
+    assert wing_strip_area_m2(w, 0.0, half_m) == pytest.approx(w.area_m2, rel=1e-14)
+    inner = wing_strip_area_m2(w, 0.0, 5.0)
+    outer = wing_strip_area_m2(w, 5.0, half_m)
+    assert inner + outer == pytest.approx(w.area_m2, rel=1e-14)
+    assert inner > outer * 5.0 / (half_m - 5.0)  # tapered: inner strips carry more area per m
+    square = dataclasses.replace(w, root_chord_m=2.0, tip_chord_m=2.0)
+    assert wing_strip_area_m2(square, 1.0, 3.0) == pytest.approx(8.0, rel=1e-14)
+    for y_in, y_out in ((-0.1, 1.0), (3.0, 3.0), (4.0, 2.0), (0.0, half_m + 1e-6)):
+        with pytest.raises(ValueError):
+            wing_strip_area_m2(w, y_in, y_out)
