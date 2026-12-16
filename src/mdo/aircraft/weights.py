@@ -7,11 +7,17 @@ used in kg and m directly.
 """
 
 import math
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, get_args
 
 from mdo.aircraft.geometry import AirframeIdentity, WingGeometry, wing
+from mdo.common.data import load
 from mdo.common.units import KG_PER_LB
+from mdo.core.discipline import Discipline
+from mdo.core.variables import Value, Variable
 
 # CS 25.337(b) and CS 25.303 as in the UPM course notes (Mantenimiento y Certificación, 9.3 and
 # "CS 25.303 Factor de seguridad").
@@ -236,3 +242,185 @@ def remodelled_wing(
             hi = mid
     wing_kg = 0.5 * (lo + hi)
     return wing_kg, offset_kg + wing_kg
+
+
+@dataclass(frozen=True)
+class WeightsBreakdown:
+    """Operating empty weight split and characteristic weights, in kg."""
+
+    wing_kg: float
+    propulsion_kg: float  # 2 (engine + nacelle + pylon)
+    rest_kg: float
+    oew_kg: float
+    mzfw_kg: float
+    mlw_kg: float
+    mtow_kg: float | None  # fixed mode: certificate; remodelled: None (from the mission)
+
+
+@dataclass(frozen=True)
+class _CertificateWeights:
+    mtow_kg: float
+    mlw_kg: float
+    mzfw_kg: float
+
+
+_INPUTS: tuple[Variable, ...] = (
+    Variable("wing_area_m2", "m**2", ref=120.0),
+    Variable("aspect_ratio", "1", ref=10.0),
+    Variable("sweep_c4_rad", "rad", ref=0.4),
+    Variable("thickness_mean", "1", ref=0.12),
+    Variable("engine_weight_kg", "kg", ref=3.0e3),
+    Variable("nacelle_weight_kg", "kg", ref=250.0),
+    Variable("pylon_weight_kg", "kg", ref=300.0),
+)
+
+_OUTPUTS_BOTH: tuple[Variable, ...] = (
+    Variable("wing_weight_kg", "kg", ref=8.0e3),
+    Variable("propulsion_weight_kg", "kg", ref=7.0e3),
+    Variable("oew_kg", "kg", ref=4.5e4),
+    Variable("mzfw_kg", "kg", ref=6.0e4),
+    Variable("mlw_kg", "kg", ref=6.5e4),
+)
+_MTOW_OUTPUT = Variable("mtow_kg", "kg", ref=7.5e4)
+
+
+class WeightsDiscipline(Discipline):
+    """OEW split and characteristic weights in the fixed or the remodelled mode.
+
+    Inputs: ``wing_area_m2`` (m**2), ``aspect_ratio``, ``sweep_c4_rad`` (rad),
+    ``thickness_mean`` and, per engine, ``engine_weight_kg``, ``nacelle_weight_kg``,
+    ``pylon_weight_kg`` (kg). Outputs (kg): ``wing_weight_kg``, ``propulsion_weight_kg``,
+    ``oew_kg``, ``mzfw_kg``, ``mlw_kg`` and, in the fixed mode only, ``mtow_kg``.
+
+    - **fixed**: the wing is the A320 reference wing whatever the wing inputs (accepted and
+      ignored); MZFW, MLW and MTOW are ``weights_max`` of the variant file.
+    - **remodelled**: wing and MZFW from :func:`remodelled_wing`; MLW = MZFW + (ceo MLW - ceo MZFW);
+      no MTOW (it comes from the mission). ``variant`` is ignored.
+
+    Both modes: propulsion = 2 (engine + nacelle + pylon); OEW = ``w_rest_kg`` + wing + propulsion.
+    Derivatives are left to finite differences in the core.
+
+    Parameters
+    ----------
+    mode : {"fixed", "remodelled"}
+    reference_dir : str or os.PathLike
+        Directory of ``a320_identity.yaml``, ``a320ceo.yaml`` and ``a320neo.yaml``; a relative
+        path is resolved against the current working directory.
+    w_rest_kg : float
+        OEW minus wing and propulsion group, calibrated on the ceo (#28).
+    variant : {"ceo", "neo"}
+        Certificate weights of the fixed mode.
+    prop_weight_ref_kg : float or None
+        Propulsion group of the ceo (both engines); required in the remodelled mode.
+    name : str or None
+        Discipline name; default: the class name.
+
+    Raises
+    ------
+    ValueError
+        Unknown mode or variant, non-positive ``w_rest_kg``, remodelled mode without
+        ``prop_weight_ref_kg``.
+    """
+
+    def __init__(
+        self,
+        mode: WeightsMode,
+        reference_dir: str | os.PathLike[str],
+        w_rest_kg: float,
+        variant: Variant = "ceo",
+        prop_weight_ref_kg: float | None = None,
+        name: str | None = None,
+    ) -> None:
+        super().__init__(name)
+        if mode not in get_args(WeightsMode):
+            raise ValueError(f"mode must be one of {get_args(WeightsMode)}, got {mode!r}")
+        if variant not in get_args(Variant):
+            raise ValueError(f"variant must be one of {get_args(Variant)}, got {variant!r}")
+        _require_positive("w_rest_kg", w_rest_kg)
+        if mode == "remodelled":
+            if prop_weight_ref_kg is None:
+                raise ValueError("the remodelled mode needs prop_weight_ref_kg")
+            _require_positive("prop_weight_ref_kg", prop_weight_ref_kg)
+        directory = Path(reference_dir)
+        identity = load(directory / "a320_identity.yaml")
+        ceo = load(directory / "a320ceo.yaml")
+        self.mode: WeightsMode = mode
+        self.variant: Variant = variant
+        self.w_rest_kg: float = float(w_rest_kg)
+        self.prop_weight_ref_kg: float | None = (
+            None if prop_weight_ref_kg is None else float(prop_weight_ref_kg)
+        )
+        self.identity: AirframeIdentity = AirframeIdentity.from_reference(identity)
+        self.reference: WingWeightReference = WingWeightReference.from_reference(identity, ceo)
+        self.mlw_margin_kg: float = float(ceo.weights_max.mlw_kg - ceo.weights_max.mzfw_kg)
+        self.certificate: _CertificateWeights | None = None
+        if mode == "fixed":
+            weights = (ceo if variant == "ceo" else load(directory / "a320neo.yaml")).weights_max
+            self.certificate = _CertificateWeights(
+                mtow_kg=float(weights.mtow_kg),
+                mlw_kg=float(weights.mlw_kg),
+                mzfw_kg=float(weights.mzfw_kg),
+            )
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Wing planform, mean thickness and the three per-engine weights."""
+        return _INPUTS
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Wing, propulsion, OEW, MZFW, MLW; MTOW in the fixed mode only."""
+        if self.mode == "fixed":
+            return (*_OUTPUTS_BOTH, _MTOW_OUTPUT)
+        return _OUTPUTS_BOTH
+
+    def breakdown(self, inputs: Mapping[str, Value]) -> WeightsBreakdown:
+        """Return the weights at ``inputs`` (one value per declared input name)."""
+        propulsion_kg = 2.0 * (
+            float(inputs["engine_weight_kg"])
+            + float(inputs["nacelle_weight_kg"])
+            + float(inputs["pylon_weight_kg"])
+        )
+        mtow_kg: float | None
+        if self.certificate is not None:
+            wing_kg = self.reference.wing_weight_kg
+            mzfw_kg = self.certificate.mzfw_kg
+            mlw_kg = self.certificate.mlw_kg
+            mtow_kg = self.certificate.mtow_kg
+        else:
+            assert self.prop_weight_ref_kg is not None  # checked in __init__
+            planform = wing(
+                float(inputs["wing_area_m2"]),
+                float(inputs["aspect_ratio"]),
+                float(inputs["sweep_c4_rad"]),
+                float(inputs["thickness_mean"]),
+                self.identity,
+            )
+            wing_kg, mzfw_kg = remodelled_wing(
+                planform, propulsion_kg, self.prop_weight_ref_kg, self.reference
+            )
+            mlw_kg = mzfw_kg + self.mlw_margin_kg
+            mtow_kg = None
+        return WeightsBreakdown(
+            wing_kg=wing_kg,
+            propulsion_kg=propulsion_kg,
+            rest_kg=self.w_rest_kg,
+            oew_kg=self.w_rest_kg + wing_kg + propulsion_kg,
+            mzfw_kg=mzfw_kg,
+            mlw_kg=mlw_kg,
+            mtow_kg=mtow_kg,
+        )
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the outputs of :meth:`breakdown` at ``inputs``."""
+        weights = self.breakdown(inputs)
+        outputs: dict[str, Value] = {
+            "wing_weight_kg": weights.wing_kg,
+            "propulsion_weight_kg": weights.propulsion_kg,
+            "oew_kg": weights.oew_kg,
+            "mzfw_kg": weights.mzfw_kg,
+            "mlw_kg": weights.mlw_kg,
+        }
+        if weights.mtow_kg is not None:
+            outputs["mtow_kg"] = weights.mtow_kg
+        return outputs

@@ -288,10 +288,13 @@ thickness rule of primer §4.1); no hidden nacelle penalty elsewhere.
 **Purpose.** Empty weight and its split, so that wing and engine changes are paid for correctly.
 
 **Contract.** $w_{OE}=w_{rest}+w_{wing}+w_{prop}$ with $w_{rest}$ fixed from the ceo calibration,
-$w_{wing}$ from Raymer's transport formula (primer eq. 34) scaled to the ceo, $w_{prop}=2\,(W_{eng}
-+W_{nac+pylon})$. Two modes: **fixed** (MTOW, MLW, MZFW from the type certificate) and
-**remodelled** (MTOW follows the design through the snowball of primer eq. 35, bounded by the
-type-certificate range of §1.5).
+$w_{wing}$ from Torenbeek (1976) eq. 8-12 with the maximum zero-fuel weight as reference weight
+and $n_{ult}=1.5\cdot 2.5$ (CS 25.337(b), CS 25.303), $w_{prop}=2\,(W_{eng}+W_{nac}+W_{pylon})$.
+Two modes: **fixed** (the A320 wing for ceo and neo; MTOW, MLW, MZFW from the type certificate of
+the variant) and **remodelled** (the wing follows the design; MZFW = ceo MZFW + the change of wing
+and propulsion weight, solved by bisection, so the A320 structural payload is kept; MLW = MZFW +
+3.5 t; MTOW is a coupling variable from the mission, bounded by the type-certificate range of
+§1.5 as a constraint). Details and validation: `docs/knowledge/spec/2.7-weights.md`.
 
 **Rules.** Only wing and propulsion group vary with the design; everything else is the calibrated
 constant.
