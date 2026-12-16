@@ -3,7 +3,7 @@
 Implementation: S1 · Issue: #10 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.core import Problem, GaussSeidel, Newton, Broyden; from mdo.core.examples.sellar import SELLAR_YAML; p = Problem.from_yaml(SELLAR_YAML); x = {'z': [5.0, 2.0], 'x': 1.0}; print([type(m).__name__ + ' ' + str(m.solve(x).iterations) for m in (GaussSeidel(p), Newton(p), Broyden(p))])"`
-Status: queued
+Status: done
 
 ## Goal
 Add the two derivative-based MDA solvers of 2.2, `Newton` and `Broyden`, on the blocks that #9
