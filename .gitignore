@@ -32,3 +32,6 @@ docs/primer/build/
 .jaro/runs/
 .jaro/state/
 .env
+
+# Copyrighted source documents kept locally next to the notes (AIAA papers, Airbus manuals): never committed
+docs/knowledge/**/*.pdf
