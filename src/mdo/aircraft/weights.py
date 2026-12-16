@@ -1,0 +1,174 @@
+"""Weights: operating empty weight split and characteristic weights (SPECIFICATIONS §2.7).
+
+The operating empty weight is a fixed calibrated rest plus the two parts that move with the
+design: the wing (Torenbeek, with the maximum zero-fuel weight as reference weight) and the
+propulsion group. Masses are in kg; Torenbeek's equation is homogeneous in ``W_ref / S``, so it is
+used in kg and m directly.
+"""
+
+import math
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from mdo.aircraft.geometry import AirframeIdentity, WingGeometry, wing
+from mdo.common.units import KG_PER_LB
+
+# CS 25.337(b) and CS 25.303 as in the UPM course notes (Mantenimiento y Certificación, 9.3 and
+# "CS 25.303 Factor de seguridad").
+N_LIM_MIN: float = 2.5
+N_LIM_MAX: float = 3.8
+SAFETY_FACTOR: float = 1.5
+# Torenbeek, Synthesis of Subsonic Airplane Design (1976) §8.4.1 eq. 8-12, as on AAF tema 14
+# slide 11; constants for aircraft above 5670 kg (Scholz, HAW Aircraft Design ch. 10 eq. 10.6;
+# AeroSandbox torenbeek_weights.mass_wing_simple).
+K_W: float = 6.67e-3
+B_REF_M: float = 1.905
+
+WeightsMode = Literal["fixed", "remodelled"]
+Variant = Literal["ceo", "neo"]
+
+
+def _require_positive(name: str, value: float) -> None:
+    if not (math.isfinite(value) and value > 0.0):
+        raise ValueError(f"{name} must be positive and finite, got {value!r}")
+
+
+def limit_load_factor(mtow_kg: float) -> float:
+    """Positive limit manoeuvring load factor of CS 25.337(b).
+
+    n_lim = min(3.8, max(2.5, 2.1 + 24000 / (W + 10000))), W = MTOW in lb.
+
+    Parameters
+    ----------
+    mtow_kg : float
+        Maximum take-off weight.
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite ``mtow_kg``.
+
+    Examples
+    --------
+    >>> limit_load_factor(78000.0)
+    2.5
+    """
+    _require_positive("mtow_kg", mtow_kg)
+    mtow_lb = mtow_kg / KG_PER_LB
+    formula = 2.1 + 24000.0 / (mtow_lb + 10000.0)  # CS 25.337(b)
+    return min(N_LIM_MAX, max(N_LIM_MIN, formula))
+
+
+def ultimate_load_factor(mtow_kg: float) -> float:
+    """Ultimate load factor: CS 25.303 safety factor times :func:`limit_load_factor`.
+
+    Parameters
+    ----------
+    mtow_kg : float
+        Maximum take-off weight.
+
+    Returns
+    -------
+    float
+    """
+    return SAFETY_FACTOR * limit_load_factor(mtow_kg)
+
+
+def wing_weight_torenbeek_kg(
+    wing: WingGeometry,
+    root_thickness_ratio: float,
+    reference_weight_kg: float,
+    n_ult: float,
+) -> float:
+    """Wing mass by Torenbeek (1976) eq. 8-12, main gear on the wing (factor 1.0).
+
+    W_w = W_ref k_w b_s**0.75 [1 + sqrt(b_ref/b_s)] n_ult**0.55 ((b_s/t_r)/(W_ref/S))**0.30,
+    with b_s = b / cos(sweep_c2) the structural span and t_r = (t/c)_root c_root.
+
+    Parameters
+    ----------
+    wing : WingGeometry
+        Reference trapezoid (span, root chord, half-chord sweep, area).
+    root_thickness_ratio : float
+        (t/c) at the root, as a fraction.
+    reference_weight_kg : float
+        W_ref; the maximum zero-fuel weight in this project.
+    n_ult : float
+        Ultimate load factor.
+
+    Returns
+    -------
+    float
+        Wing mass in kg.
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite thickness ratio, reference weight or load factor.
+    """
+    _require_positive("root_thickness_ratio", root_thickness_ratio)
+    _require_positive("reference_weight_kg", reference_weight_kg)
+    _require_positive("n_ult", n_ult)
+    span_struct_m = wing.span_m / math.cos(wing.sweep_c2_rad)
+    root_thickness_m = root_thickness_ratio * wing.root_chord_m
+    wing_loading = reference_weight_kg / wing.area_m2
+    return (
+        reference_weight_kg
+        * K_W
+        * span_struct_m**0.75
+        * (1.0 + math.sqrt(B_REF_M / span_struct_m))
+        * n_ult**0.55
+        * ((span_struct_m / root_thickness_m) / wing_loading) ** 0.30
+    )
+
+
+@dataclass(frozen=True)
+class WingWeightReference:
+    """The A320 wing weight, computed once from the reference files."""
+
+    wing_weight_kg: float  # Torenbeek on the identity wing, MZFW ceo max, n_ult
+    mzfw_kg: float  # a320ceo weights_max.mzfw_kg
+    root_to_mean_thickness: float  # identity thickness_root / thickness_mean
+    n_ult: float
+
+    @classmethod
+    def from_reference(cls, identity: Any, ceo: Any) -> "WingWeightReference":
+        """From the loaded ``a320_identity.yaml`` and ``a320ceo.yaml``.
+
+        ``n_ult`` is :func:`ultimate_load_factor` at the lower bound of
+        ``class_a.weight_class.mtow_range_kg`` (the largest formula value of the band).
+
+        Parameters
+        ----------
+        identity : Any
+            Loaded ``a320_identity.yaml``.
+        ceo : Any
+            Loaded ``a320ceo.yaml``.
+
+        Returns
+        -------
+        WingWeightReference
+        """
+        w = identity.wing
+        n_ult = ultimate_load_factor(float(identity.class_a.weight_class.mtow_range_kg[0]))
+        ratio = w.thickness_root_nd / w.thickness_mean_nd
+        planform = wing(
+            w.area_m2,
+            w.aspect_ratio_nd,
+            w.sweep_c4_rad,
+            w.thickness_mean_nd,
+            AirframeIdentity.from_reference(identity),
+        )
+        mzfw_kg = float(ceo.weights_max.mzfw_kg)
+        return cls(
+            wing_weight_kg=wing_weight_torenbeek_kg(
+                planform, ratio * w.thickness_mean_nd, mzfw_kg, n_ult
+            ),
+            mzfw_kg=mzfw_kg,
+            root_to_mean_thickness=ratio,
+            n_ult=n_ult,
+        )
