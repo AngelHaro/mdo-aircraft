@@ -4,6 +4,7 @@ Expected values: design session of 16 Dec 2026 (AH), recomputed by hand. Toleran
 unless stated; the remodelled cases are printed to 1e-3 kg.
 """
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from mdo.aircraft.weights import (
     N_LIM_MIN,
     WingWeightReference,
     limit_load_factor,
+    remodelled_wing,
     ultimate_load_factor,
     wing_weight_torenbeek_kg,
 )
@@ -121,3 +123,57 @@ def test_invalid_inputs_raise(a320_wing, bad):
         wing_weight_torenbeek_kg(a320_wing, 0.1515, bad, 3.75)
     with pytest.raises(ValueError, match="n_ult"):
         wing_weight_torenbeek_kg(a320_wing, 0.1515, 62500.0, bad)
+
+
+PROP_REF_KG = 7000.0  # any value: only prop_weight_kg - prop_weight_ref_kg enters
+
+
+def test_remodelled_identity(a320_wing, reference):
+    """The A320 wing with the reference propulsion returns the reference (1e-6 kg)."""
+    wing_kg, mzfw_kg = remodelled_wing(a320_wing, PROP_REF_KG, PROP_REF_KG, reference)
+    assert wing_kg == pytest.approx(reference.wing_weight_kg, abs=1e-6)
+    assert mzfw_kg == pytest.approx(reference.mzfw_kg, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("area_m2", "aspect_ratio", "sweep_c4_deg", "thickness", "delta_prop_kg", "expected"),
+    [
+        (122.4, 9.4, 24.9667, 0.119, 0.0, (7432.426, 62500.000)),
+        (122.4, 9.4, 24.9667, 0.119, 1000.0, (7522.971, 63590.545)),
+        (115.0, 10.0, 24.9667, 0.119, 0.0, (7440.265, 62507.839)),
+        (122.4, 9.4, 27.9667, 0.119, 0.0, (7620.261, 62687.835)),
+        (122.4, 9.4, 24.9667, 0.109, 0.0, (7649.264, 62716.838)),
+        (134.6, 8.6, 24.9667, 0.129, 0.0, (7253.594, 62321.167)),
+    ],
+)
+def test_remodelled_cases(
+    identity, reference, area_m2, aspect_ratio, sweep_c4_deg, thickness, delta_prop_kg, expected
+):
+    """Validation cases (W_w, MZFW), 1e-3 kg; MZFW - W_w moves only with the propulsion."""
+    planform = wing(area_m2, aspect_ratio, math.radians(sweep_c4_deg), thickness, identity)
+    wing_kg, mzfw_kg = remodelled_wing(
+        planform, PROP_REF_KG + delta_prop_kg, PROP_REF_KG, reference
+    )
+    assert wing_kg == pytest.approx(expected[0], abs=1e-3)
+    assert mzfw_kg == pytest.approx(expected[1], abs=1e-3)
+    payload_kg = mzfw_kg - wing_kg - delta_prop_kg
+    assert payload_kg == pytest.approx(reference.mzfw_kg - reference.wing_weight_kg, abs=1e-6)
+
+
+def test_remodelled_snowball_derivative(a320_wing, reference):
+    """Secant of the wing weight over +1 000 kg of propulsion: 0.090545 kg/kg (1e-4 relative)."""
+    base_kg, _ = remodelled_wing(a320_wing, PROP_REF_KG, PROP_REF_KG, reference)
+    heavy_kg, _ = remodelled_wing(a320_wing, PROP_REF_KG + 1000.0, PROP_REF_KG, reference)
+    assert (heavy_kg - base_kg) / 1000.0 == pytest.approx(0.090545, rel=REL)
+
+
+def test_remodelled_not_bracketed_raises(a320_wing, reference):
+    """No positive MZFW in the bracket: ValueError (negative control)."""
+    with pytest.raises(ValueError, match="not bracketed"):
+        remodelled_wing(a320_wing, PROP_REF_KG - 1e6, PROP_REF_KG, reference)
+    # Control: a moderate change of propulsion is bracketed.
+    remodelled_wing(a320_wing, PROP_REF_KG - 1e3, PROP_REF_KG, reference)
+    # A reference whose wing weight puts the root outside [0.3, 3] x W_ref also raises.
+    far = dataclasses.replace(reference, wing_weight_kg=reference.wing_weight_kg / 10.0)
+    with pytest.raises(ValueError, match="not bracketed"):
+        remodelled_wing(a320_wing, PROP_REF_KG, PROP_REF_KG, far)

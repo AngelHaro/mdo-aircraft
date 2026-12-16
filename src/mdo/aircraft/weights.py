@@ -172,3 +172,67 @@ class WingWeightReference:
             root_to_mean_thickness=ratio,
             n_ult=n_ult,
         )
+
+
+_BRACKET = (0.3, 3.0)  # bisection bracket of the wing weight, x ref.wing_weight_kg
+_XTOL_KG = 1e-9
+
+
+def remodelled_wing(
+    wing: WingGeometry,
+    prop_weight_kg: float,
+    prop_weight_ref_kg: float,
+    ref: WingWeightReference,
+) -> tuple[float, float]:
+    """Wing weight and MZFW of a remodelled wing that keeps the A320 structural payload.
+
+    Solves W_w = Torenbeek(wing, MZFW) with
+    MZFW = ref.mzfw_kg + (W_w - ref.wing_weight_kg) + (prop_weight_kg - prop_weight_ref_kg)
+    and (t/c)_root = ref.root_to_mean_thickness * wing.thickness_mean (step spec #23,
+    *Decisions*), by bisection on [0.3, 3] x ref.wing_weight_kg to 1e-9 kg.
+
+    Parameters
+    ----------
+    wing : WingGeometry
+        Reference trapezoid of the design.
+    prop_weight_kg : float
+        Propulsion group of the design (both engines).
+    prop_weight_ref_kg : float
+        Propulsion group of the ceo reference (both engines).
+    ref : WingWeightReference
+
+    Returns
+    -------
+    tuple of float
+        ``(wing_weight_kg, mzfw_kg)``.
+
+    Raises
+    ------
+    ValueError
+        The root is not bracketed (including no positive MZFW in the bracket).
+    """
+    root_ratio = ref.root_to_mean_thickness * wing.thickness_mean
+    offset_kg = ref.mzfw_kg - ref.wing_weight_kg + (prop_weight_kg - prop_weight_ref_kg)
+
+    def residual(wing_kg: float) -> float:
+        return wing_kg - wing_weight_torenbeek_kg(wing, root_ratio, offset_kg + wing_kg, ref.n_ult)
+
+    lo = _BRACKET[0] * ref.wing_weight_kg
+    hi = _BRACKET[1] * ref.wing_weight_kg
+    if not offset_kg + lo > 0.0:  # MZFW grows with W_w: positive at lo means positive everywhere
+        raise ValueError(f"root not bracketed: MZFW {offset_kg + lo!r} kg at the lower end")
+    f_lo = residual(lo)
+    f_hi = residual(hi)
+    if f_lo * f_hi > 0.0:
+        raise ValueError(f"root not bracketed in [{lo!r}, {hi!r}] kg: f = {f_lo!r}, {f_hi!r}")
+    while hi - lo > _XTOL_KG:
+        mid = 0.5 * (lo + hi)
+        if mid in (lo, hi):  # float resolution reached
+            break
+        f_mid = residual(mid)
+        if (f_mid > 0.0) == (f_lo > 0.0):
+            lo, f_lo = mid, f_mid
+        else:
+            hi = mid
+    wing_kg = 0.5 * (lo + hi)
+    return wing_kg, offset_kg + wing_kg
