@@ -3,7 +3,7 @@
 Implementation: S1 · Issue: #9 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.core import Problem, GaussSeidel, n2_report; from mdo.core.examples.sellar import SELLAR_YAML; p = Problem.from_yaml(SELLAR_YAML); r = GaussSeidel(p).solve({'z': [5.0, 2.0], 'x': 1.0}); print(r.iterations, r.values['y1'], r.values['y2'], n2_report(p))"`
-Status: queued
+Status: done
 
 ## Goal
 Create the generic part of `mdo.core` that every later piece stands on: variables with units,
