@@ -12,6 +12,8 @@ import math
 import pathlib
 from collections.abc import Mapping
 
+import numpy
+
 from mdo.core.discipline import Discipline
 from mdo.core.variables import Value, Variable
 
@@ -52,6 +54,15 @@ class SellarDis1(Discipline):
         z = inputs["z"]
         return {"y1": z[0] ** 2 + z[1] + inputs["x"] - _Y2_COEFFICIENT * inputs["y2"]}
 
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict[tuple[str, str], numpy.ndarray]:
+        """``dy1/dz = [[2 z0, 1]]``, ``dy1/dx = [[1]]``, ``dy1/dy2 = [[-0.2]]``."""
+        z = inputs["z"]
+        return {
+            ("y1", "z"): numpy.array([[2.0 * z[0], 1.0]]),
+            ("y1", "x"): numpy.array([[1.0]]),
+            ("y1", "y2"): numpy.array([[-_Y2_COEFFICIENT]]),
+        }
+
 
 class SellarDis2(Discipline):
     """Discipline 2: ``y2 = sqrt(abs(y1)) + z[0] + z[1]``.
@@ -75,6 +86,21 @@ class SellarDis2(Discipline):
         z = inputs["z"]
         return {"y2": math.sqrt(abs(inputs["y1"])) + z[0] + z[1]}
 
+    def compute_partials(
+        self, inputs: Mapping[str, Value]
+    ) -> dict[tuple[str, str], numpy.ndarray] | None:
+        """``dy2/dz = [[1, 1]]``, ``dy2/dy1 = [[sign(y1) * 0.5 / sqrt(|y1|)]]``.
+
+        ``None`` (finite differences) at ``y1 = 0``, where ``sqrt(|y1|)`` has no derivative.
+        """
+        y1 = inputs["y1"]
+        if y1 == 0.0:
+            return None
+        return {
+            ("y2", "z"): numpy.array([[1.0, 1.0]]),
+            ("y2", "y1"): numpy.array([[math.copysign(0.5 / math.sqrt(abs(y1)), y1)]]),
+        }
+
 
 class SellarObjective(Discipline):
     """Objective and constraints: ``f = x**2 + z[1] + y1 + exp(-y2)``, ``g1``, ``g2``."""
@@ -96,4 +122,16 @@ class SellarObjective(Discipline):
             "f": x**2 + z[1] + y1 + math.exp(-y2),
             "g1": _Y1_MIN - y1,
             "g2": y2 - _Y2_MAX,
+        }
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict[tuple[str, str], numpy.ndarray]:
+        """Return the partials of ``f``, ``g1`` and ``g2``; the pairs omitted are zero."""
+        x, y2 = inputs["x"], inputs["y2"]
+        return {
+            ("f", "z"): numpy.array([[0.0, 1.0]]),
+            ("f", "x"): numpy.array([[2.0 * x]]),
+            ("f", "y1"): numpy.array([[1.0]]),
+            ("f", "y2"): numpy.array([[-math.exp(-y2)]]),
+            ("g1", "y1"): numpy.array([[-1.0]]),
+            ("g2", "y2"): numpy.array([[1.0]]),
         }

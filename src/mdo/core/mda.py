@@ -18,11 +18,21 @@ from dataclasses import dataclass
 import numpy
 
 from mdo.core.discipline import Discipline
-from mdo.core.errors import MDANotConverged, ProblemDefinitionError, UnitMismatchError
+from mdo.core.errors import (
+    DisciplineEvaluationError,
+    MDANotConverged,
+    ProblemDefinitionError,
+    UnitMismatchError,
+)
 from mdo.core.problem import Problem
 from mdo.core.variables import Value, _coerce
 
 _Evaluate = Callable[[Discipline, Mapping[str, Value]], dict[str, Value]]
+_Step = Callable[[], tuple[dict[str, Value], dict[str, Value]]]
+
+FD_PARTIALS_REL_STEP: float = 1e-7
+"""Forward finite-difference step of the partials a discipline does not give:
+``h = FD_PARTIALS_REL_STEP * max(|u_i|, ref)``."""
 
 
 @dataclass(frozen=True)
@@ -139,34 +149,54 @@ class MDA(abc.ABC):
                     values[name] = _coerce(
                         variable.ref * numpy.ones(variable.shape), variable.shape
                     )
-            for _ in range(self.max_iter):
-                old = {name: values[name] for name in internal}
-                self._iterate(block, values, evaluate)
-                residuals = {
-                    name: self._residual(name, old[name], values[name]) for name in internal
-                }
-                residual = max(residuals.values())
-                history.append(residual)
-                iterations += 1
-                if residual <= self.tol:
-                    break
-            else:
+            block_names = [discipline.name for discipline in block]
+            try:
+                step = self._start_block(block, internal, values, evaluate)
+                for _ in range(self.max_iter):
+                    old, new = step()
+                    residuals = {
+                        name: self._residual(name, old[name], new[name]) for name in internal
+                    }
+                    residual = max(residuals.values())
+                    history.append(residual)
+                    iterations += 1
+                    if residual <= self.tol:
+                        break
+                else:
+                    result = MDAResult(
+                        dict(values), False, iterations, tuple(history), dict(counts)
+                    )
+                    worst = max(residuals, key=residuals.__getitem__)
+                    raise MDANotConverged(
+                        f"{type(self).__name__} did not converge on block {block_names} "
+                        f"after {self.max_iter} iterations: residual {residual:.3e} > "
+                        f"tol {self.tol:.1e}, largest on coupling {worst!r}",
+                        result,
+                    )
+            except _SingularMatrixError as error:
                 result = MDAResult(dict(values), False, iterations, tuple(history), dict(counts))
-                worst = max(residuals, key=residuals.__getitem__)
                 raise MDANotConverged(
-                    f"{type(self).__name__} did not converge on block "
-                    f"{[discipline.name for discipline in block]} "
-                    f"after {self.max_iter} iterations: "
-                    f"residual {residual:.3e} > tol {self.tol:.1e}, largest on coupling {worst!r}",
+                    f"{type(self).__name__} stopped on block {block_names} at iteration "
+                    f"{iterations + 1}: singular Jacobian ({error})",
                     result,
-                )
+                ) from error
         return MDAResult(values, True, iterations, tuple(history), counts)
 
     @abc.abstractmethod
-    def _iterate(
-        self, block: Sequence[Discipline], values: dict[str, Value], evaluate: _Evaluate
-    ) -> None:
-        """Run one iteration of the block, updating ``values`` in place."""
+    def _start_block(
+        self,
+        block: Sequence[Discipline],
+        internal: Sequence[str],
+        values: dict[str, Value],
+        evaluate: _Evaluate,
+    ) -> _Step:
+        """Prepare an iterated block and return its iteration.
+
+        ``values`` holds the initial internal couplings. Each call of the returned function runs
+        one iteration, keeps ``values`` holding every output from the last call of its
+        discipline, and returns the internal couplings before and after the iteration (the
+        residual is taken between them).
+        """
 
     def _convert(self, name: str, value: object) -> Value:
         """Convert a value of ``x`` or ``guess`` to the variable's value type."""
@@ -190,6 +220,16 @@ class GaussSeidel(MDA):
     Martins and Ning, *Engineering Design Optimization* (2021), Alg. 13.2.
     """
 
+    def _start_block(
+        self,
+        block: Sequence[Discipline],
+        internal: Sequence[str],
+        values: dict[str, Value],
+        evaluate: _Evaluate,
+    ) -> _Step:
+        """Return the fixed-point iteration of the block."""
+        return _fixed_point(self._iterate, block, internal, values, evaluate)
+
     def _iterate(
         self, block: Sequence[Discipline], values: dict[str, Value], evaluate: _Evaluate
     ) -> None:
@@ -205,6 +245,16 @@ class Jacobi(MDA):
     Martins and Ning, *Engineering Design Optimization* (2021), Alg. 13.1.
     """
 
+    def _start_block(
+        self,
+        block: Sequence[Discipline],
+        internal: Sequence[str],
+        values: dict[str, Value],
+        evaluate: _Evaluate,
+    ) -> _Step:
+        """Return the fixed-point iteration of the block."""
+        return _fixed_point(self._iterate, block, internal, values, evaluate)
+
     def _iterate(
         self, block: Sequence[Discipline], values: dict[str, Value], evaluate: _Evaluate
     ) -> None:
@@ -214,6 +264,212 @@ class Jacobi(MDA):
         for discipline in block:
             updates.update(evaluate(discipline, snapshot))
         values.update(updates)
+
+
+class Newton(MDA):
+    """Newton's method on the residual ``r(y) = y - F(y)`` of the block's internal couplings.
+
+    Iteration k evaluates ``F(y_k)`` and ``J(y_k) = I - dF/dy`` (analytic partials, forward
+    finite differences when a discipline gives none), solves ``J s = -r(y_k)`` and sets
+    ``y_{k+1} = y_k + s``; the residual is taken between ``y_k`` and ``y_{k+1}``. No line search.
+    ``values`` holds the outputs evaluated at the last ``y_k``.
+    Newton's method on the coupled residuals: Martins and Ning, *Engineering Design
+    Optimization* (2021), §13.2 (solving coupled numerical models; the algorithm number is to be
+    checked against the book).
+    """
+
+    def _start_block(
+        self,
+        block: Sequence[Discipline],
+        internal: Sequence[str],
+        values: dict[str, Value],
+        evaluate: _Evaluate,
+    ) -> _Step:
+        """Return the Newton iteration of the block."""
+        layout = _Layout(self.problem, internal)
+        y = layout.pack(values)
+
+        def step() -> tuple[dict[str, Value], dict[str, Value]]:
+            nonlocal y
+            outputs, jacobian = _evaluate_block(block, layout, y, values, evaluate, partials=True)
+            residual = y - layout.pack(outputs)
+            new = y + _solve(jacobian, -residual)
+            old_values, new_values = layout.unpack(y), layout.unpack(new)
+            y = new
+            return old_values, new_values
+
+        return step
+
+
+def _fixed_point(
+    iterate: Callable[[Sequence[Discipline], dict[str, Value], _Evaluate], None],
+    block: Sequence[Discipline],
+    internal: Sequence[str],
+    values: dict[str, Value],
+    evaluate: _Evaluate,
+) -> _Step:
+    """Wrap a fixed-point sweep ``iterate`` (updates ``values`` in place) as a block step."""
+
+    def step() -> tuple[dict[str, Value], dict[str, Value]]:
+        old = {name: values[name] for name in internal}
+        iterate(block, values, evaluate)
+        return old, {name: values[name] for name in internal}
+
+    return step
+
+
+class _SingularMatrixError(Exception):
+    """The Newton or Broyden matrix of an iterated block is singular."""
+
+
+def _solve(matrix: numpy.ndarray, rhs: numpy.ndarray) -> numpy.ndarray:
+    """Solve ``matrix @ s = rhs``; a singular matrix raises :class:`_SingularMatrixError`."""
+    try:
+        return numpy.linalg.solve(matrix, rhs)
+    except numpy.linalg.LinAlgError as error:
+        raise _SingularMatrixError(str(error)) from error
+
+
+class _Layout:
+    """Flattening of a block's internal couplings into one vector.
+
+    Couplings in ``Problem.couplings`` order, arrays in C order.
+    """
+
+    def __init__(self, problem: Problem, internal: Sequence[str]) -> None:
+        self.names = [name for name in problem.couplings if name in set(internal)]
+        self.shapes = {name: problem.variables[name].shape for name in self.names}
+        self.refs = {name: problem.variables[name].ref for name in self.names}
+        self.slices: dict[str, slice] = {}
+        start = 0
+        for name in self.names:
+            size = int(numpy.prod(self.shapes[name], dtype=int))
+            self.slices[name] = slice(start, start + size)
+            start += size
+        self.size = start
+
+    def pack(self, values: Mapping[str, Value]) -> numpy.ndarray:
+        """Return the vector of the internal couplings in ``values``."""
+        y = numpy.empty(self.size)
+        for name in self.names:
+            y[self.slices[name]] = numpy.ravel(values[name])
+        return y
+
+    def unpack(self, y: numpy.ndarray) -> dict[str, Value]:
+        """Return the internal couplings of the vector ``y`` as values."""
+        return {
+            name: _coerce(y[self.slices[name]].reshape(self.shapes[name]), self.shapes[name])
+            for name in self.names
+        }
+
+
+def _evaluate_block(
+    block: Sequence[Discipline],
+    layout: _Layout,
+    y: numpy.ndarray,
+    values: dict[str, Value],
+    evaluate: _Evaluate,
+    *,
+    partials: bool,
+) -> tuple[dict[str, Value], numpy.ndarray | None]:
+    """Evaluate ``F(y)`` Jacobi-style and, if asked, ``J(y) = I - dF/dy``.
+
+    Every block discipline runs once on the state with the internal couplings at ``y``; its
+    outputs are written to ``values``. Returns the outputs of the block and the Jacobian (or
+    ``None``).
+    """
+    state = dict(values)
+    state.update(layout.unpack(y))
+    outputs: dict[str, Value] = {}
+    derivatives: dict[tuple[str, str], numpy.ndarray] = {}
+    for discipline in block:
+        result = evaluate(discipline, state)
+        outputs.update(result)
+        if partials:
+            derivatives.update(_partials(discipline, state, result, layout, evaluate))
+    values.update(outputs)
+    if not partials:
+        return outputs, None
+    jacobian = numpy.eye(layout.size)
+    for (output, variable), block_derivative in derivatives.items():
+        jacobian[layout.slices[output], layout.slices[variable]] -= block_derivative
+    return outputs, jacobian
+
+
+def _partials(
+    discipline: Discipline,
+    state: Mapping[str, Value],
+    outputs: Mapping[str, Value],
+    layout: _Layout,
+    evaluate: _Evaluate,
+) -> dict[tuple[str, str], numpy.ndarray]:
+    """Return the partials of internal-coupling outputs wrt internal-coupling inputs.
+
+    ``compute_partials`` when it returns a mapping (shapes checked; missing pairs zero), forward
+    finite differences through ``evaluate`` otherwise, step
+    ``FD_PARTIALS_REL_STEP * max(|u_i|, ref)``.
+
+    Raises
+    ------
+    DisciplineEvaluationError
+        If a returned key is not a declared ``(output, input)`` pair or an array has the wrong
+        shape or is not finite.
+    """
+    sizes = {
+        variable.name: int(numpy.prod(variable.shape, dtype=int))
+        for variable in (*discipline.inputs, *discipline.outputs)
+    }
+    output_names = [v.name for v in discipline.outputs if v.name in layout.slices]
+    input_names = [v.name for v in discipline.inputs if v.name in layout.slices]
+    local = {variable.name: state[variable.name] for variable in discipline.inputs}
+    given = discipline.compute_partials(local)
+    if given is not None:
+        declared_outputs = {v.name for v in discipline.outputs}
+        declared_inputs = {v.name for v in discipline.inputs}
+        checked: dict[tuple[str, str], numpy.ndarray] = {}
+        for key, array in given.items():
+            output, variable = key
+            if output not in declared_outputs or variable not in declared_inputs:
+                raise DisciplineEvaluationError(
+                    discipline.name, f"partial {key} is not a declared (output, input) pair"
+                )
+            expected = (sizes[output], sizes[variable])
+            matrix = numpy.asarray(array, dtype=float)
+            if matrix.shape != expected:
+                raise DisciplineEvaluationError(
+                    discipline.name, f"partial {key} has shape {matrix.shape}, expected {expected}"
+                )
+            if not numpy.all(numpy.isfinite(matrix)):
+                raise DisciplineEvaluationError(discipline.name, f"partial {key} is not finite")
+            checked[key] = matrix
+        return {
+            (output, variable): checked[(output, variable)]
+            for output in output_names
+            for variable in input_names
+            if (output, variable) in checked
+        }
+    derivatives = {
+        (output, variable): numpy.zeros((sizes[output], sizes[variable]))
+        for output in output_names
+        for variable in input_names
+    }
+    for variable in input_names:
+        base = numpy.asarray(state[variable], dtype=float)
+        ref = layout.refs[variable]
+        shape = layout.shapes[variable]
+        for i in range(sizes[variable]):
+            perturbed = base.copy().reshape(-1)
+            step = FD_PARTIALS_REL_STEP * max(abs(perturbed[i]), ref)
+            perturbed[i] += step
+            # The step actually taken after rounding u_i + h (exact in floating point).
+            actual = perturbed[i] - base.reshape(-1)[i]
+            moved = dict(state)
+            moved[variable] = _coerce(perturbed.reshape(shape), shape)
+            result = evaluate(discipline, moved)
+            for output in output_names:
+                difference = numpy.ravel(result[output]) - numpy.ravel(outputs[output])
+                derivatives[(output, variable)][:, i] = difference / actual
+    return derivatives
 
 
 N2_EXHAUSTIVE_MAX: int = 8

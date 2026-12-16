@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+import numpy
+
 from mdo.core.discipline import Discipline
 from mdo.core.variables import Value, Variable
 
@@ -61,3 +63,8 @@ class Affine(Discipline):
         """Return ``{output: constant + sum(c_i * u_i)}``."""
         total = self._constant + sum(c * inputs[key] for key, c in self._coefficients.items())
         return {self._outputs[0].name: total}
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict[tuple[str, str], numpy.ndarray]:
+        """``dy/du_i = [[c_i]]`` for every input."""
+        output = self._outputs[0].name
+        return {(output, key): numpy.array([[c]]) for key, c in self._coefficients.items()}

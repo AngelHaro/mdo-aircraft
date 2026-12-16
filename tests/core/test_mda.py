@@ -13,6 +13,7 @@ from mdo.core import (
     Jacobi,
     MDANotConverged,
     N2Report,
+    Newton,
     Objective,
     Problem,
     ProblemDefinitionError,
@@ -270,3 +271,78 @@ def test_n2_report_reordering() -> None:
     tied = n2_report(reversed_chain(extra=1))
     assert tied.reordered == ("da", "db", "dc", "de0")
     assert tied.feedbacks_reordered == 0
+
+
+def pair(k: float, cls: type[Affine] = Affine) -> Problem:
+    """Build the pair a = 1 + k b, b = 2 + k a with disciplines of class ``cls``, plus ``obj``."""
+    return Problem(
+        [
+            cls("a", {"b": k}, 1.0, name="da"),
+            cls("b", {"a": k}, 2.0, name="db"),
+            Affine("f", {"a": 1.0}, name="obj"),
+        ],
+        [],
+        Objective("f"),
+    )
+
+
+class AffineFD(Affine):
+    """``Affine`` without analytic partials: the core falls back to finite differences."""
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> None:
+        """Return ``None``."""
+        return None
+
+
+class AffineBadShape(Affine):
+    """``Affine`` whose partials have shape (2, 1) where (1, 1) is declared."""
+
+    def compute_partials(self, inputs: Mapping[str, Value]) -> dict:
+        """Return arrays of the wrong shape."""
+        return {(self.outputs[0].name, key): numpy.zeros((2, 1)) for key in inputs}
+
+
+def test_newton_stiff_pair() -> None:
+    result = Newton(stiff_pair()).solve({})
+    # Linear pair: the first Newton step lands on the exact solution, the second is s = 0.
+    assert result.iterations == 2
+    assert result.values["a"] == pytest.approx(A_EXACT, rel=1e-9)
+    assert result.values["b"] == pytest.approx(B_EXACT, rel=1e-9)
+    assert result.values["f"] == pytest.approx(A_EXACT, rel=1e-9)
+    assert result.n_evaluations == {"da": 2, "db": 2, "obj": 1}
+    # Gauss-Seidel needs ~306 iterations on the same pair (test_feed_forward_evaluated_once).
+    assert result.iterations < GaussSeidel(stiff_pair(), max_iter=1000).solve({}).iterations
+
+
+def test_newton_fd_fallback() -> None:
+    analytic = Newton(pair(K)).solve({})
+    fd = Newton(pair(K, AffineFD)).solve({})
+    assert fd.iterations == analytic.iterations == 2
+    # 1e-8 relative (the MDA tol), not 1e-9: the FD Jacobian at the guess a = b = 1 has a
+    # rounding error ~ eps * |F| / h ~ 2e-16 * 2 / 1e-7 ~ 4e-9 per element, so the first step
+    # misses the exact solution by ~6.4e-9 relative (measured), and the second step (6.6e-9,
+    # below tol) stops there. The analytic Newton lands on it to 1e-16.
+    for name in ("a", "b", "f"):
+        assert fd.values[name] == pytest.approx(analytic.values[name], rel=1e-8)
+    # One FD call per internal-coupling input (one scalar each) per iteration.
+    assert fd.n_evaluations == {"da": 4, "db": 4, "obj": 1}
+    assert analytic.n_evaluations == {"da": 2, "db": 2, "obj": 1}
+    # Negative control: partials of the wrong shape are refused.
+    with pytest.raises(DisciplineEvaluationError, match=r"shape \(2, 1\)") as caught:
+        Newton(pair(K, AffineBadShape)).solve({})
+    assert caught.value.discipline == "da"
+
+
+def test_newton_singular_raises() -> None:
+    # k = 1: J = I - dF/dy = [[1, -1], [-1, 1]] is singular.
+    with pytest.raises(MDANotConverged, match="singular") as caught:
+        Newton(pair(1.0)).solve({})
+    result = caught.value.result
+    assert result.converged is False
+    assert result.iterations == 0
+    assert result.n_evaluations == {"da": 1, "db": 1, "obj": 0}
+    message = str(caught.value)
+    for fragment in ("Newton", "'da'", "'db'"):
+        assert fragment in message
+    # Control: the same pair with k = 0.5 is regular and converges.
+    assert Newton(pair(0.5)).solve({}).converged
