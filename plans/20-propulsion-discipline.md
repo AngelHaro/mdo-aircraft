@@ -3,7 +3,7 @@
 Implementation: S3 · Issue: #20 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.propulsion.discipline import PropulsionDiscipline as P; d = P('leap_1a26', 'config/reference/engines.yaml'); print(d.evaluate({'bpr': 11.0, 'thrust_toc_n': 25043.5, 'mach_cruise': 0.78, 'altitude_cruise_m': 10668.0, 'mach_v2': 0.22}))"`
-Status: queued
+Status: done
 
 ## Goal
 The engine as a model with one design variable (BPR): from the top-of-climb (TOC) thrust requirement
