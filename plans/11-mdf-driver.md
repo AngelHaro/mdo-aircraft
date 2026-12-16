@@ -3,7 +3,7 @@
 Implementation: S1 · Issue: #11 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.core import Problem, GaussSeidel, MDF; from mdo.core.examples.sellar import SELLAR_YAML; p = Problem.from_yaml(SELLAR_YAML); r = MDF(p, GaussSeidel(p)).run(); print(r.converged, r.objective, r.x, r.active, r.kkt_residual, r.fd_step)"`
-Status: queued
+Status: done
 
 ## Goal
 The first optimiser of the project: MDF on `scipy.optimize.minimize(method="SLSQP")` with the
