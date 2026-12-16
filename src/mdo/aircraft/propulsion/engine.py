@@ -14,7 +14,18 @@ from typing import Any, get_args
 
 from mdo.aircraft.geometry import EngineName
 from mdo.aircraft.propulsion.cycle import CycleTechnology, design_point
-from mdo.aircraft.propulsion.sizing import fan_diameter_raw_m
+from mdo.aircraft.propulsion.sizing import (
+    corrected_core_flow_kg_s,
+    corrected_flow_kg_s,
+    fan_diameter_raw_m,
+    fan_mass_flow_kg_s,
+)
+from mdo.aircraft.propulsion.weight import (
+    engine_weight_drela_kg,
+    nacelle_weight_drela_kg,
+    pylon_weight_drela_kg,
+)
+from mdo.common.atmosphere import isa
 
 FPR_TOL: float = 1e-10
 """FPR bracket of every ``design_point`` call of this module."""
@@ -150,11 +161,34 @@ def _raw_diameter_m(thrust_n: float, specific_thrust_m_s: float, sizing: SizingC
     )
 
 
+def _weight_factor(engines: Any, name: EngineName, sizing: SizingCondition, k_d: float) -> float:
+    """``k_W = certificate weight / Drela weight`` at the real fan diameter (decision 7 of 2.5).
+
+    The core flow of the real engine inverts the sizing chain: raw diameter ``D_real / k_D`` ->
+    total flow at the sizing condition -> corrected -> ``/(1 + BPR)``.
+    """
+    engine = EngineData.from_reference(engines, name)
+    bpr = getattr(engines, name).bpr_nd
+    mass_flow_kg_s = fan_mass_flow_kg_s(
+        engine.fan_diameter_m / k_d,
+        sizing.mach,
+        sizing.altitude_m,
+        sizing.fan_face_mach,
+        sizing.hub_tip_ratio,
+        sizing.inlet_recovery,
+    )
+    core_kg_s = corrected_flow_kg_s(
+        mass_flow_kg_s, sizing.mach, sizing.altitude_m, sizing.inlet_recovery
+    ) / (1.0 + bpr)
+    return engine.certificate_weight_kg / engine_weight_drela_kg(core_kg_s, engine.opr, bpr, 1.0)
+
+
 def calibrate_propulsion(engines: Any) -> PropulsionCalibration:
     """Calibrate ``k_D``, ``Delta Tt4`` and ``k_W`` of each engine, in that order.
 
     ``k_D = 68.3 in / fan_diameter_raw_m(CFM56 TOC thrust, CFM56 TOC specific thrust)``
-    (2.5-propulsion decision 4).
+    (2.5-propulsion decision 4). ``k_W = certificate weight / engine_weight_drela_kg`` with the
+    core flow of the real fan diameter (2.5-propulsion decision 7).
 
     Parameters
     ----------
@@ -171,8 +205,135 @@ def calibrate_propulsion(engines: Any) -> PropulsionCalibration:
     cfm_toc_n = engines.cfm56_5b4.max_climb.thrust_n
     cfm_toc = _sizing_point(cfm_bpr, cfm, sizing)
     k_d = cfm.fan_diameter_m / _raw_diameter_m(cfm_toc_n, cfm_toc.specific_thrust_m_s, sizing)
+    weight_factors = {
+        name: _weight_factor(engines, name, sizing, k_d) for name in get_args(EngineName)
+    }
     return PropulsionCalibration(
         fan_diameter_factor=k_d,
         takeoff_tt4_increment_K=math.nan,
-        weight_factors={},
+        weight_factors=weight_factors,
+    )
+
+
+@dataclass(frozen=True)
+class EngineSizing:
+    """One sized engine, SI.
+
+    ``engine_weight_kg`` is ``k_W (1 + f_add) W_bare``. Rated thrusts: ``thrust_takeoff_static_n``
+    (sea level ISA, :data:`STATIC_MACH`, take-off rating), ``thrust_v2_n`` (sea level ISA,
+    ``mach_v2``, take-off rating), ``thrust_max_climb_cruise_n`` (cruise point, climb rating).
+    """
+
+    bpr: float
+    thrust_toc_n: float
+    fpr_toc: float
+    mass_flow_toc_kg_s: float
+    core_corrected_flow_kg_s: float
+    fan_diameter_m: float
+    tsfc_cruise_kg_Ns: float
+    fpr_cruise: float
+    engine_weight_kg: float
+    nacelle_weight_kg: float
+    pylon_weight_kg: float
+    thrust_takeoff_static_n: float
+    thrust_v2_n: float
+    thrust_max_climb_cruise_n: float
+
+
+def _check_mach(name: str, mach: float) -> None:
+    if not (math.isfinite(mach) and 0.0 < mach < 1.0):
+        raise ValueError(f"{name} must be in (0, 1), got {mach!r}")
+
+
+def size_engine(
+    bpr: float,
+    thrust_toc_n: float,
+    mach_cruise: float,
+    altitude_cruise_m: float,
+    mach_v2: float,
+    engine: EngineData,
+    sizing: SizingCondition,
+    calibration: PropulsionCalibration,
+) -> EngineSizing:
+    """Size one engine from its TOC thrust: the whole chain of step spec #20.
+
+    Cycle at the sizing condition (climb rating) -> ``m_dot_TOC = F_TOC / Fs`` -> ``D_fan = k_D
+    D_raw`` -> corrected core flow -> Drela engine (times ``k_W``), nacelle and pylon weights;
+    cruise TSFC and FPR from the cycle at the cruise point with the climb-rating ``Tt4``.
+
+    Parameters
+    ----------
+    bpr : float
+        Bypass ratio, > 0.
+    thrust_toc_n : float
+        Required TOC thrust of one engine, N, > 0.
+    mach_cruise, altitude_cruise_m : float
+        Cruise point: Mach number in (0, 1), altitude within the ISA domain.
+    mach_v2 : float
+        Mach number at V2 (sea level ISA), in (0, 1).
+    engine : EngineData
+    sizing : SizingCondition
+    calibration : PropulsionCalibration
+
+    Returns
+    -------
+    EngineSizing
+
+    Raises
+    ------
+    ValueError
+        For ``bpr <= 0``, ``thrust_toc_n <= 0``, a non-finite input, a Mach number outside
+        (0, 1) or an altitude outside the ISA domain.
+    InfeasibleCycleError
+        If the cycle has no feasible FPR at one of the conditions.
+    """
+    if not (math.isfinite(bpr) and bpr > 0.0):
+        raise ValueError(f"bpr must be finite and > 0, got {bpr!r}")
+    if not (math.isfinite(thrust_toc_n) and thrust_toc_n > 0.0):
+        raise ValueError(f"thrust_toc_n must be finite and > 0, got {thrust_toc_n!r}")
+    _check_mach("mach_cruise", mach_cruise)
+    _check_mach("mach_v2", mach_v2)
+    isa(altitude_cruise_m)  # ValueError outside [0, 20000] m
+
+    toc = _sizing_point(bpr, engine, sizing)
+    mass_flow_kg_s = thrust_toc_n / toc.specific_thrust_m_s
+    fan_diameter_m = calibration.fan_diameter_factor * _raw_diameter_m(
+        thrust_toc_n, toc.specific_thrust_m_s, sizing
+    )
+    core_kg_s = corrected_core_flow_kg_s(
+        thrust_toc_n,
+        toc.specific_thrust_m_s,
+        sizing.mach,
+        sizing.altitude_m,
+        bpr,
+        sizing.inlet_recovery,
+    )
+    cruise = design_point(
+        mach_cruise,
+        altitude_cruise_m,
+        bpr,
+        engine.opr,
+        engine.tt4_climb_K,
+        engine.tech,
+        fpr_tol=FPR_TOL,
+    )
+    engine_kg = engine_weight_drela_kg(
+        core_kg_s, engine.opr, bpr, calibration.weight_factors[engine.name]
+    )
+    nacelle_kg = nacelle_weight_drela_kg(fan_diameter_m, bpr)
+    return EngineSizing(
+        bpr=bpr,
+        thrust_toc_n=thrust_toc_n,
+        fpr_toc=toc.fpr,
+        mass_flow_toc_kg_s=mass_flow_kg_s,
+        core_corrected_flow_kg_s=core_kg_s,
+        fan_diameter_m=fan_diameter_m,
+        tsfc_cruise_kg_Ns=cruise.tsfc_kg_Ns,
+        fpr_cruise=cruise.fpr,
+        engine_weight_kg=engine_kg,
+        nacelle_weight_kg=nacelle_kg,
+        pylon_weight_kg=pylon_weight_drela_kg(engine_kg, nacelle_kg),
+        thrust_takeoff_static_n=math.nan,
+        thrust_v2_n=math.nan,
+        thrust_max_climb_cruise_n=math.nan,
     )
