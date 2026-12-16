@@ -17,6 +17,7 @@ from mdo.core import (
     Newton,
     Objective,
     Problem,
+    multistart,
 )
 from mdo.core.examples.sellar import SELLAR_YAML, SellarDis1, SellarDis2, SellarObjective
 from mdo.core.examples.toys import Affine
@@ -219,3 +220,21 @@ def test_mdf_interior_local_optimum() -> None:
     assert set(result.active) == {"g1:upper"}
     assert result.multipliers["g1:upper"] == pytest.approx(1.00767, abs=1e-3)
     assert result.kkt_residual <= 1e-6
+
+
+def test_multistart_sellar() -> None:
+    driver = sellar_mdf(DriverOptions())
+    results = multistart(driver, n_starts=10, seed=0)
+    # The step study runs once at the problem's initial design, before the starts.
+    assert driver.step_study is not None
+    assert driver.step_study.chosen == 1e-8
+    assert len(results) == 10
+    # Prototype: 6 at the global optimum, 4 at the interior local one; the split is not asserted.
+    local = 4.1307589
+    for result in results:
+        assert result.converged
+        assert result.fd_step == 1e-8
+        assert min(abs(result.objective - F_STAR), abs(result.objective - local)) <= 1e-6
+        assert max(result.g) <= 1e-6  # feasibility rule: converged implies feasible rows
+        assert max(abs(result.h), default=0.0) <= 1e-6
+    assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)

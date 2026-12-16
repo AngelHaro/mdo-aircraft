@@ -19,8 +19,9 @@ from typing import Literal
 
 import numpy
 from scipy import optimize
+from scipy.stats import qmc
 
-from mdo.core.errors import ProblemDefinitionError
+from mdo.core.errors import MDANotConverged, ProblemDefinitionError
 from mdo.core.mda import MDA
 from mdo.core.problem import Problem
 from mdo.core.result import OptResult
@@ -120,8 +121,10 @@ class _Layout:
             elements = [dv.name] if shape == () else [f"{dv.name}[{i}]" for i in range(size)]
             self.bound_labels += [(f"{e}:lb", f"{e}:ub") for e in elements]
         self.ref = numpy.concatenate(refs)
-        self.lower = numpy.concatenate(lower) / self.ref
-        self.upper = numpy.concatenate(upper) / self.ref
+        self.lower_x = numpy.concatenate(lower)
+        self.upper_x = numpy.concatenate(upper)
+        self.lower = self.lower_x / self.ref
+        self.upper = self.upper_x / self.ref
         self.size = start
 
     def pack(self, x: Mapping[str, Value]) -> numpy.ndarray:
@@ -134,7 +137,10 @@ class _Layout:
 
     def unpack(self, u: numpy.ndarray) -> dict[str, Value]:
         """Unscaled design of the scaled vector ``u``."""
-        x = numpy.asarray(u, dtype=float) * self.ref
+        return self.design(numpy.asarray(u, dtype=float) * self.ref)
+
+    def design(self, x: numpy.ndarray) -> dict[str, Value]:
+        """Unscaled design of the flat unscaled vector ``x``."""
         return {
             name: _coerce(x[part].reshape(shape) if shape else float(x[part][0]), shape)
             for name, shape, part in zip(self.names, self.shapes, self.slices, strict=True)
@@ -177,7 +183,12 @@ class _Evaluator:
         cached = self._points.get(key)
         if cached is not None:
             return cached
-        result = self.mda.solve(self.layout.unpack(u))
+        try:
+            result = self.mda.solve(self.layout.unpack(u))
+        except MDANotConverged as error:
+            failed = error.result
+            self._add_counts(failed.n_evaluations, failed.iterations)
+            raise
         self._add_counts(result.n_evaluations, result.iterations)
         f, g, h = self.problem.evaluate_functions(result.values)
         point = _Point(numpy.concatenate(([f], g, h)), result.values)
@@ -283,11 +294,22 @@ class MDF:
         scheme = self.options.fd_scheme
         n_g = evaluator.n_g
 
+        accepted: list[numpy.ndarray] = []  # last iterate SLSQP accepted (callback)
+
         def rows(u: numpy.ndarray) -> numpy.ndarray:
-            return evaluator.point(u).rows
+            try:
+                return evaluator.point(u).rows
+            except MDANotConverged as error:
+                raise _Abort(error) from error
 
         def jac(u: numpy.ndarray) -> numpy.ndarray:
-            return evaluator.jacobian(u, step, scheme)
+            try:
+                return evaluator.jacobian(u, step, scheme)
+            except MDANotConverged as error:
+                raise _Abort(error) from error
+
+        def callback(xk: numpy.ndarray) -> None:
+            accepted[:] = [numpy.array(xk, dtype=float)]
 
         # Trap (scipy 1.18.1): SLSQP misreads non-contiguous gradient arrays and returns wrong
         # "successful" results; every array handed to scipy is made contiguous.
@@ -308,17 +330,26 @@ class MDF:
                     "jac": lambda u: numpy.ascontiguousarray(jac(u)[1 + n_g :], dtype=float),
                 }
             )
-        res = optimize.minimize(
-            lambda u: float(rows(u)[0]),
-            u0,
-            jac=lambda u: numpy.ascontiguousarray(jac(u)[0], dtype=float),
-            method="SLSQP",
-            bounds=optimize.Bounds(layout.lower, layout.upper),
-            constraints=constraints,
-            options={"ftol": self.options.ftol, "maxiter": self.options.maxiter},
-        )
+        try:
+            res = optimize.minimize(
+                lambda u: float(rows(u)[0]),
+                u0,
+                jac=lambda u: numpy.ascontiguousarray(jac(u)[0], dtype=float),
+                method="SLSQP",
+                bounds=optimize.Bounds(layout.lower, layout.upper),
+                constraints=constraints,
+                options={"ftol": self.options.ftol, "maxiter": self.options.maxiter},
+                callback=callback,
+            )
+        except _Abort as abort:
+            u_last = accepted[0] if accepted else u0
+            return self._failure(evaluator, u_last, abort, step, time.perf_counter() - start)
         u_final = numpy.ascontiguousarray(res.x, dtype=float)
-        report = _optimality(evaluator, u_final, step, scheme, self.options.active_tol)
+        try:
+            report = _optimality(evaluator, u_final, step, scheme, self.options.active_tol)
+        except MDANotConverged as error:
+            abort = _Abort(error)
+            return self._failure(evaluator, u_final, abort, step, time.perf_counter() - start)
         message = str(res.message)
         difference = _slsqp_difference(res, report.multipliers, self.problem.row_labels())
         if difference is not None and difference > _MULTIPLIER_CHECK_TOL:
@@ -347,6 +378,27 @@ class MDF:
         if self.step_study is None:
             self.step_study = _study(evaluator, u0, None, self.options.fd_scheme)
         return self.step_study.chosen
+
+    def _failure(
+        self,
+        evaluator: _Evaluator,
+        u: numpy.ndarray,
+        abort: _Abort,
+        step: float,
+        wall_time_s: float,
+    ) -> OptResult:
+        """Build the result at ``u`` after an MDA failure: not converged, no multipliers, KKT inf.
+
+        ``u`` is the last iterate SLSQP accepted (or the start); the active set comes from its
+        ``g`` and the bounds. No penalty is returned to SLSQP: a penalty breaks the smoothness SQP
+        needs and a partial result must never look valid (spec #11 Decisions).
+        """
+        error = abort.error
+        failing = {name: _plain(error.result.values[name]) for name in self._layout.names}
+        rows, lower, upper = _active_set(evaluator, u, self.options.active_tol)
+        report = _Report(_active_labels(evaluator, rows, lower, upper), {}, math.inf)
+        message = f"MDANotConverged at {failing}: {error}"
+        return self._result(evaluator, u, report, False, message, step, wall_time_s)
 
     def _result(
         self,
@@ -451,6 +503,61 @@ def _study(
         return StepStudy(steps, derivatives, None, DEFAULT_FD_STEP)
     i, j = best[0], best[1] + 1
     return StepStudy(steps, derivatives, (steps[i], steps[j]), steps[(i + j) // 2])
+
+
+def multistart(
+    driver: MDF | IDF,  # noqa: F821 - IDF is added by #12
+    n_starts: int = 10,
+    seed: int = 0,
+) -> list[OptResult]:
+    """Run ``driver`` from Latin-hypercube starts over the design box (primer §8, multistart).
+
+    If the driver has no step study and its ``fd_step`` is ``None``, the study is first run at
+    the problem's initial design, so the step never depends on the seed. The starts are
+    ``scipy.stats.qmc.LatinHypercube(d=n_u, rng=numpy.random.default_rng(seed))`` points scaled
+    to the design-variable bounds (design variables only, also for IDF).
+
+    Parameters
+    ----------
+    driver : MDF or IDF
+        The driver; every start calls ``driver.run(x0=...)``.
+    n_starts : int
+        Number of starts.
+    seed : int
+        Seed of the hypercube.
+
+    Returns
+    -------
+    list[OptResult]
+        Results in start order; a start whose MDA fails at the start point itself
+        (``MDANotConverged`` from ``run``) is skipped, so the list can be shorter than
+        ``n_starts``.
+    """
+    layout = driver._layout
+    if driver.step_study is None and driver.options.fd_step is None:
+        driver.step_study = fd_step_study(driver, layout.initial())
+    sampler = qmc.LatinHypercube(d=layout.size, rng=numpy.random.default_rng(seed))
+    starts = qmc.scale(sampler.random(n_starts), layout.lower_x, layout.upper_x)
+    results = []
+    for start in starts:
+        try:
+            results.append(driver.run(x0=layout.design(start)))
+        except MDANotConverged:
+            continue
+    return results
+
+
+class _Abort(Exception):  # noqa: N818 - control flow, not an error of the caller
+    """Ends an SLSQP run from inside its functions when the MDA fails at a trial point."""
+
+    def __init__(self, error: MDANotConverged) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
+def _plain(value: Value) -> float | list:
+    """Return a design value for a message: ``float`` or nested list."""
+    return float(value) if numpy.ndim(value) == 0 else numpy.asarray(value).tolist()
 
 
 @dataclass(frozen=True)

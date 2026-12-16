@@ -1,5 +1,6 @@
 """MDF driver: optimality report, counts, labels and negative controls (spec #11 Validation)."""
 
+import math
 from collections.abc import Mapping
 
 import numpy
@@ -12,12 +13,14 @@ from mdo.core import (
     Discipline,
     DriverOptions,
     GaussSeidel,
+    MDANotConverged,
     Objective,
     OptResult,
     Problem,
     Value,
     Variable,
     fd_step_study,
+    multistart,
 )
 from mdo.core.drivers import DEFAULT_FD_STEP, DEFAULT_STUDY_STEPS
 from mdo.core.examples.sellar import SELLAR_YAML
@@ -215,3 +218,86 @@ def test_default_step_from_study() -> None:
     assert driver.step_study is study
     assert second.fd_step == 1e-8
     assert all(second.n_evaluations[k] < first.n_evaluations[k] for k in first.n_evaluations)
+
+
+class Product(Discipline):
+    """Test discipline: ``output = constant + x * other``."""
+
+    def __init__(self, output: str, other: str, constant: float) -> None:
+        super().__init__(f"d{output}")
+        self._output, self._other, self._constant = output, other, constant
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Scalars ``x`` and ``other``."""
+        return (Variable("x", "1"), Variable(self._other, "1"))
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Scalar ``output``."""
+        return (Variable(self._output, "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{output: constant + x * other}``."""
+        return {self._output: self._constant + inputs["x"] * inputs[self._other]}
+
+
+class Shifted(Discipline):
+    """Test discipline: ``f = (x - 2)**2 + 1e-3 a``."""
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Scalars ``x``, ``a``."""
+        return (Variable("x", "1"), Variable("a", "1"))
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Scalar ``f``."""
+        return (Variable("f", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"f": ...}``."""
+        return {"f": (inputs["x"] - 2.0) ** 2 + 1e-3 * inputs["a"]}
+
+
+def failing_mdf() -> MDF:
+    """Build the MDF of ``a = 1 + x b``, ``b = 2 + x a``, ``f = (x - 2)**2 + 1e-3 a``.
+
+    Gauss-Seidel contracts by x**2, so with 100 iterations it converges at x = 0.881 and fails at
+    x = 0.948 (spec #11 Validation); x in [0, 1.5], start 0.5.
+    """
+    problem = Problem(
+        [Product("a", "b", 1.0), Product("b", "a", 2.0), Shifted()],
+        [DesignVariable("x", 0.0, 1.5, 0.5)],
+        Objective("f"),
+    )
+    return MDF(problem, GaussSeidel(problem, max_iter=100), DriverOptions(fd_step=1e-8))
+
+
+def test_mda_failure_ends_run() -> None:
+    # SLSQP's first line-search point x = 1.5 fails before any accepted iterate.
+    result = failing_mdf().run()
+    assert result.converged is False
+    assert result.message.startswith("MDANotConverged at {'x': 1.4")
+    assert "GaussSeidel did not converge" in result.message
+    assert result.x["x"] == 0.5
+    assert result.kkt_residual == math.inf
+    assert result.multipliers == {}
+    assert result.active == ()
+    # The failed solve counts: 100 iterations of the failing MDA on top of the converged ones.
+    assert result.n_mda_iterations >= 100
+    assert result.n_evaluations["da"] == result.n_mda_iterations
+
+
+def test_mda_failure_at_start() -> None:
+    driver = failing_mdf()
+    with pytest.raises(MDANotConverged, match="GaussSeidel did not converge"):
+        driver.run({"x": 1.2})
+    # Hypercube starts 1.209, 0.553, 0.642, 0.881, 0.237, 1.103, 1.491, 0.027, 0.41, 0.948:
+    # the four above 0.948 fail at the start and are skipped; the other six end at x = 1.5 in
+    # their first line search, at their start.
+    results = multistart(driver, 10, seed=0)
+    assert len(results) == 6
+    assert all(result.converged is False for result in results)
+    assert all("MDANotConverged" in result.message for result in results)
+    assert all(result.x["x"] < 0.9 for result in results)
