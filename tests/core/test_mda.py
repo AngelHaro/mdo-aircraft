@@ -10,15 +10,20 @@ from mdo.core import (
     Discipline,
     DisciplineEvaluationError,
     GaussSeidel,
+    Jacobi,
     MDANotConverged,
+    N2Report,
     Objective,
     Problem,
     ProblemDefinitionError,
     UnitMismatchError,
     Value,
     Variable,
+    n2_report,
 )
+from mdo.core.examples.sellar import SellarDis1, SellarDis2, SellarObjective
 from mdo.core.examples.toys import Affine
+from mdo.core.mda import N2_EXHAUSTIVE_MAX
 
 # Stiff pair of spec #9 Validation: a = 1 + k b, b = 2 + k a.
 K = 0.975
@@ -187,3 +192,78 @@ def test_max_iter_raises() -> None:
     # computed from the old b, then b = 2 + k a), so its step is 1/k times larger.
     for fragment in ("GaussSeidel", "'da'", "'db'", "100", "'a'"):
         assert fragment in message
+
+
+def test_jacobi_uses_previous_iterate() -> None:
+    # Default guess a = b = 1 (ref * ones). Jacobi, iteration 1, both from the guess:
+    # a1 = 1 + k * 1, b1 = 2 + k * 1. Gauss-Seidel would give b1 = 2 + k * a1 instead.
+    with pytest.raises(MDANotConverged) as caught:
+        Jacobi(stiff_pair(), max_iter=1).solve({})
+    values = caught.value.result.values
+    assert values["a"] == pytest.approx(1.0 + K, rel=1e-15)
+    assert values["b"] == pytest.approx(2.0 + K, rel=1e-15)
+    # Residual of iteration 1: max(|a1 - 1| / 1, |b1 - 1| / 1) = 1 + k (2.2 formula, ref = 1).
+    assert caught.value.result.residual_history == pytest.approx((1.0 + K,), rel=1e-15)
+    assert "Jacobi" in str(caught.value)
+    # Control: Gauss-Seidel uses the new a for b in the same iteration.
+    with pytest.raises(MDANotConverged) as caught_gs:
+        GaussSeidel(stiff_pair(), max_iter=1).solve({})
+    assert caught_gs.value.result.values["b"] == pytest.approx(2.0 + K * (1.0 + K), rel=1e-15)
+
+
+def sellar_problem() -> Problem:
+    return Problem(
+        [SellarDis1(name="dis1"), SellarDis2(), SellarObjective()],
+        [
+            DesignVariable("z", [-10.0, 0.0], [10.0, 10.0], [5.0, 2.0]),
+            DesignVariable("x", 0.0, 10.0, 1.0),
+        ],
+        Objective("f"),
+    )
+
+
+def test_n2_report_sellar() -> None:
+    report = n2_report(sellar_problem())
+    # y2 is produced by SellarDis2 after its consumer dis1; a 2-cycle keeps one feedback in any
+    # order, so the given (optimal) order is returned unchanged.
+    assert report == N2Report(
+        order=("dis1", "SellarDis2", "SellarObjective"),
+        feedbacks=1,
+        reordered=("dis1", "SellarDis2", "SellarObjective"),
+        feedbacks_reordered=1,
+    )
+
+
+def reversed_chain(extra: int = 0) -> Problem:
+    """Build the chain x -> a -> b -> c given in reverse, plus ``extra`` independent toys."""
+    disciplines = [
+        Affine("c", {"b": 1.0}, name="dc"),
+        Affine("b", {"a": 1.0}, name="db"),
+        Affine("a", {"x": 1.0}, name="da"),
+    ]
+    disciplines += [Affine(f"e{i}", {"x": 1.0}, name=f"de{i}") for i in range(extra)]
+    return Problem(disciplines, [DesignVariable("x", 0.0, 10.0, 1.0)], Objective("c"))
+
+
+def test_n2_report_reordering() -> None:
+    problem = reversed_chain()
+    report = n2_report(problem)
+    assert report.order == ("dc", "db", "da")
+    assert report.feedbacks == 2  # b and a are produced after their consumers
+    assert report.reordered == ("da", "db", "dc")
+    assert report.feedbacks_reordered == 0
+    # The report does not change the MDA order: still no iteration, each discipline once.
+    result = GaussSeidel(problem).solve({"x": 1.0})
+    assert result.iterations == 0
+    assert result.n_evaluations == {"dc": 1, "db": 1, "da": 1}
+    # Above N2_EXHAUSTIVE_MAX the reordering is the MDA block order (6 + 3 = 9 disciplines).
+    large = n2_report(reversed_chain(extra=N2_EXHAUSTIVE_MAX + 1 - 3))
+    assert len(large.order) == N2_EXHAUSTIVE_MAX + 1
+    assert large.feedbacks == 2
+    assert large.reordered[:3] == ("da", "db", "dc")
+    assert large.feedbacks_reordered == 0
+    # Ties: several orders have 0 feedbacks (dp may go anywhere); the first one in
+    # itertools.permutations of the given order (dc, db, da, dp) is (da, db, dc, dp).
+    tied = n2_report(reversed_chain(extra=1))
+    assert tied.reordered == ("da", "db", "dc", "de0")
+    assert tied.feedbacks_reordered == 0

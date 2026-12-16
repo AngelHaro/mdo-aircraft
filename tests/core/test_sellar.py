@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from mdo.core import Constraint, DesignVariable, GaussSeidel, Objective, Problem
+from mdo.core import Constraint, DesignVariable, GaussSeidel, Jacobi, Objective, Problem
 from mdo.core.examples.sellar import SellarDis1, SellarDis2, SellarObjective
 
 # OpenMDAO Sellar documentation, MDA at z = (5, 2), x = 1 (2.2 §Sellar reference).
@@ -54,3 +54,11 @@ def test_gauss_seidel_reference() -> None:
     assert len(result.residual_history) == 7
     assert result.residual_history[-1] <= 1e-8 < result.residual_history[-2]
     assert result.n_evaluations == {"dis1": 7, "SellarDis2": 7, "SellarObjective": 1}
+
+
+def test_jacobi_reference() -> None:
+    result = Jacobi(sellar_problem()).solve(X_REF)
+    check_reference_state(result.values)
+    # Iterations from the design-session prototype (spec #9 Validation), tol 1e-8.
+    assert result.iterations == 11
+    assert result.n_evaluations == {"dis1": 11, "SellarDis2": 11, "SellarObjective": 1}

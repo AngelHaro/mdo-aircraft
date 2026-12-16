@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import abc
 import heapq
+import itertools
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -195,6 +196,114 @@ class GaussSeidel(MDA):
         """Evaluate each block discipline in order and write its outputs at once."""
         for discipline in block:
             values.update(evaluate(discipline, values))
+
+
+class Jacobi(MDA):
+    """Nonlinear Jacobi: every block discipline with the values from the start of the iteration.
+
+    The new outputs are written only after all block disciplines have run.
+    Martins and Ning, *Engineering Design Optimization* (2021), Alg. 13.1.
+    """
+
+    def _iterate(
+        self, block: Sequence[Discipline], values: dict[str, Value], evaluate: _Evaluate
+    ) -> None:
+        """Evaluate every block discipline on a snapshot, then write all outputs."""
+        snapshot = dict(values)
+        updates: dict[str, Value] = {}
+        for discipline in block:
+            updates.update(evaluate(discipline, snapshot))
+        values.update(updates)
+
+
+N2_EXHAUSTIVE_MAX: int = 8
+"""``n2_report`` searches all permutations up to this many disciplines (8! = 40,320 orders)."""
+
+
+@dataclass(frozen=True)
+class N2Report:
+    """Feedback count of the N2 (design structure) matrix, given order and reordered.
+
+    Parameters
+    ----------
+    order : tuple[str, ...]
+        Discipline names in the given order.
+    feedbacks : int
+        Couplings whose producer runs after at least one of its consumers, given order.
+    reordered : tuple[str, ...]
+        An order with fewer or equal feedbacks.
+    feedbacks_reordered : int
+        Feedbacks of ``reordered``.
+    """
+
+    order: tuple[str, ...]
+    feedbacks: int
+    reordered: tuple[str, ...]
+    feedbacks_reordered: int
+
+
+def n2_report(problem: Problem) -> N2Report:
+    """Count the feedback couplings of the given order and of a reordering.
+
+    A feedback is a coupling name whose producer comes after at least one of its consumers.
+    Up to :data:`N2_EXHAUSTIVE_MAX` disciplines, ``reordered`` is the permutation with the fewest
+    feedbacks, ties broken by the first in ``itertools.permutations`` of the given order (an
+    optimal given order is returned unchanged). Above it, ``reordered`` is the block order of the
+    MDA with each block's disciplines in the given order. The report never changes the MDA order.
+
+    Parameters
+    ----------
+    problem : Problem
+        The problem whose discipline order is analysed.
+
+    Returns
+    -------
+    N2Report
+        Given and reordered orders with their feedback counts.
+    """
+    disciplines = problem.disciplines
+    names = tuple(discipline.name for discipline in disciplines)
+    links = _coupling_links(disciplines)
+    given = tuple(range(len(disciplines)))
+    feedbacks = _feedbacks(given, links)
+    if len(disciplines) <= N2_EXHAUSTIVE_MAX:
+        best, best_feedbacks = given, feedbacks
+        for permutation in itertools.permutations(given):
+            if best_feedbacks == 0:
+                break
+            count = _feedbacks(permutation, links)
+            if count < best_feedbacks:
+                best, best_feedbacks = permutation, count
+    else:
+        best = tuple(index for block in _block_order(disciplines) for index in block)
+        best_feedbacks = _feedbacks(best, links)
+    return N2Report(names, feedbacks, tuple(names[i] for i in best), best_feedbacks)
+
+
+def _coupling_links(disciplines: Sequence[Discipline]) -> list[tuple[int, list[int]]]:
+    """Return ``(producer index, consumer indices)`` for every coupling name."""
+    consumers: dict[str, list[int]] = {}
+    for index, discipline in enumerate(disciplines):
+        for variable in discipline.inputs:
+            consumers.setdefault(variable.name, []).append(index)
+    return [
+        (index, consumers[variable.name])
+        for index, discipline in enumerate(disciplines)
+        for variable in discipline.outputs
+        if variable.name in consumers
+    ]
+
+
+def _feedbacks(order: Sequence[int], links: list[tuple[int, list[int]]]) -> int:
+    """Count the couplings whose producer comes after at least one consumer in ``order``."""
+    position = [0] * len(order)
+    for place, index in enumerate(order):
+        position[index] = place
+    return sum(
+        1
+        for producer, consumers in links
+        if any(position[producer] > position[consumer] for consumer in consumers)
+    )
 
 
 def _graph(disciplines: Sequence[Discipline]) -> list[list[int]]:
