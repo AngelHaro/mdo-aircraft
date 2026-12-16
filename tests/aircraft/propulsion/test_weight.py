@@ -51,17 +51,18 @@ def test_tech_factor_scales_linearly():
     [(68.3, 5.7, 189.798), (78.0, 11.0, 253.742)],
 )
 def test_nacelle_hand_calculation(d_in, bpr, expected_kg):
-    """Drela eqs. 21-30 by hand (design session values printed to 6 significant digits).
+    """Drela eqs. 21-30 by hand, collapsed to one bracket, at 1e-9 relative (round-off).
 
-    Tolerance 5e-4 kg, half a unit of the last printed digit: 189.798 is the rounding of
-    189.7977, 1.6e-6 relative away, so the spec's 1e-6 relative is below the rounding itself.
-
-    68.3 in, BPR 5.7: S_nace = 12 (5.6917/2)**2 = 97.185 ft2; inlet 0.4 S (2.5 + 0.0238 x 68.3)
-    = 160.38 lb; fan cowl 0.2 S 1.9 = 36.93 lb; exit 0.4 S (2.5 + 0.0363 x 68.3) = 193.57 lb;
-    d_LPC = 5.6917/sqrt(6.7) ft, A_core = 12 (d_LPC/2)**2 = 14.505 ft2, x 1.9 = 27.56 lb;
-    total 418.43 lb = 189.798 kg.
+    With d in inches, S_nace = 12 (d/24)**2 = d**2/48 ft2 and A_core = S_nace/(1 + BPR) (d_LPC =
+    d/sqrt(1 + BPR)), so W [lb] = S_nace [0.4 (2.5 + 0.0238 d) + 0.2 x 1.9 + 0.4 (2.5 + 0.0363 d)
+    + 1.9/(1 + BPR)] = S_nace [2.38 + 0.02404 d + 1.9/(1 + BPR)]. 68.3 in, BPR 5.7: 97.1852 ft2 x
+    4.305514 lb/ft2 = 418.436 lb = 189.7977 kg. The design session printed these values to 6
+    significant digits (189.798, 253.742); the hand values round to them.
     """
-    assert nacelle_weight_drela_kg(d_in * IN_TO_M, bpr) == pytest.approx(expected_kg, abs=5e-4)
+    s_nace_ft2 = d_in**2 / 48.0
+    hand_kg = s_nace_ft2 * (2.38 + 0.02404 * d_in + 1.9 / (1.0 + bpr)) * KG_PER_LB
+    assert nacelle_weight_drela_kg(d_in * IN_TO_M, bpr) == pytest.approx(hand_kg, rel=1e-9)
+    assert round(hand_kg, 3) == expected_kg
 
 
 def test_nacelle_core_cowl_term():
