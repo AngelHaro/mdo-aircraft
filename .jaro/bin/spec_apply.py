@@ -18,6 +18,18 @@ Patch forms (a list per option):
   {"section": "Plan steps/P2", "append": "- **Note:** ..."}            end of `### P2 …`
   {"replace": "<exact text, once in the spec>", "with": "<new text>"}
   {"touches_add": ["path/a.py"]}                                       header `Touches:` line
+  {"header": "Blocked by", "set": "#12, #14"}                          set a header field
+  {"header": "Touches", "add": ["path/b.py"]}                          add to a list field
+  {"plan_p0": "<what>", "files": ["config/x.yaml"]}                   P0 plan step + Touches
+  {"design_issue": "<title>", "body": "<what Ángel does>"}             issue that blocks the step
+
+1.4 (S): `Blocked by:` lives in the issue header, where `replace` never looked ("found 0 times"),
+and one failed patch threw away every answer of the issue. Header fields now have their own
+patch, `replace` falls back to exactly one header field line, and each question is applied on its
+own: a failed one goes to `needs_writer` with its error and the rest is kept.
+1.4 (Q1): an answer that asks for edits outside the spec (data files, docs) had no owner in the
+queue (mdo-aircraft #20 q1, #22 q2). It becomes a P0 plan step of this step, with the files in
+Touches, or a design issue for Ángel that blocks the step.
 """
 
 from __future__ import annotations
@@ -35,6 +47,94 @@ STEP_SPEC = re.compile(r"(?im)^##\s*Step spec\s*$")
 
 class PatchError(ValueError):
     pass
+
+
+HEADER_FIELDS = ("Blocked by", "Touches", "Needs", "Done when", "Runs if")
+LIST_FIELDS = ("Blocked by", "Touches", "Needs")
+BLOCKED_VALUE = re.compile(r"^(none|#\d+(\s*,\s*#\d+)*)$", re.IGNORECASE)
+
+
+def _header_field(head: str, name: str) -> re.Match | None:
+    return re.search(rf"(?mi)^{re.escape(name)}:[ \t]*(.*)$", head)
+
+
+def _split_list(value: str) -> list[str]:
+    if value.strip().lower() in ("", "none", "-"):
+        return []
+    return [t.strip() for t in value.split(",") if t.strip()]
+
+
+def _header_patch(head: str, spec: str, patch: dict) -> tuple[str, str]:
+    """Set or extend one header field (before `## Step spec`). A missing field is added after the
+    last header field line. `Blocked by` is validated (`none` or `#a, #b`)."""
+    name = next(
+        (f for f in HEADER_FIELDS if f.lower() == str(patch["header"]).strip().lower()),
+        None,
+    )
+    if name is None:
+        raise PatchError(
+            f"unknown header field: {patch['header']!r} (one of {', '.join(HEADER_FIELDS)})"
+        )
+    target_is_head = bool(head)
+    text = head if target_is_head else spec
+    m = _header_field(text, name)
+    if "set" in patch:
+        value = str(patch["set"]).strip()
+    elif "add" in patch:
+        if name not in LIST_FIELDS:
+            raise PatchError(
+                f"`add` only applies to list fields ({', '.join(LIST_FIELDS)})"
+            )
+        have = _split_list(m.group(1)) if m else []
+        add = [str(x).strip() for x in patch["add"]]
+        value = ", ".join(have + [x for x in add if x not in have])
+    else:
+        raise PatchError("a header patch needs `set` or `add`")
+    if name == "Blocked by":
+        value = value or "none"
+        if not BLOCKED_VALUE.match(value):
+            raise PatchError(f"malformed `Blocked by` value: {value!r} (none | #a, #b)")
+    line = f"{name}: {value}"
+    if m:
+        text = text[: m.start()] + line + text[m.end() :]
+    else:
+        last = None
+        for last in re.finditer(
+            r"(?mi)^(Blocked by|Touches|Needs|Spec|Plan|Implementation|Done when|Runs if):.*$",
+            text,
+        ):
+            pass
+        if last is None:
+            raise PatchError("no header field lines to add a field after")
+        text = text[: last.end()] + "\n" + line + text[last.end() :]
+    return (text, spec) if target_is_head else (head, text)
+
+
+def _plan_p0(spec: str, what: str) -> str:
+    """Insert `### P0 — Edits asked by the preflight answers` before the first plan step."""
+    if re.search(r"(?m)^###\s+P0\b", spec):
+        start, end = _section_span(spec, "Plan steps/P0")
+        chunk = spec[start:end].rstrip("\n")
+        return (
+            spec[:start]
+            + chunk
+            + "\n- "
+            + what.strip()
+            + "\n\n"
+            + spec[end:].lstrip("\n")
+        )
+    m = re.search(r"(?m)^###\s+P1\b", spec)
+    if not m:
+        raise PatchError("no `### P1` plan step to put P0 before")
+    block = (
+        "### P0 — Edits asked by the preflight answers\n"
+        f"- **What:** {what.strip()}\n"
+        "- **Acceptance criterion:** each edit is in the files listed in Touches, with its source "
+        "where the answer gives one.\n"
+        "- **Tests:** the existing tests of those files pass.\n"
+        "- **Still failing after this step (owned by later steps):** None.\n\n"
+    )
+    return spec[: m.start()] + block + spec[m.start() :]
 
 
 def _section_span(text: str, section: str) -> tuple[int, int]:
@@ -62,6 +162,14 @@ def apply_patch(body: str, patch: dict) -> str:
     `## Step spec` line), so a heading of the same name in the issue's preamble is never hit."""
     m = STEP_SPEC.search(body)
     head, spec = (body[: m.end()], body[m.end() :]) if m else ("", body)
+    if "header" in patch:
+        head, spec = _header_patch(head, spec, patch)
+        return head + spec
+    if "plan_p0" in patch:
+        spec = _plan_p0(spec, str(patch["plan_p0"]))
+        if patch.get("files"):
+            return apply_patch(head + spec, {"touches_add": list(patch["files"])})
+        return head + spec
     if "touches_add" in patch:
         lm = re.search(r"(?mi)^Touches:\s*(.*)$", head or body)
         if not lm:
@@ -77,6 +185,16 @@ def apply_patch(body: str, patch: dict) -> str:
     if "replace" in patch:
         old, new = patch["replace"], patch.get("with", "")
         n = spec.count(old)
+        if n == 0 and head:
+            hits = [
+                fm
+                for fm in re.finditer(
+                    r"(?mi)^(Blocked by|Touches|Needs|Done when|Runs if):.*$", head
+                )
+                if old in fm.group(0)
+            ]
+            if len(hits) == 1 and head.count(old) == 1:
+                return head.replace(old, new, 1) + spec
         if n != 1:
             raise PatchError(
                 f"text to replace found {n} times (must be exactly once): {old[:80]!r}"
@@ -104,7 +222,7 @@ def _option(problem: dict, answer: str) -> dict | None:
 
 def apply_answers(body: str, problems: list[dict], answers: dict) -> dict:
     """Apply the patches of the chosen options; free-text answers go back as needs_writer."""
-    applied, needs = [], []
+    applied, needs, design = [], [], []
     for p in problems:
         qid = p.get("id")
         if qid not in answers:
@@ -115,10 +233,38 @@ def apply_answers(body: str, problems: list[dict], answers: dict) -> dict:
                 {"id": qid, "question": p.get("question", ""), "answer": answers[qid]}
             )
             continue
-        for patch in opt["patch"]:
-            body = apply_patch(body, patch)
+        trial = body
+        try:
+            for patch in opt["patch"]:
+                if "design_issue" in patch:
+                    design.append(
+                        {
+                            "id": qid,
+                            "title": str(patch["design_issue"]),
+                            "body": str(patch.get("body", "")),
+                        }
+                    )
+                    continue
+                trial = apply_patch(trial, patch)
+        except PatchError as exc:  # 1.4 (S): one failed question never loses the others
+            needs.append(
+                {
+                    "id": qid,
+                    "question": p.get("question", ""),
+                    "answer": answers[qid],
+                    "error": str(exc),
+                }
+            )
+            design = [d for d in design if d["id"] != qid]
+            continue
+        body = trial
         applied.append(qid)
-    return {"body": body, "applied": applied, "needs_writer": needs}
+    return {
+        "body": body,
+        "applied": applied,
+        "needs_writer": needs,
+        "design_issues": design,
+    }
 
 
 def load_reviews(root: Path) -> dict[int, dict]:
@@ -192,7 +338,31 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, PatchError) as exc:
         emit({"ok": False, "issue": a.issue, "error": str(exc)})
         return 1
-    if res["applied"]:
+    created = []
+    for d in res["design_issues"]:  # 1.4 (Q1): Ángel's own task, blocking this step
+        try:
+            gh.label_ensure("design", "d4c5f9")
+            issue = gh.issue_create(
+                f"Design for #{a.issue}: {d['title']}",
+                (d["body"] or d["title"])
+                + f"\n\nAsked by the preflight answer {d['id']} of #{a.issue}.",
+                ["design"],
+            )
+            num = int(issue.get("number"))
+            res["body"] = apply_patch(
+                res["body"], {"header": "Blocked by", "add": [f"#{num}"]}
+            )
+            created.append(num)
+        except (PatchError, ValueError, TypeError, RuntimeError, OSError) as exc:
+            res["needs_writer"].append(
+                {
+                    "id": d["id"],
+                    "question": d["title"],
+                    "answer": "design issue",
+                    "error": str(exc),
+                }
+            )
+    if res["applied"] or created:
         gh.issue_set_body(a.issue, res["body"])
     try:  # 1.2 (G7): what the preflight changed, for the metrics comment
         (runs_dir(root) / "preflight" / f"applied-{a.issue}.json").write_text(
@@ -209,6 +379,7 @@ def main(argv: list[str] | None = None) -> int:
             "issue": a.issue,
             "applied": res["applied"],
             "needs_writer": res["needs_writer"],
+            "design_issues": created,
         }
     )
     return 0

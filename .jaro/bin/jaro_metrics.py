@@ -490,19 +490,20 @@ def row_order(keys) -> list[str]:
     )
 
 
-def long_runs_min(run_dir: Path | None) -> float:
-    """Minutes of long runs recorded by long_run.py in the step's run directory."""
+def long_runs_min(run_dir: Path | None, asleep: bool = False) -> float:
+    """Minutes of long runs recorded by long_run.py in the step's run directory, without the
+    time the machine slept (1.4, T2); `asleep=True` returns that slept time instead."""
     if not run_dir or not run_dir.is_dir():
         return 0.0
     total = 0.0
     for f in run_dir.glob("long-*.json"):
         try:
-            total += float(
-                json.loads(f.read_text(encoding="utf-8")).get("duration_s") or 0
-            )
-        except (ValueError, OSError):
+            rec = json.loads(f.read_text(encoding="utf-8"))
+            slept = float(rec.get("suspended_s") or 0)
+            total += slept if asleep else float(rec.get("duration_s") or 0) - slept
+        except (ValueError, OSError, AttributeError):
             pass
-    return total / 60
+    return max(0.0, total) / 60
 
 
 def waiting_min(comments: list[dict], since: datetime | None = None) -> float:
@@ -762,10 +763,13 @@ def follow_ups_line(run_dir: Path) -> str:
     return "Follow-ups: 0 (the PR has no `## Follow-ups` bullets)."
 
 
-def pauses_min(pauses: list[dict]) -> float:
-    """Minutes the step spent paused by the usage limit (1.1, A4)."""
+def pauses_min(pauses: list[dict], kind: str = "usage-limit") -> float:
+    """Minutes the step spent paused: by the usage limit (1.1, A4) or with the daemon down
+    (`kind="daemon-down"`, 1.4 V1: from the last heartbeat to the daemon's return)."""
     total = 0.0
     for p in pauses:
+        if p.get("kind", "usage-limit") != kind:
+            continue
         try:
             a, b = parse_time(p["from"]), parse_time(p["to"])
         except (KeyError, ValueError):
@@ -873,6 +877,12 @@ def render(
                 if waits.get("limit")
                 else ""
             )
+            + (f" · daemon down {waits['down']:.1f} min" if waits.get("down") else "")
+            + (
+                f" · laptop asleep during long runs {waits['asleep']:.1f} min"
+                if waits.get("asleep")
+                else ""
+            )
             + "."
         )
     if pre_order:
@@ -972,6 +982,8 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:  # noqa: BLE001 - metrics never fail on GitHub problems
             waits["answer"] = 0.0
         waits["limit"] = pauses_min(step.get("pauses") or [])
+        waits["down"] = pauses_min(step.get("pauses") or [], "daemon-down")
+        waits["asleep"] = long_runs_min(run_dir, asleep=True)
     report = render(a.label, data, commits, window, waits)
     if a.issue:
         fu = follow_ups_line(
@@ -983,6 +995,14 @@ def main(argv: list[str] | None = None) -> int:
         prof = render_profile(context_profile(folder, list(step["sessions"])))
         if prof:
             report += "\n" + prof + "\n"
+    if step.get("prefixes"):  # 1.4 (C2): what invalidates the first turn's cache
+        uniq = list(dict.fromkeys(step["prefixes"]))
+        report += (
+            "\nBuilder prompt prefix: "
+            + ", ".join(f"`{h}`" for h in uniq)
+            + (" (changed between sessions)" if len(uniq) > 1 else "")
+            + ".\n"
+        )
     queue = (data.get("sessions") or {}).get(PREFLIGHT + "queue") or []
     if queue:
         pv = preflight_value(repo / ".jaro" / "runs")

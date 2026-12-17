@@ -31,17 +31,51 @@ from jaro_lib import current_run, emit, load_config, repo_root, run, runs_dir
 TAIL_LINES = 20
 # The wrapper opens the log itself (a detached process on Windows may not inherit usable standard
 # handles), runs the command with it as stdout/stderr and writes the exit code when it ends.
+# 1.4 (T2): the wrapper also measures how long the machine slept while the command ran
+# (commonroad-planner #183: ~2 h of a suspended laptop inside a measured run, found by the builder
+# with `uptime`). Linux/WSL: CLOCK_BOOTTIME counts suspend, CLOCK_MONOTONIC does not. Windows:
+# GetTickCount64 counts sleep, QueryUnbiasedInterruptTime does not. Written to <exit>.sleep.
+SLEEP_CLOCK = (
+    "def _asleep():\n"
+    "    import time, os\n"
+    "    try:\n"
+    "        if os.name == 'nt':\n"
+    "            import ctypes\n"
+    "            k = ctypes.windll.kernel32\n"
+    "            k.GetTickCount64.restype = ctypes.c_ulonglong\n"
+    "            u = ctypes.c_ulonglong()\n"
+    "            if not k.QueryUnbiasedInterruptTime(ctypes.byref(u)):\n"
+    "                return None\n"
+    "            return k.GetTickCount64() / 1e3 - u.value / 1e7\n"
+    "        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)\n"
+    "    except Exception:\n"
+    "        return None\n"
+)
 WRAPPER = (
-    "import subprocess, sys\n"
-    "exit_f, log_f = sys.argv[1:3]\n"
+    "import subprocess, sys\n" + SLEEP_CLOCK + "exit_f, log_f = sys.argv[1:3]\n"
+    "s0 = _asleep()\n"
     "with open(log_f, 'ab') as log:\n"
     "    try:\n"
     "        code = subprocess.call(sys.argv[3:], stdin=subprocess.DEVNULL, stdout=log, stderr=log)\n"
     "    except OSError as e:\n"
     "        log.write(f'long_run: cannot start command: {e}\\n'.encode())\n"
     "        code = 127\n"
+    "s1 = _asleep()\n"
+    "if s0 is not None and s1 is not None:\n"
+    "    open(exit_f + '.sleep', 'w').write(str(max(0.0, s1 - s0)))\n"
     "open(exit_f, 'w').write(str(code))\n"
 )
+ASLEEP_MIN_S = 60.0  # below this, clock jitter, not a suspension
+
+
+def asleep_s(exit_p: Path) -> float:
+    """Seconds the machine slept while the run's command ran (0 if unknown)."""
+    f = Path(str(exit_p) + ".sleep")
+    try:
+        s = float(f.read_text().strip())
+    except (OSError, ValueError):
+        return 0.0
+    return round(s, 1) if s >= ASLEEP_MIN_S else 0.0
 
 
 def paths(root: Path, issue: int, name: str) -> tuple[Path, Path, Path]:
@@ -193,23 +227,36 @@ def wait(
         if exit_p.exists() and exit_p.read_text().strip():
             code = int(exit_p.read_text().strip())
             # The exit file is written when the command ends: its mtime is the end time.
+            slept = asleep_s(exit_p)
             rec.update(
                 state="done",
                 exit_code=code,
                 duration_s=round(exit_p.stat().st_mtime - rec["started"], 1),
+                **({"suspended_s": slept} if slept else {}),
             )
             rec_p.write_text(json.dumps(rec), encoding="utf-8")
-            return _with_tree_check(
-                root,
-                rec,
-                {
-                    "ok": True,
-                    "state": "done",
-                    "exit_code": code,
-                    "duration_s": rec["duration_s"],
-                    "tail": tail(log_p),
-                },
-            )
+            out = {
+                "ok": True,
+                "state": "done",
+                "exit_code": code,
+                "duration_s": rec["duration_s"],
+                "tail": tail(log_p),
+            }
+            if slept:
+                out["suspended_s"] = slept
+                out["note"] = (
+                    f"the machine slept {slept / 60:.0f} min during this run: its wall-clock "
+                    "timings are not reliable (builder rules, measurement)"
+                )
+                try:
+                    from notify import notify_event
+
+                    notify_event(root, "asleep", issue,
+                                 f"#{issue}: el portátil durmió {slept / 60:.0f} min durante "
+                                 f"'{name}'; sus tiempos no son fiables")  # fmt: skip
+                except Exception:  # noqa: BLE001, S110
+                    pass
+            return _with_tree_check(root, rec, out)
         if not _alive(rec.get("pid")) and not (
             exit_p.exists() and exit_p.read_text().strip()
         ):

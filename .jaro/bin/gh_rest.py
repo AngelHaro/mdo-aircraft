@@ -91,6 +91,7 @@ def _issue(d: dict) -> dict:
         "is_pr": "pull_request" in d,
         "url": d.get("html_url"),
         "milestone": (d.get("milestone") or {}).get("title") or "",
+        "milestone_number": (d.get("milestone") or {}).get("number"),
     }
 
 
@@ -127,14 +128,47 @@ def issue_list(
     return [_issue(i) for i in items if "pull_request" not in i]
 
 
-def issue_create(title: str, body: str, labels: list[str]) -> dict:
-    return _issue(
-        api(
-            "POST",
-            f"repos/{repo()}/issues",
-            {"title": title, "body": body, "labels": labels},
-        )
-    )
+def issue_create(
+    title: str, body: str, labels: list[str], milestone: int | None = None
+) -> dict:
+    data: dict = {"title": title, "body": body, "labels": labels}
+    if milestone:
+        data["milestone"] = milestone
+    return _issue(api("POST", f"repos/{repo()}/issues", data))
+
+
+def implementation_of(body: str) -> int | None:
+    """The implementation issue of a step: `Implementation: S9 (#140)`."""
+    m = re.search(r"(?mi)^Implementation:.*?#(\d+)", body or "")
+    return int(m.group(1)) if m else None
+
+
+def step_milestone(n: int) -> tuple[str, int | None]:
+    """1.4 (Y4): the step's milestone, or its implementation's when the step has none. In
+    commonroad-planner #163–#184 and mdo-aircraft #73 the steps had none, so reports and
+    follow-ups went to "no milestone" and H8 fed the builder another set's follow-ups."""
+    d = issue_view(n)
+    if d.get("milestone"):
+        return d["milestone"], d.get("milestone_number")
+    impl = implementation_of(d.get("body", ""))
+    if impl:
+        try:
+            i = issue_view(impl)
+        except Exception:  # noqa: BLE001 - a missing implementation leaves no milestone
+            return "no milestone", None
+        if i.get("milestone"):
+            return i["milestone"], i.get("milestone_number")
+    return "no milestone", None
+
+
+def milestone_inherit(n: int) -> dict:
+    """Give step `n` its implementation's milestone when it has none (new-step, after creation)."""
+    title, number = step_milestone(n)
+    d = issue_view(n)
+    if d.get("milestone") or not number:
+        return {"issue": n, "milestone": d.get("milestone") or "", "changed": False}
+    api("PATCH", f"repos/{repo()}/issues/{n}", {"milestone": number})
+    return {"issue": n, "milestone": title, "changed": True}
 
 
 def issue_set_body(n: int, body: str) -> dict:
@@ -279,6 +313,8 @@ def main() -> None:
     s.add_argument("--title", required=True)
     s.add_argument("--body-file", required=True)
     s.add_argument("--label", action="append", default=[])
+    s = sub.add_parser("milestone-inherit")
+    s.add_argument("n", type=int)
     s = sub.add_parser("issue-set-body")
     s.add_argument("n", type=int)
     s.add_argument("--body-file", required=True)
@@ -329,6 +365,8 @@ def main() -> None:
         emit(issue_list(a.label, a.assignee, a.state))
     elif c == "issue-create":
         emit(issue_create(a.title, _read(a.body_file), a.label))
+    elif c == "milestone-inherit":
+        emit(milestone_inherit(a.n))
     elif c == "issue-set-body":
         emit(issue_set_body(a.n, _read(a.body_file)))
     elif c == "issue-comment":

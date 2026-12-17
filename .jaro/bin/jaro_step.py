@@ -185,8 +185,38 @@ def _alive(pid) -> bool:
     return pid_alive(pid)
 
 
+def prefix_hash(root: Path, cmd: list[str]) -> str:
+    """1.4 (C2): a hash of what forms the cached prefix of a builder session: the command line
+    (model, tools, flags), the appended system prompt and settings files it names, and the
+    repository's rule files. Two sessions with different hashes cannot share the cache; with the
+    same hash and a cold first turn, the cause is elsewhere (TTL, the API)."""
+    import hashlib
+
+    h = hashlib.sha256()
+    names = [c for c in cmd[1:] if c != "--resume"]
+    resume = cmd[cmd.index("--resume") + 1] if "--resume" in cmd else None
+    for c in names:
+        if c == resume:
+            continue
+        h.update(c.encode("utf-8", "replace"))
+        f = Path(c)
+        if len(c) < 400 and f.suffix in (".md", ".json") and f.is_file():
+            h.update(f.read_bytes())
+    for rel in ("CLAUDE.md", "AGENTS.md", ".jaro/conventions.md"):
+        f = root / rel
+        if f.is_file():
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
+
+
 def launch(root: Path, issue: int, cmd: list[str], prompt: Path) -> int:
     d = run_dir(root, issue)
+    try:
+        step = _read_json(d / "step.json")
+        step.setdefault("prefixes", []).append(prefix_hash(root, cmd))
+        _write_json(d / "step.json", step)
+    except Exception:  # noqa: BLE001, S110 - a diagnostic never stops the builder
+        pass
     exit_f = d / "builder.exit"
     exit_f.unlink(missing_ok=True)
     (d / "result.json").unlink(missing_ok=True)
@@ -240,7 +270,13 @@ def strategy_commit(root: Path, cfg: dict) -> list[int]:
     try:
         updated = mark_merged_done(root, cfg)
     except Exception:  # noqa: BLE001 - bookkeeping never stops a step
-        return []
+        updated = []
+    try:  # 1.4 (Y5): Status and Blocked by of every row, derived from GitHub
+        import strategy_sync
+
+        updated = sorted(set(updated) | set(strategy_sync.sync(root)["changed"]))
+    except Exception:  # noqa: BLE001, S110
+        pass
     if updated:
         run(["git", "add", "STRATEGY.md"], cwd=root)
         refs = ", ".join(f"#{n}" for n in updated)
@@ -294,6 +330,9 @@ def start(root: Path, cfg: dict, issue: int, base: str, inherit_red: int = 0) ->
         "launched": time.time(),
         "sessions": old.get("sessions", []) if resumed else [],
         "pauses": old.get("pauses", []) if resumed else [],
+        "prefixes": old.get("prefixes", [])
+        if resumed
+        else old.get("prefixes", [])[-1:],
     }
     _write_json(d / "step.json", step)
     return {
@@ -378,6 +417,7 @@ def fresh_session(root: Path, cfg: dict, issue: int, note: str) -> dict:
     res = _launch_fresh(root, cfg, issue, step.get("spec") or cur.get("spec"), note)
     if not res.get("ok"):
         return res
+    step["prefixes"] = _read_json(d / "step.json").get("prefixes", [])
     step["launched"] = time.time()
     _write_json(d / "step.json", step)
     return {"ok": True, "status": "running", "pid": res["pid"], "fresh": True}
@@ -592,6 +632,7 @@ def resume(root: Path, cfg: dict, issue: int, message: str) -> dict:
     )
     settings = d / "builder-settings.json"
     pid = launch(root, issue, builder_command(exe, cfg, settings, session), prompt)
+    step = _read_json(d / "step.json")  # launch() added the prefix hash
     step["launched"] = time.time()
     _write_json(d / "step.json", step)
     return {"ok": True, "status": "running", "pid": pid, "resumed_session": session}

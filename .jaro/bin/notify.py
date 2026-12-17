@@ -30,6 +30,16 @@ EVENTS = {
     # the spec reviewer has questions (does not depend on Claude's own push settings)
     "question": {"priority": 4, "tags": ["question"], "label": "Preguntas"},
     "test": {"priority": 3, "tags": ["bell"], "label": "Prueba"},
+    # 1.4 (Y2): a step not launched because its `Runs if:` condition does not hold
+    "skipped": {"priority": 3, "tags": ["fast_forward"], "label": "Step saltado"},
+    # 1.4 (V1): the daemon came back after dying without a clean stop (power cut, sleep)
+    "revived": {"priority": 4, "tags": ["zap"], "label": "Cola reanudada tras caída"},
+    # 1.4 (V2): laptop battery while a queue runs (only warns, never stops anything)
+    "battery-30": {"priority": 3, "tags": ["battery"], "label": "Batería 30 %"},
+    "battery-20": {"priority": 4, "tags": ["battery"], "label": "Batería 20 %"},
+    "battery-10": {"priority": 5, "tags": ["battery"], "label": "Batería 10 %"},
+    # 1.4 (T2): the laptop slept during a long run (timings of that run are not reliable)
+    "asleep": {"priority": 3, "tags": ["sleeping"], "label": "Portátil suspendido"},
     # v1.2: low priority (no sound, no vibration): "everything is on track" pings
     "progress": {
         "priority": 2,

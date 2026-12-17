@@ -36,12 +36,14 @@ from jaro_lib import (
     parse_issue_fields,
     repo_root,
     run,
+    runs_dir,
     slugify,
     write_current_run,
 )
 from notify import notify_event, notify_progress
 
 LABEL_QUEUED = "queued"
+LABEL_MANUAL = "jaro-manual"
 LABEL_PROGRESS = "in-progress"
 LABEL_BLOCKED = "blocked-jaro"
 LEGACY_BLOCKED = "blocked-olympus"
@@ -280,6 +282,36 @@ def _blocker_state(root: Path, n: int) -> str:
 
 
 INT_PREFIX = "jaro/int-"
+LABEL_SKIPPED = "skipped-condition"
+RUNS_IF = re.compile(r"#(\d+)\s+gate\s+(met|not met|missed)", re.IGNORECASE)
+
+
+def runs_if_holds(root: Path, runs_if: str) -> dict:
+    """1.4 (Y2): `Runs if: #167 gate met` (or `missed` / `not met`), evaluated with the
+    blocker's `result.json`, 0 tokens. In commonroad-planner #150 and #178 a whole builder ran to
+    find out that the gate of the step before had been missed. `holds` is None when the blocker's
+    result is not known here (the step then runs as before)."""
+    m = RUNS_IF.search(runs_if or "")
+    if not m:
+        return {"holds": None, "reason": f"unreadable Runs if: {runs_if!r}"}
+    n, want = int(m.group(1)), m.group(2).lower()
+    want_met = want == "met"
+    try:
+        res = json.loads(
+            (runs_dir(root) / str(n) / "result.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return {"holds": None, "blocker": n, "reason": f"no result.json of #{n} here"}
+    gate = str(res.get("gate") or "").lower()
+    if not gate:
+        return {"holds": None, "blocker": n, "reason": f"#{n} reported no gate"}
+    met = gate.startswith("met")  # met, met (within noise), met (not generalised)
+    return {
+        "holds": met == want_met,
+        "blocker": n,
+        "gate": res.get("gate"),
+        "reason": f"#{n} gate {res.get('gate')}; this step runs if {want}",
+    }
 
 
 def _is_ancestor(root: Path, a: str, b: str) -> bool:
@@ -445,6 +477,8 @@ def evaluate(
             entry["pr"] = with_pr[it["number"]]
         elif LABEL_BLOCKED in labels or LEGACY_BLOCKED in labels:
             entry["status"] = "blocked"
+        elif LABEL_MANUAL in labels:  # 1.4 (Y3): someone is finishing it by hand
+            entry["status"] = "manual"
         elif cloud and LABEL_LOCAL in labels:
             entry["status"] = "local-only"
         elif LABEL_PROGRESS in labels:
@@ -465,6 +499,12 @@ def evaluate(
                 entry["stacked_on_all"] = sb["stacked_on_all"]
             if "waiting_for" in sb:
                 entry["waiting_for"] = sb["waiting_for"]
+            cond = f.get("runs_if")
+            if cond and entry["status"] in ("ready", "stacked"):
+                check = runs_if_holds(root, cond)
+                if check["holds"] is False:
+                    entry["status"] = "skipped-condition"
+                    entry["condition"] = check["reason"]
         out.append(entry)
     return out
 
@@ -637,6 +677,10 @@ def start(
             run(["git", "checkout", "-B", branch, start_ref], cwd=root)
         gh.assign_me(issue)
         gh.labels(issue, add=[LABEL_PROGRESS])
+    try:  # 1.4 (Y4): a step without milestone takes its implementation's
+        gh.milestone_inherit(issue)
+    except Exception:  # noqa: BLE001, S110 - bookkeeping never stops a step
+        pass
     wip = restore_wip(root, issue)
     comments = gh.issue_comments(issue)
     answer_info = block_answer(comments)
@@ -1230,7 +1274,7 @@ def open_follow_ups(
     if not keys:
         return []
     try:
-        ms = gh.issue_view(issue).get("milestone") or "no milestone"
+        ms, _ = gh.step_milestone(issue)
         found = next(
             (
                 i
