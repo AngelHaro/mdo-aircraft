@@ -14,11 +14,17 @@ kg: every relation is homogeneous in weight, so g0 cancels. Derivation and hypot
 from __future__ import annotations
 
 import math
+import os
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from pathlib import Path
+from typing import Any, Literal, get_args
 
 from mdo.common.atmosphere import isa
 from mdo.common.constants import G0_M_S2, GAMMA_AIR
+from mdo.common.data import load
+from mdo.core.discipline import Discipline
+from mdo.core.variables import Value, Variable
 
 MissionPoint = Literal["A", "B", "C", "design"]
 
@@ -380,3 +386,167 @@ def fuel_capacity_kg(usable_fuel_m3: float, density_kg_m3: float) -> float:
     _require_positive("usable_fuel_m3", usable_fuel_m3)
     _require_positive("density_kg_m3", density_kg_m3)
     return usable_fuel_m3 * density_kg_m3
+
+
+# Discipline variables (step spec #25, Interfaces); ref of each in the spec table.
+_COMMON_INPUTS: tuple[Variable, ...] = (
+    Variable("oew_kg", "kg", ref=4.5e4),
+    Variable("lift_to_drag", "1", ref=18.0),
+    Variable("tsfc_cruise_kg_ns", "kg/(N*s)", ref=1.5e-5),
+    Variable("cd0", "1", ref=0.02),
+    Variable("oswald", "1", ref=1.0),
+    Variable("aspect_ratio", "1", ref=10.0),
+    Variable("mach_cruise", "1", ref=1.0),
+    Variable("altitude_cruise_m", "m", ref=1.0e4),
+    Variable("wing_area_m2", "m**2", ref=120.0),
+)
+_MTOW_INPUT = Variable("mtow_kg", "kg", ref=7.5e4)
+_POINT_INPUTS: dict[str, tuple[Variable, ...]] = {
+    "A": (_MTOW_INPUT, Variable("mzfw_kg", "kg", ref=6.0e4)),
+    "B": (_MTOW_INPUT, Variable("fuel_capacity_kg", "kg", ref=2.0e4)),
+    "C": (Variable("fuel_capacity_kg", "kg", ref=2.0e4),),
+    "design": (
+        Variable("design_payload_kg", "kg", ref=1.5e4),
+        Variable("design_range_m", "m", ref=5.0e6),
+    ),
+}
+_TOW_REF_KG = 7.5e4
+
+
+def _outputs(tow_name: str) -> tuple[Variable, ...]:
+    return (
+        Variable("range_m", "m", ref=5.0e6),
+        Variable("payload_kg", "kg", ref=1.5e4),
+        Variable(tow_name, "kg", ref=_TOW_REF_KG),
+        Variable("landing_weight_kg", "kg", ref=6.5e4),
+        Variable("trip_fuel_kg", "kg", ref=1.5e4),
+        Variable("reserve_fuel_kg", "kg", ref=5.0e3),
+        Variable("toc_weight_kg", "kg", ref=7.5e4),
+        Variable("cl_cruise", "1", ref=0.5),
+        Variable("block_time_s", "s", ref=2.0e4),
+        Variable("range_parameter_m", "m", ref=2.5e7),
+    )
+
+
+class MissionDiscipline(Discipline):
+    """One payload-range point (A, B, C) or the design mission of SPECIFICATIONS §2.8.
+
+    Points (TOW, ZFW), fuel = TOW - ZFW: **A** (``mtow_kg``, ``mzfw_kg``), maximum payload;
+    **B** (``mtow_kg``, ``mtow_kg - fuel_capacity_kg``), MTOW with full tanks; **C**
+    (``oew_kg + fuel_capacity_kg``, ``oew_kg``), zero payload with full tanks; **design**:
+    ZFW = ``oew_kg + design_payload_kg`` and TOW from :func:`mission_for_range` at
+    ``design_range_m``. K uses the ``lift_to_drag`` input (evaluated by aerodynamics at
+    ``cl_cruise``): that loop is closed by the MDA, never here. ``cl_cruise`` is taken at the TOC
+    weight and ``altitude_cruise_m`` (initial cruise altitude of the cruise climb). Errors of the
+    closed forms (an unreachable mission) propagate as ``ValueError``. Derivatives are left to
+    finite differences in the core.
+
+    Parameters
+    ----------
+    point : {"A", "B", "C", "design"}
+    reference_dir : str or os.PathLike
+        Directory of ``mission.yaml``; a relative path is resolved against the current working
+        directory.
+    k_reserve : float
+        Factor on the reserve fuel (1: the EASA reserves of the model; calibrated in #28).
+    k_short_segments : float
+        Factor on the fuel of every short segment, :meth:`MissionFractions.scaled`; applied in
+        the trip and in the reserve chain.
+    sizes_mtow : bool
+        Name the take-off weight output ``mtow_kg`` (remodelled mode); only for ``"design"``.
+    name : str or None
+        Discipline name; default: the class name.
+
+    Raises
+    ------
+    ValueError
+        Unknown point, ``k_reserve < 0``, ``k_short_segments < 0``, ``sizes_mtow=True`` with a
+        point other than ``"design"``.
+    """
+
+    def __init__(
+        self,
+        point: MissionPoint,
+        reference_dir: str | os.PathLike[str],
+        k_reserve: float = 1.0,
+        k_short_segments: float = 1.0,
+        sizes_mtow: bool = False,
+        name: str | None = None,
+    ) -> None:
+        super().__init__(name)
+        if point not in get_args(MissionPoint):
+            raise ValueError(f"point must be one of {get_args(MissionPoint)}, got {point!r}")
+        _require_non_negative("k_reserve", k_reserve)
+        _require_non_negative("k_short_segments", k_short_segments)
+        if sizes_mtow and point != "design":
+            raise ValueError(f"sizes_mtow=True needs point 'design', got {point!r}")
+        mission = load(Path(reference_dir) / "mission.yaml")
+        self.point: MissionPoint = point
+        self.k_reserve: float = float(k_reserve)
+        self.k_short_segments: float = float(k_short_segments)
+        self.sizes_mtow: bool = bool(sizes_mtow)
+        self.fractions: MissionFractions = MissionFractions.from_reference(mission).scaled(
+            self.k_short_segments
+        )
+        self.policy: ReservesPolicy = ReservesPolicy.from_reference(mission)
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Airframe, polar and cruise inputs, plus the weights of the point."""
+        return (*_COMMON_INPUTS, *_POINT_INPUTS[self.point])
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Range, payload, weights, fuels, cruise C_L, block time and K."""
+        return _outputs(self._tow_name)
+
+    @property
+    def _tow_name(self) -> str:
+        return "mtow_kg" if self.sizes_mtow else "takeoff_weight_kg"
+
+    def mission(self, inputs: Mapping[str, Value]) -> MissionResult:
+        """Return the :class:`MissionResult` of the point at ``inputs``."""
+        x = {name: float(value) for name, value in inputs.items()}
+        k_m = range_parameter_m(
+            x["mach_cruise"], x["altitude_cruise_m"], x["lift_to_drag"], x["tsfc_cruise_kg_ns"]
+        )
+        tau_s = hold_time_constant_s(
+            max_lift_to_drag(x["cd0"], x["oswald"], x["aspect_ratio"]), x["tsfc_cruise_kg_ns"]
+        )
+        r = reserve_ratio(k_m, tau_s, self.fractions, self.policy)
+        common = (k_m, r, self.fractions, self.policy, self.k_reserve)
+        if self.point == "design":
+            zfw_kg = x["oew_kg"] + x["design_payload_kg"]
+            return mission_for_range(x["design_range_m"], zfw_kg, *common)
+        if self.point == "A":
+            tow_kg, zfw_kg = x["mtow_kg"], x["mzfw_kg"]
+        elif self.point == "B":
+            tow_kg, zfw_kg = x["mtow_kg"], x["mtow_kg"] - x["fuel_capacity_kg"]
+        else:
+            tow_kg, zfw_kg = x["oew_kg"] + x["fuel_capacity_kg"], x["oew_kg"]
+        return mission_range(tow_kg, zfw_kg, *common)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the outputs of :meth:`mission` at ``inputs``, with C_L, block time and K."""
+        result = self.mission(inputs)
+        mach = float(inputs["mach_cruise"])
+        altitude_m = float(inputs["altitude_cruise_m"])
+        return {
+            "range_m": result.range_m,
+            "payload_kg": result.zero_fuel_weight_kg - float(inputs["oew_kg"]),
+            self._tow_name: result.takeoff_weight_kg,
+            "landing_weight_kg": result.landing_weight_kg,
+            "trip_fuel_kg": result.trip_fuel_kg,
+            "reserve_fuel_kg": result.reserve_fuel_kg,
+            "toc_weight_kg": result.toc_weight_kg,
+            "cl_cruise": cruise_lift_coefficient(
+                result.toc_weight_kg, mach, altitude_m, float(inputs["wing_area_m2"])
+            ),
+            "block_time_s": block_time_s(result.range_m, mach, altitude_m),
+            "range_parameter_m": range_parameter_m(
+                mach,
+                altitude_m,
+                float(inputs["lift_to_drag"]),
+                float(inputs["tsfc_cruise_kg_ns"]),
+            ),
+        }

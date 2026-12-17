@@ -7,11 +7,13 @@ in the build session. Tolerance 1e-6 relative unless stated; the A320 points are
 
 import dataclasses
 import math
+import pickle
 from pathlib import Path
 
 import pytest
 
 from mdo.aircraft.mission import (
+    MissionDiscipline,
     MissionFractions,
     ReservesPolicy,
     block_time_s,
@@ -28,6 +30,7 @@ from mdo.aircraft.mission import (
     true_airspeed_mps,
 )
 from mdo.common.data import load
+from mdo.core.problem import Problem
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "config" / "reference"
 REL = 1e-6
@@ -283,3 +286,220 @@ def test_invalid_inputs_raise(chain, fractions, policy):
         dataclasses.replace(fractions, climb=1.2)
     with pytest.raises(ValueError, match="fraction"):
         fractions.scaled(250.0)
+
+
+# --- Discipline (P2) -------------------------------------------------------------------------
+
+COMMON_INPUTS = {
+    "oew_kg": ("kg", 4.5e4),
+    "lift_to_drag": ("1", 18.0),
+    "tsfc_cruise_kg_ns": ("kg/(N*s)", 1.5e-5),
+    "cd0": ("1", 0.02),
+    "oswald": ("1", 1.0),
+    "aspect_ratio": ("1", 10.0),
+    "mach_cruise": ("1", 1.0),
+    "altitude_cruise_m": ("m", 1.0e4),
+    "wing_area_m2": ("m**2", 120.0),
+}
+POINT_INPUTS = {
+    "A": {"mtow_kg": ("kg", 7.5e4), "mzfw_kg": ("kg", 6.0e4)},
+    "B": {"mtow_kg": ("kg", 7.5e4), "fuel_capacity_kg": ("kg", 2.0e4)},
+    "C": {"fuel_capacity_kg": ("kg", 2.0e4)},
+    "design": {"design_payload_kg": ("kg", 1.5e4), "design_range_m": ("m", 5.0e6)},
+}
+OUTPUTS = {
+    "range_m": ("m", 5e6),
+    "payload_kg": ("kg", 1.5e4),
+    "takeoff_weight_kg": ("kg", 7.5e4),
+    "landing_weight_kg": ("kg", 6.5e4),
+    "trip_fuel_kg": ("kg", 1.5e4),
+    "reserve_fuel_kg": ("kg", 5e3),
+    "toc_weight_kg": ("kg", 7.5e4),
+    "cl_cruise": ("1", 0.5),
+    "block_time_s": ("s", 2e4),
+    "range_parameter_m": ("m", 2.5e7),
+}
+# Inputs a point's FD output does not depend on by construction (B and C have no MZFW; A and B
+# take ZFW from the weights, not from OEW; the wing area only enters cl_cruise).
+ZERO_BY_CONSTRUCTION = {
+    "A": {"oew_kg", "wing_area_m2"},
+    "B": {"oew_kg", "wing_area_m2"},
+    "C": {"wing_area_m2"},
+    "design": {"wing_area_m2"},
+}
+FD_OUTPUT = {"A": "range_m", "B": "range_m", "C": "range_m", "design": "takeoff_weight_kg"}
+ALL_INPUTS = {
+    "oew_kg": OEW_KG,
+    "lift_to_drag": LIFT_TO_DRAG,
+    "tsfc_cruise_kg_ns": TSFC,
+    "cd0": CD0,
+    "oswald": OSWALD,
+    "aspect_ratio": ASPECT_RATIO,
+    "mach_cruise": MACH,
+    "altitude_cruise_m": ALTITUDE_M,
+    "wing_area_m2": WING_AREA_M2,
+    "mtow_kg": MTOW_KG,
+    "mzfw_kg": MZFW_KG,
+    "fuel_capacity_kg": MFW_KG,
+    "design_payload_kg": 17200.0,
+    "design_range_m": 2933 * M_PER_NM,
+}
+
+
+def _inputs(point: str) -> dict[str, float]:
+    names = {**COMMON_INPUTS, **POINT_INPUTS[point]}
+    return {name: ALL_INPUTS[name] for name in names}
+
+
+@pytest.mark.parametrize("point", ["A", "B", "C", "design"])
+def test_discipline_points_match_functions(point, chain, fractions, policy):
+    """Each point returns the P1 functions at the same inputs (and the Validation values)."""
+    k_m, _, r = chain
+    outputs = MissionDiscipline(point, REFERENCE_DIR).evaluate(_inputs(point))
+    if point == "design":
+        expected = mission_for_range(2933 * M_PER_NM, 60150.0, k_m, r, fractions, policy)
+        assert outputs["takeoff_weight_kg"] == pytest.approx(84146.32, rel=REL)
+    else:
+        tow, zfw, r_nm, *_ = POINTS[point]
+        expected = mission_range(tow, zfw, k_m, r, fractions, policy)
+        assert outputs["range_m"] / M_PER_NM == pytest.approx(r_nm, rel=REL)
+    rel = 1e-12
+    assert outputs["range_m"] == pytest.approx(expected.range_m, rel=rel)
+    assert outputs["payload_kg"] == pytest.approx(expected.zero_fuel_weight_kg - OEW_KG, rel=rel)
+    for name in ("takeoff_weight_kg", "landing_weight_kg", "trip_fuel_kg", "reserve_fuel_kg"):
+        assert outputs[name] == pytest.approx(getattr(expected, name), rel=rel), name
+    assert outputs["toc_weight_kg"] == pytest.approx(expected.toc_weight_kg, rel=rel)
+    assert outputs["cl_cruise"] == pytest.approx(
+        cruise_lift_coefficient(expected.toc_weight_kg, MACH, ALTITUDE_M, WING_AREA_M2), rel=rel
+    )
+    assert outputs["block_time_s"] == pytest.approx(
+        block_time_s(expected.range_m, MACH, ALTITUDE_M), rel=rel
+    )
+    assert outputs["range_parameter_m"] == pytest.approx(k_m, rel=rel)
+    if point == "A":
+        assert outputs["cl_cruise"] == pytest.approx(0.600134, rel=REL)
+
+
+def test_discipline_k_factors_reach_the_chain(chain, fractions, policy):
+    """k_reserve and k_short_segments reach the trip and the reserve chain."""
+    k_m, tau_s, _ = chain
+    scaled = fractions.scaled(0.5)
+    r = reserve_ratio(k_m, tau_s, scaled, policy)
+    expected = mission_range(78000.0, 62500.0, k_m, r, scaled, policy, k_reserve=0.8)
+    discipline = MissionDiscipline("A", REFERENCE_DIR, k_reserve=0.8, k_short_segments=0.5)
+    outputs = discipline.evaluate(_inputs("A"))
+    assert outputs["range_m"] == pytest.approx(expected.range_m, rel=1e-12)
+    assert outputs["reserve_fuel_kg"] == pytest.approx(expected.reserve_fuel_kg, rel=1e-12)
+
+
+@pytest.mark.parametrize("point", ["A", "B", "C", "design"])
+def test_discipline_variables_per_point(point):
+    discipline = MissionDiscipline(point, REFERENCE_DIR)
+    expected_inputs = {**COMMON_INPUTS, **POINT_INPUTS[point]}
+    assert {v.name: (v.unit, v.ref) for v in discipline.inputs} == expected_inputs
+    assert {v.name: (v.unit, v.ref) for v in discipline.outputs} == OUTPUTS
+    variables = discipline.inputs + discipline.outputs
+    assert all(v.shape == () and v.lower is None and v.upper is None for v in variables)
+    assert discipline.compute_partials(_inputs(point)) is None
+    assert discipline.name == "MissionDiscipline"
+
+
+def test_discipline_sizes_mtow():
+    plain = MissionDiscipline("design", REFERENCE_DIR)
+    sizing = MissionDiscipline("design", REFERENCE_DIR, sizes_mtow=True, name="mission")
+    names = [v.name for v in sizing.outputs]
+    assert "mtow_kg" in names and "takeoff_weight_kg" not in names
+    assert "mtow_kg" not in [v.name for v in sizing.inputs]
+    a = plain.evaluate(_inputs("design"))
+    b = sizing.evaluate(_inputs("design"))
+    assert b["mtow_kg"] == a["takeoff_weight_kg"]
+    assert {k: v for k, v in b.items() if k != "mtow_kg"} == {
+        k: v for k, v in a.items() if k != "takeoff_weight_kg"
+    }
+
+
+@pytest.mark.parametrize("point", ["A", "B", "C", "design"])
+def test_discipline_finite_difference_plateau(point):
+    """Central differences of range_m (A, B, C) or takeoff_weight_kg (design) for every input.
+
+    Steps 1e-4...1e-6 x ref agree within 1e-6 (measured <= 3.2e-8); the 1e-3 step carries the
+    O(h**2) truncation error (up to 2.1e-6, e.g. exactly (h/x)**2 = 1e-6 for TSFC, where
+    ref = value and K ~ 1/TSFC), so it is checked against the plateau within 1e-5. A derivative
+    zero by construction is checked as |d| <= 1e-9 ref(output)/ref(input).
+    """
+    discipline = MissionDiscipline(point, REFERENCE_DIR)
+    output = FD_OUTPUT[point]
+    point_inputs = _inputs(point)
+    for variable in discipline.inputs:
+        h_values = [step * variable.ref for step in (1e-3, 1e-4, 1e-5, 1e-6)]
+        estimates = []
+        for h in h_values:
+            x = point_inputs[variable.name]
+            plus = discipline.evaluate({**point_inputs, variable.name: x + h})[output]
+            minus = discipline.evaluate({**point_inputs, variable.name: x - h})[output]
+            estimates.append((plus - minus) / (2.0 * h))
+        if variable.name in ZERO_BY_CONSTRUCTION[point]:
+            bound = 1e-9 * OUTPUTS["range_m" if output == "range_m" else output][1] / variable.ref
+            assert max(abs(d) for d in estimates) <= bound, (variable.name, estimates)
+            continue
+        plateau = estimates[1:]
+        scale = max(abs(d) for d in plateau)
+        assert scale > 0.0, (variable.name, estimates)
+        assert (max(plateau) - min(plateau)) / scale < 1e-6, (variable.name, estimates)
+        assert abs(estimates[0] - plateau[-1]) / scale < 1e-5, (variable.name, estimates)
+
+
+def test_discipline_from_problem_yaml(tmp_path):
+    """Built by the core from a problem YAML with ``class`` and ``kwargs``."""
+    problem_yaml = tmp_path / "mission.yaml"
+    point = _inputs("design")
+    parameters = ", ".join(f"{k}: {v!r}" for k, v in point.items() if k != "lift_to_drag")
+    problem_yaml.write_text(
+        "disciplines:\n"
+        '  - class: "mdo.aircraft.mission:MissionDiscipline"\n'
+        "    name: mission\n"
+        f"    kwargs: {{point: design, reference_dir: '{REFERENCE_DIR.as_posix()}',"
+        " k_reserve: 0.9, sizes_mtow: true}\n"
+        "design_variables:\n"
+        "  - {name: lift_to_drag, lower: 14.0, upper: 20.0, initial: 16.0, ref: 18.0}\n"
+        "objective: {name: mtow_kg, ref: 7.5e4, sense: min}\n"
+        f"parameters: {{{parameters}}}\n",
+        encoding="utf-8",
+    )
+    problem = Problem.from_yaml(problem_yaml)
+    (discipline,) = problem.disciplines
+    assert isinstance(discipline, MissionDiscipline)
+    assert discipline.name == "mission"
+    assert discipline.k_reserve == 0.9
+    reference = MissionDiscipline("design", REFERENCE_DIR, k_reserve=0.9, sizes_mtow=True)
+    assert discipline.evaluate(point) == reference.evaluate(point)
+
+
+def test_discipline_picklable():
+    """The instance keeps only numbers, text and frozen dataclasses, so it pickles."""
+    for point in ("A", "design"):
+        discipline = MissionDiscipline(point, REFERENCE_DIR, k_short_segments=0.3)
+        clone = pickle.loads(pickle.dumps(discipline))
+        assert clone.evaluate(_inputs(point)) == discipline.evaluate(_inputs(point))
+        assert all(
+            isinstance(value, (str, int, float)) or dataclasses.is_dataclass(value)
+            for value in vars(discipline).values()
+        )
+
+
+def test_discipline_invalid_construction_raises():
+    """Unknown point, negative factors, sizes_mtow outside the design mission raise.
+
+    An unreachable design range propagates its ValueError out of evaluate (not a NaN).
+    """
+    with pytest.raises(ValueError, match="point must be one of"):
+        MissionDiscipline("D", REFERENCE_DIR)
+    with pytest.raises(ValueError, match="k_reserve"):
+        MissionDiscipline("A", REFERENCE_DIR, k_reserve=-0.1)
+    with pytest.raises(ValueError, match="k_short_segments"):
+        MissionDiscipline("A", REFERENCE_DIR, k_short_segments=-0.1)
+    with pytest.raises(ValueError, match="sizes_mtow"):
+        MissionDiscipline("A", REFERENCE_DIR, sizes_mtow=True)
+    design = MissionDiscipline("design", REFERENCE_DIR)
+    with pytest.raises(ValueError, match="not reachable"):
+        design.evaluate({**_inputs("design"), "design_range_m": 50000 * M_PER_NM})

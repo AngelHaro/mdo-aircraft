@@ -216,7 +216,8 @@ weights, take-off thrust, fan diameters, BPR; see `docs/knowledge/spec/2.5-propu
 `mission.yaml` (Roskam segment fractions, the reference cruise point and the reserves policy:
 EASA basic fuel scheme with a 200 nm alternate, because the Airbus AC states none; #24),
 `a320_identity.yaml` (class A of §1.5 and the bounds of class B, each with its reason) and later
-`a321*.yaml`. Units in the key name (`_m`, `_kg`, `_nm`); converted to SI at load.
+`a321*.yaml`. Units in the key name (`_m`, `_kg`, `_nm`); converted to SI at load. Fuel mass from
+volume with the Airbus AC density 0.785 kg/l (`a320_airbus_ac.yaml` `fuel`, #25).
 
 **Rules.** No value without `source` and `read_on`. Values marked "(a verificar)" in the primer
 carry `status: to_check`. No Airbus or course PDF is committed, only the numbers and the citation.
@@ -321,9 +322,22 @@ B, C (primer eq. 36–37) and the parameter $K$ (eq. 38). Performance: second-se
 climb gradients, take-off and landing field lengths with $K_{to}$, $K_l$ (primer eq. 41),
 approach speed, thrust and buffet ceilings.
 
+Mission as built in #25 (`src/mdo/aircraft/mission.py`, details in
+`docs/knowledge/spec/2.8-mission.md`): Breguet cruise at constant $C_L$ and $M$ (cruise climb)
+over the whole stage distance, the altitude input being the initial cruise altitude at the top of
+climb and $C_L$ computed from the TOC weight; the Roskam fractions charge only the fuel of the
+short segments (one factor `k_short_segments` scales it); TOW is the brake-release weight.
+Reserves: EASA basic scheme with 3 % contingency (the "JAR3%, 200 nm alternate" profile of the
+Airbus charts), 200 nm alternate and 30 min hold, computed with the same model in the phase order
+of AAF tema 8 and scaled by one factor `k_reserve` (calibrated in #28); the 5 min contingency
+minimum is not modelled. Closed forms for range at given TOW and ZFW and for TOW at given range.
+Points (TOW, ZFW): A (MTOW, MZFW), B (MTOW, MTOW − MFW), C (OEW + MFW, OEW), design (TOW for the
+design range, ZFW = OEW + design payload; named `mtow_kg` in the remodelled mode). Block time =
+stage distance / cruise TAS.
+
 **Rules.** No weight or drag correlation here: it consumes the outputs of 2.5–2.7.
 
-**Source and status.** New. Primer §5, §6, §7.1, §7.3.
+**Source and status.** Mission built in #25; performance open (#26). Primer §5, §6, §7.1, §7.3.
 
 ### Constraint set
 **Purpose.** All constraints of primer Table 6 and Table 9 in one place, each as a scaled
