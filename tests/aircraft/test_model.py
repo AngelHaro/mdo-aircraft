@@ -12,6 +12,17 @@ from pathlib import Path
 
 import pytest
 
+from mdo.aircraft.constraints import CONSTRAINT_SPECS
+from mdo.aircraft.mission import (
+    MissionFractions,
+    ReservesPolicy,
+    hold_time_constant_s,
+    max_lift_to_drag,
+    mission_for_range,
+    mission_range,
+    range_parameter_m,
+    reserve_ratio,
+)
 from mdo.aircraft.model import (
     DESIGN_VARIABLES,
     ENGINE_OF_VARIANT,
@@ -184,3 +195,187 @@ def test_fixed_mode_n2():
     report = n2_report(problem)
     assert report.feedbacks_reordered == 2
     assert _feedback_names(problem, report.reordered) == {"mach_v2", "cl_cruise"}
+
+
+def _design_mission():
+    """Grid design mission: midpoint of A and B of the neo 79 t chart (17 205 kg, 2 933 NM)."""
+    chart = load(REFERENCE_DIR / "a320_airbus_ac.yaml").payload_range.neo.mtow_79000
+    return {
+        "design_payload_kg": (chart.A.payload_kg + chart.B.payload_kg) / 2.0,
+        "design_range_m": (chart.A.range_m + chart.B.range_m) / 2.0,
+    }
+
+
+def _build(variant, point, mode="fixed", **kwargs):
+    mission = _design_mission() if point == "design" else {}
+    return build_aircraft(variant, mode, point, REFERENCE_DIR, **mission, **kwargs)
+
+
+def test_design_mission_values():
+    """The midpoint is 17 205 kg and 2 933 NM = 5 431 916 m (spec *Data contracts*)."""
+    mission = _design_mission()
+    assert mission["design_payload_kg"] == pytest.approx(17205.0, abs=1e-6)
+    assert mission["design_range_m"] == pytest.approx(5431916.0, abs=1e-3)
+
+
+def _check_points(variant):
+    for point in ("A", "B", "C", "design"):
+        problem = _build(variant, point)
+        result = solve_aircraft(problem)
+        assert result.converged
+        error, checked = _fixed_point_error(problem, result.values)
+        assert checked == len(problem.disciplines)
+        assert error <= FIXED_POINT_TOL, (variant, point, error)
+        v = result.values
+        tow_kg = v["takeoff_weight_kg"]
+        print(
+            f"\n{variant} {point}: {result.iterations} it, range {v['range_m'] / 1852:.0f} NM, "
+            f"payload {v['payload_kg']:.0f} kg, TOW {tow_kg:.0f} kg, L/D {v['lift_to_drag']:.2f}"
+        )
+
+
+def test_points_and_design_ceo():
+    """Fixed ceo converges at A, B, C and the grid design mission; each a fixed point (1e-7)."""
+    _check_points("ceo")
+
+
+def test_points_and_design_neo():
+    """Fixed neo converges at A, B, C and the grid design mission; each a fixed point (1e-7)."""
+    _check_points("neo")
+
+
+@pytest.mark.parametrize("variant", ["ceo", "neo"])
+def test_mission_consistency(variant):
+    """Mission outputs = #25 closed forms at the converged K, r and weights (1e-9).
+
+    At B and C the tanks are full by definition, so fuel_volume_ratio = 1 (1e-9).
+    """
+    mission_file = load(REFERENCE_DIR / "mission.yaml")
+    fractions = MissionFractions.from_reference(mission_file).scaled(1.0)
+    policy = ReservesPolicy.from_reference(mission_file)
+    for point in ("A", "B", "C", "design"):
+        v = solve_aircraft(_build(variant, point)).values
+        k_m = range_parameter_m(
+            v["mach_cruise"], v["altitude_cruise_m"], v["lift_to_drag"], v["tsfc_cruise_kg_ns"]
+        )
+        tau_s = hold_time_constant_s(
+            max_lift_to_drag(v["cd0"], v["oswald"], v["aspect_ratio"]), v["tsfc_cruise_kg_ns"]
+        )
+        r = reserve_ratio(k_m, tau_s, fractions, policy)
+        if point == "design":
+            zfw_kg = v["oew_kg"] + v["design_payload_kg"]
+            expected = mission_for_range(v["design_range_m"], zfw_kg, k_m, r, fractions, policy)
+            assert v["takeoff_weight_kg"] == pytest.approx(expected.takeoff_weight_kg, rel=1e-9)
+        else:
+            tow_kg, zfw_kg = {
+                "A": (v["mtow_kg"], v["mzfw_kg"]),
+                "B": (v["mtow_kg"], v["mtow_kg"] - v["fuel_capacity_kg"]),
+                "C": (v["oew_kg"] + v["fuel_capacity_kg"], v["oew_kg"]),
+            }[point]
+            expected = mission_range(tow_kg, zfw_kg, k_m, r, fractions, policy)
+            assert v["range_m"] == pytest.approx(expected.range_m, rel=1e-9)
+        assert v["trip_fuel_kg"] == pytest.approx(expected.trip_fuel_kg, rel=1e-9)
+        assert v["range_parameter_m"] == pytest.approx(k_m, rel=1e-9)
+        if point in ("B", "C"):
+            assert v["fuel_volume_ratio"] == pytest.approx(1.0, rel=1e-9)
+
+
+def test_remodelled_a320_point():
+    """Remodelled neo at the A320 point and the grid design mission converges; MTOW = mission TOW.
+
+    Prototype (simplified mission): ~7 iterations, MTOW ~80.8 t, C_L ~0.65, L/D ~17.2 (printed,
+    not asserted).
+    """
+    problem = _build("neo", "design", mode="remodelled")
+    assert [dv.name for dv in problem.design_variables] == list(DESIGN_VARIABLES)
+    initial = {dv.name: dv.initial for dv in problem.design_variables}
+    w = _identity().wing
+    assert initial["bpr"] == 11.0
+    assert initial["wing_area_m2"] == w.area_m2
+    assert initial["aspect_ratio"] == w.aspect_ratio_nd
+    ar = next(dv for dv in problem.design_variables if dv.name == "aspect_ratio")
+    assert (ar.lower, ar.upper) == pytest.approx((8.4, 34.11**2 / 110.0), rel=1e-12)
+    assert set(problem.parameters) == {"thrust_toc_n", "design_payload_kg", "design_range_m"}
+    result = solve_aircraft(problem)
+    assert result.converged
+    v = result.values
+    error, checked = _fixed_point_error(problem, v)
+    assert checked == len(problem.disciplines)
+    assert error <= FIXED_POINT_TOL
+    assert "takeoff_weight_kg" not in v
+    mission_file = load(REFERENCE_DIR / "mission.yaml")
+    fractions = MissionFractions.from_reference(mission_file).scaled(1.0)
+    policy = ReservesPolicy.from_reference(mission_file)
+    k_m = range_parameter_m(
+        v["mach_cruise"], v["altitude_cruise_m"], v["lift_to_drag"], v["tsfc_cruise_kg_ns"]
+    )
+    tau_s = hold_time_constant_s(
+        max_lift_to_drag(v["cd0"], v["oswald"], v["aspect_ratio"]), v["tsfc_cruise_kg_ns"]
+    )
+    r = reserve_ratio(k_m, tau_s, fractions, policy)
+    zfw_kg = v["oew_kg"] + v["design_payload_kg"]
+    expected = mission_for_range(v["design_range_m"], zfw_kg, k_m, r, fractions, policy)
+    assert v["mtow_kg"] == pytest.approx(expected.takeoff_weight_kg, rel=1e-9)
+    print(
+        f"\nremodelled neo, A320 point: {result.iterations} it, MTOW {v['mtow_kg']:.0f} kg, "
+        f"C_L {v['cl_cruise']:.3f}, L/D {v['lift_to_drag']:.2f}"
+    )
+
+
+_CALLER_LIMITS = {
+    "takeoff_field_length": 2100.0,
+    "landing_field_length": 1500.0,
+    "nacelle_clearance": 0.45,
+    "block_time": 3.0e4,
+}
+
+
+@pytest.mark.parametrize(("variant", "mode"), [("ceo", "fixed"), ("neo", "remodelled")])
+def test_constraints_wired(variant, mode):
+    """Every CONSTRAINT_SPECS key evaluates: one row per bound (the MTOW band gives two)."""
+    problem = _build(
+        variant,
+        "design",
+        mode=mode,
+        constraint_names=list(CONSTRAINT_SPECS),
+        constraint_limits=_CALLER_LIMITS,
+    )
+    assert [c.name for c in problem.constraints] == [s.output for s in CONSTRAINT_SPECS.values()]
+    result = solve_aircraft(problem)
+    f, g, h = problem.evaluate_functions(result.values)
+    assert math.isfinite(f)
+    assert g.shape == (len(CONSTRAINT_SPECS) + 1,)
+    assert all(math.isfinite(row) for row in g)
+    assert h.shape == (0,)
+    labels, _ = problem.row_labels()
+    print("\n" + ", ".join(f"{name} {row:+.3f}" for name, row in zip(labels, g, strict=True)))
+
+
+def test_build_errors():
+    """Negative controls of build_aircraft and solve_aircraft (spec *Validation*)."""
+    with pytest.raises(ValueError, match="remodelled mode needs point 'design'"):
+        build_aircraft("neo", "remodelled", "A", REFERENCE_DIR)
+    with pytest.raises(ValueError, match="needs design_payload_kg and design_range_m"):
+        build_aircraft("ceo", point="design", reference_dir=REFERENCE_DIR)
+    with pytest.raises(ValueError, match="needs design_payload_kg and design_range_m"):
+        build_aircraft("ceo", point="design", reference_dir=REFERENCE_DIR, design_range_m=5e6)
+    with pytest.raises(ValueError, match="only for 'design'"):
+        build_aircraft("ceo", point="A", reference_dir=REFERENCE_DIR, design_payload_kg=1.5e4)
+    with pytest.raises(ValueError, match="not in"):
+        build_aircraft("ceo", reference_dir=REFERENCE_DIR, design_variables=["span_m"])
+    with pytest.raises(ValueError, match="repeated"):
+        build_aircraft("ceo", reference_dir=REFERENCE_DIR, design_variables=["bpr", "bpr"])
+    with pytest.raises(ValueError, match="variant must be one of"):
+        build_aircraft("a321neo", reference_dir=REFERENCE_DIR)
+    with pytest.raises(ValueError, match="mode must be one of"):
+        build_aircraft("ceo", "rubber", reference_dir=REFERENCE_DIR)
+    problem = build_aircraft("ceo", reference_dir=REFERENCE_DIR)
+    with pytest.raises(MDANotConverged):
+        solve_aircraft(problem, max_iter=1)
+    with pytest.raises(ValueError, match="solver must be one of"):
+        solve_aircraft(problem, solver="jacobi")
+    # A chosen design variable leaves the parameters and takes the box bounds.
+    chosen = build_aircraft("ceo", reference_dir=REFERENCE_DIR, design_variables=["bpr"])
+    assert "bpr" not in chosen.parameters
+    assert (chosen.design_variables[0].lower, chosen.design_variables[0].upper) == (5.7, 12.0)
+    assert solve_aircraft(chosen).converged
