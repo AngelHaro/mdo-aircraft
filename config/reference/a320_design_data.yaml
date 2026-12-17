@@ -161,3 +161,33 @@ buffet_onset_curve:
   mach_nd: [0.52, 0.54, 0.56, 0.58, 0.60, 0.62, 0.64, 0.66, 0.68, 0.70, 0.72, 0.74, 0.76, 0.78, 0.80, 0.82]
   c_lb_nd: [0.991, 0.967, 0.955, 0.944, 0.932, 0.921, 0.914, 0.907, 0.901, 0.899, 0.897, 0.888, 0.872, 0.832, 0.759, 0.658]
   c_lb_spread_nd: [0.010, 0.011, 0.012, 0.014, 0.006, 0.002, 0.001, 0.002, 0.004, 0.004, 0.007, 0.005, 0.006, 0.004, 0.001, 0.0]
+
+lido_flight_plans:
+  # Aircraft Commerce no. 123 (2019), "A320 family flight operations analysis", fuel-burn table
+  # p. 34: Lufthansa Systems Lido/Flight 4D flight plans at long-range cruise, 85 % reliability June
+  # winds, FAA domestic reserves with 45 min, alternates as listed, taxi out 20 min, 231 lb per
+  # passenger, OEW 99 000 lb (A320-214) and 101 400 lb (A320-251N). Lists in route order JFK-ORD,
+  # JFK-MCI, JFK-DEN, JFK-LAX; ESAD = equivalent still-air distance. Stored for #28 (second ceo
+  # target) and question 1; no model of these flight plans exists (#25).
+  # a320_251n rows are validation data for question 1 only, never a calibration target
+  # (blueprint decision 13).
+  source:
+    document: "Aircraft Commerce no. 123 (2019), A320 family flight operations analysis, fuel-burn table"
+    read_on: 2026-12-17
+    url: https://www.aircraft-commerce.com/wp-content/uploads/aircraft-commerce-docs/General%20Articles/2019/123_FLTOPS_A.pdf
+    locator: "p. 34, fuel-burn table"
+  note: "block fuel = the article's USG x 6.55 lb/USG (its own conversion): 1711, 2322, 3278, 4801 USG (A320-214) and 1470, 1994, 2813, 4118 USG (A320-251N)"
+  routes: [JFK-ORD, JFK-MCI, JFK-DEN, JFK-LAX]
+  alternates: [MKE, MEM, COS, ONT]
+  alternate_distance_nm: [88, 370, 71, 56]
+  taxi_apu_fuel_range_lb: [635, 2111]
+  a320_214:
+    esad_nm: [761, 1088, 1608, 2397]
+    payload_lb: [35343, 35343, 35343, 34881]
+    block_time_min: [144, 183, 255, 368]
+    block_fuel_lb: [11207.05, 15209.1, 21470.9, 31446.55]
+  a320_251n:
+    esad_nm: [764, 1089, 1608, 2398]
+    payload_lb: [37191, 37191, 37191, 37191]
+    block_time_min: [144, 183, 256, 369]
+    block_fuel_lb: [9628.5, 13060.7, 18425.15, 26972.9]

@@ -27,13 +27,19 @@ reserves:                      # fuel on board at the end of the trip, not burne
   # notes (AAF tema 8: missed-approach climb, cruise to alternate, descent, hold, landing; reserves
   # as a fraction of landing weight); the 30 min final reserve is also in AAF tema 21. The reserves
   # fraction is refitted by the ceo calibration (#28, #30); these values are its starting structure.
+  # Contingency (AH, #25, 17 Dec 2026): 3 % of trip fuel instead of the 5 % of the basic scheme,
+  # because the Airbus payload-range charts are computed with the "JAR3% flight profile, 200nm
+  # alternate" (Airbus A320 Family technical appendices, May 2009, range-capability charts); the 3 %
+  # option is the JAR-OPS contingency with an en-route alternate (Airbus, Getting to Grips with
+  # Fuel Economy, issue 4, Oct 2004, contingency fuel section). The 5 min minimum below is not
+  # modelled: 3 % of trip fuel exceeds it above about 425 nm (docs/knowledge/spec/2.8-mission.md).
   source:
-    document: "EASA AMC1 CAT.OP.MPA.181 (basic fuel scheme, Air Ops, ED Decision 2022/005/R); alternate distance: Airbus A320 Family technical appendices, May 2009 (range-capability charts, 'JAR 3% flight profile, 200nm alternate'; unofficial copy)"
-    read_on: 2026-12-16
+    document: "EASA AMC1 CAT.OP.MPA.181 (basic fuel scheme, Air Ops, ED Decision 2022/005/R); alternate distance and 3 % contingency: Airbus A320 Family technical appendices, May 2009 (range-capability charts, 'JAR3% flight profile, 200nm alternate'; unofficial copy); 3 % option: Airbus, Getting to Grips with Fuel Economy, issue 4, Oct 2004 (contingency fuel)"
+    read_on: 2026-12-17
     url: https://www.easa.europa.eu/en/downloads/136239/en
-    locator: "AMC1 CAT.OP.MPA.181(c)(1)-(5); Airbus 2009 deck pp. 30-34"
+    locator: "AMC1 CAT.OP.MPA.181(c)(1)-(5); Airbus 2009 deck pp. 30-34; Getting to Grips with Fuel Economy, contingency fuel section"
   status: estimate
-  contingency_trip_fraction_nd: 0.05   # 5 % of trip fuel (EASA basic scheme)
+  contingency_trip_fraction_nd: 0.03   # 3 % of trip fuel (Airbus "JAR3%" chart profile; #25)
   contingency_min_hold_min: 5          # at least 5 min holding at 1500 ft above destination
   alternate_distance_nm: 200           # Airbus brochures; not a regulatory value
   final_reserve_hold_min: 30           # turbine aeroplanes, holding speed, 1500 ft, ISA
