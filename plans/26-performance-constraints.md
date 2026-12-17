@@ -3,7 +3,7 @@
 Implementation: S4 · Issue: #26 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.constraints import constraints; print([c.name for c in constraints(['second_segment', 'approach_climb', 'landing_climb', 'approach_speed', 'thrust_ceiling', 'buffet_margin', 'fuel_volume', 'landing_weight', 'span'])])"`
-Status: queued
+Status: done
 
 ## Goal
 The performance half of SPECIFICATIONS §2.8 and the constraint set of §2.9: the certification
