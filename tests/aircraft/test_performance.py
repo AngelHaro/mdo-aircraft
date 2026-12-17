@@ -9,6 +9,7 @@ absolute.
 """
 
 import math
+import pickle
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,20 @@ import pytest
 from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.aero.highlift import approach_speed_mps
 from mdo.aircraft.geometry import wing
+from mdo.aircraft.mission import true_airspeed_mps
 from mdo.aircraft.performance import (
     APPROACH_CLIMB_FACTOR,
+    CEILING_CLIMB_RATE_MPS,
     V2_FACTOR_MIN,
+    PerformanceDiscipline,
     SpeedsDiscipline,
+    buffet_margin_ratio,
     climb_gradient,
+    landing_field_length_m,
     low_speed_drag_coefficient,
     stall_speed_mps,
+    takeoff_field_length_m,
+    thrust_ceiling_ratio,
 )
 from mdo.common.atmosphere import isa
 from mdo.common.constants import G0_M_S2
@@ -204,3 +212,281 @@ def test_speeds_discipline(aero, speeds):
         lift_n = 0.5 * rho0 * speeds[speed] ** 2 * AREA_M2 * speeds[cl]
         assert lift_n == pytest.approx(weight * G0_M_S2, rel=1e-12), speed
     assert speeds["mach_v2"] == pytest.approx(speeds["v2_mps"] / 340.294, rel=REL)
+
+
+# Placeholder constants of *Validation* (calibrated in #30): K_TO of AAF tema 7 for N_e = 2 and
+# K_L = 1 / (g0 0.107) of Scholz eq. 5.5, both in m**3/N.
+K_TAKEOFF = 0.260
+K_LANDING = 1.0 / (G0_M_S2 * 0.107)
+THRUST_TAKEOFF_STATIC_N = 120100.0
+THRUST_MAX_CLIMB_N = 25041.15
+# TOC of point A (#25): weight, cruise L/D, Mach, altitude; buffet and cruise C_L.
+TOC_WEIGHT_KG = 76058.1
+TOC_LIFT_TO_DRAG = 16.0196
+CL_BUFFET = 0.832
+CL_CRUISE = 0.600134
+
+
+def test_field_lengths_a320(aero):
+    """TOFL and LFL with the placeholder constants (reported; #30 calibrates K_TO and K_L)."""
+    assert pytest.approx(0.953006, rel=REL) == K_LANDING
+    tofl = takeoff_field_length_m(
+        MTOW_KG, AREA_M2, aero["cl_max_takeoff"], 2.0 * THRUST_TAKEOFF_STATIC_N, K_TAKEOFF
+    )
+    lfl = landing_field_length_m(MLW_KG, AREA_M2, aero["cl_max_landing"], K_LANDING)
+    # Airbus AC curves, sea level: ~2 077 m at 78 t and ~1 509 m at 66 t (uncalibrated here).
+    assert tofl == pytest.approx(2482.43, rel=REL)
+    assert lfl == pytest.approx(1882.31, rel=REL)
+    # sigma scales both lengths as 1/sigma.
+    hot = takeoff_field_length_m(
+        MTOW_KG, AREA_M2, aero["cl_max_takeoff"], 2.0 * THRUST_TAKEOFF_STATIC_N, K_TAKEOFF, 0.8
+    )
+    assert hot == pytest.approx(tofl / 0.8, rel=1e-14)
+    assert landing_field_length_m(
+        MLW_KG, AREA_M2, aero["cl_max_landing"], K_LANDING, 0.8
+    ) == pytest.approx(lfl / 0.8, rel=1e-14)
+    # TOFL grows as W**2: W/S times W/T.
+    heavier = takeoff_field_length_m(
+        2.0 * MTOW_KG, AREA_M2, aero["cl_max_takeoff"], 2.0 * THRUST_TAKEOFF_STATIC_N, K_TAKEOFF
+    )
+    assert heavier == pytest.approx(4.0 * tofl, rel=1e-14)
+
+
+def test_ceiling_and_buffet_a320():
+    """Thrust ceiling at the TOC of point A and the 1.3 g buffet margin; one limit-case oracle.
+
+    The ceiling ratio printed in *Validation* is 0.97300; the equation of the spec with the
+    inputs it states gives 0.972950, which agrees with it to four decimals only (-5.1e-5
+    relative, reported in the PR). The value is checked against the equation evaluated here.
+    """
+    speed_mps = true_airspeed_mps(0.78, 10668.0)
+    ratio = thrust_ceiling_ratio(
+        2.0 * THRUST_MAX_CLIMB_N, TOC_WEIGHT_KG, TOC_LIFT_TO_DRAG, speed_mps
+    )
+    by_hand = (2.0 * 25041.15) / (
+        76058.1 * 9.80665 * (1.0 / 16.0196 + 300.0 * 0.3048 / 60.0 / speed_mps)
+    )
+    assert ratio == pytest.approx(by_hand, rel=1e-14)
+    assert round(ratio, 4) == pytest.approx(0.9730, abs=1e-12)
+    assert pytest.approx(1.524, rel=1e-15) == CEILING_CLIMB_RATE_MPS
+    assert buffet_margin_ratio(CL_BUFFET, CL_CRUISE) == pytest.approx(1.066429, rel=REL)
+    # Oracle 4 (limit case): thrust exactly for 300 ft/min gives a ratio of 1.
+    weight_kg, lift_to_drag, speed = 70000.0, 17.0, 230.0
+    thrust_n = weight_kg * G0_M_S2 * (1.0 / lift_to_drag + 1.524 / speed)
+    assert thrust_ceiling_ratio(thrust_n, weight_kg, lift_to_drag, speed) == pytest.approx(
+        1.0, rel=1e-12
+    )
+    # The climb rate at the ratio is V (T/(W g0) - 1/E): above 1.524 m/s when the ratio > 1.
+    more = 1.1 * thrust_n
+    rate = speed * climb_gradient(more, weight_kg, lift_to_drag)
+    assert rate > CEILING_CLIMB_RATE_MPS
+    assert thrust_ceiling_ratio(more, weight_kg, lift_to_drag, speed) == pytest.approx(1.1)
+
+
+A320_PERFORMANCE_POINT = {
+    "mtow_kg": MTOW_KG,
+    "mlw_kg": MLW_KG,
+    "wing_area_m2": AREA_M2,
+    "aspect_ratio": ASPECT_RATIO,
+    "thrust_v2_n": THRUST_V2_N,
+    "thrust_takeoff_static_n": THRUST_TAKEOFF_STATIC_N,
+    "thrust_max_climb_cruise_n": THRUST_MAX_CLIMB_N,
+    "lift_to_drag": TOC_LIFT_TO_DRAG,
+    "toc_weight_kg": TOC_WEIGHT_KG,
+    "mach_cruise": 0.78,
+    "altitude_cruise_m": 10668.0,
+    "cl_cruise": CL_CRUISE,
+    "cl_buffet": CL_BUFFET,
+    # Point B of #25: trip + reserve = MFW.
+    "trip_fuel_kg": 14160.718,
+    "reserve_fuel_kg": 4843.347,
+    "fuel_capacity_kg": 19004.065,
+    # Landing weight of point A (#25).
+    "landing_weight_kg": 67395.903,
+}
+
+PERFORMANCE_INPUTS = {
+    "mtow_kg": ("kg", 7.5e4),
+    "mlw_kg": ("kg", 6.5e4),
+    "wing_area_m2": ("m**2", 120.0),
+    "aspect_ratio": ("1", 10.0),
+    "cd0_low_speed": ("1", 0.02),
+    "cl_v2": ("1", 1.6),
+    "cl_approach_climb": ("1", 1.2),
+    "cl_landing_climb": ("1", 1.8),
+    "cl_max_takeoff": ("1", 2.0),
+    "cl_max_landing": ("1", 2.7),
+    "thrust_v2_n": ("N", 1.0e5),
+    "thrust_takeoff_static_n": ("N", 1.2e5),
+    "thrust_max_climb_cruise_n": ("N", 2.5e4),
+    "lift_to_drag": ("1", 18.0),
+    "toc_weight_kg": ("kg", 7.5e4),
+    "mach_cruise": ("1", 1.0),
+    "altitude_cruise_m": ("m", 1.0e4),
+    "cl_cruise": ("1", 0.5),
+    "cl_buffet": ("1", 0.9),
+    "trip_fuel_kg": ("kg", 1.5e4),
+    "reserve_fuel_kg": ("kg", 5.0e3),
+    "fuel_capacity_kg": ("kg", 2.0e4),
+    "landing_weight_kg": ("kg", 6.5e4),
+}
+PERFORMANCE_OUTPUTS = {
+    "gradient_second_segment": ("1", 0.03),
+    "gradient_approach_climb": ("1", 0.03),
+    "gradient_landing_climb": ("1", 0.03),
+    "takeoff_field_length_m": ("m", 2.0e3),
+    "landing_field_length_m": ("m", 1.5e3),
+    "thrust_ceiling_ratio": ("1", 1.0),
+    "buffet_margin_ratio": ("1", 1.0),
+    "fuel_volume_ratio": ("1", 1.0),
+    "landing_weight_ratio": ("1", 1.0),
+}
+_LOW_SPEED = {"aspect_ratio", "cd0_low_speed", "thrust_v2_n"}
+# Inputs each output depends on (the definitions of the spec); every other pair is zero.
+DEPENDS = {
+    "gradient_second_segment": _LOW_SPEED | {"mtow_kg", "cl_v2"},
+    "gradient_approach_climb": _LOW_SPEED | {"mlw_kg", "cl_approach_climb"},
+    "gradient_landing_climb": _LOW_SPEED | {"mlw_kg", "cl_landing_climb"},
+    "takeoff_field_length_m": {
+        "mtow_kg",
+        "wing_area_m2",
+        "cl_max_takeoff",
+        "thrust_takeoff_static_n",
+    },
+    "landing_field_length_m": {"mlw_kg", "wing_area_m2", "cl_max_landing"},
+    "thrust_ceiling_ratio": {
+        "thrust_max_climb_cruise_n",
+        "toc_weight_kg",
+        "lift_to_drag",
+        "mach_cruise",
+        "altitude_cruise_m",
+    },
+    "buffet_margin_ratio": {"cl_buffet", "cl_cruise"},
+    "fuel_volume_ratio": {"trip_fuel_kg", "reserve_fuel_kg", "fuel_capacity_kg"},
+    "landing_weight_ratio": {"landing_weight_kg", "mlw_kg"},
+}
+
+
+@pytest.fixture(scope="module")
+def performance_point(aero, speeds):
+    """Return the full input point of PerformanceDiscipline at the A320 ceo."""
+    return {
+        **A320_PERFORMANCE_POINT,
+        "cd0_low_speed": aero["cd0_low_speed"],
+        "cl_max_takeoff": aero["cl_max_takeoff"],
+        "cl_max_landing": aero["cl_max_landing"],
+        "cl_v2": speeds["cl_v2"],
+        "cl_approach_climb": speeds["cl_approach_climb"],
+        "cl_landing_climb": speeds["cl_landing_climb"],
+    }
+
+
+@pytest.fixture(scope="module")
+def performance():
+    return PerformanceDiscipline(k_takeoff=K_TAKEOFF, k_landing=K_LANDING)
+
+
+def test_performance_discipline_matches_functions(aero, speeds, performance, performance_point):
+    """Every output equals its function of the spec definitions; *Validation* values."""
+    assert {v.name: (v.unit, v.ref) for v in performance.inputs} == PERFORMANCE_INPUTS
+    assert {v.name: (v.unit, v.ref) for v in performance.outputs} == PERFORMANCE_OUTPUTS
+    assert "cl_max_approach" not in PERFORMANCE_INPUTS  # no false cycle through mach_v2
+    assert performance.name == "PerformanceDiscipline"
+    assert performance.compute_partials(performance_point) is None
+    outputs = performance.evaluate(performance_point)
+    second, approach, landing = _gradients(aero, speeds)
+    expected = {
+        "gradient_second_segment": second,
+        "gradient_approach_climb": approach,
+        "gradient_landing_climb": landing,
+        "takeoff_field_length_m": takeoff_field_length_m(
+            MTOW_KG, AREA_M2, aero["cl_max_takeoff"], 2.0 * THRUST_TAKEOFF_STATIC_N, K_TAKEOFF
+        ),
+        "landing_field_length_m": landing_field_length_m(
+            MLW_KG, AREA_M2, aero["cl_max_landing"], K_LANDING
+        ),
+        "thrust_ceiling_ratio": thrust_ceiling_ratio(
+            2.0 * THRUST_MAX_CLIMB_N,
+            TOC_WEIGHT_KG,
+            TOC_LIFT_TO_DRAG,
+            true_airspeed_mps(0.78, 10668.0),
+        ),
+        "buffet_margin_ratio": buffet_margin_ratio(CL_BUFFET, CL_CRUISE),
+        "fuel_volume_ratio": (14160.718 + 4843.347) / 19004.065,
+        "landing_weight_ratio": 67395.903 / MLW_KG,
+    }
+    assert set(outputs) == set(expected)
+    for name, value in expected.items():
+        assert outputs[name] == pytest.approx(value, rel=1e-14), name
+    assert outputs["gradient_second_segment"] == pytest.approx(0.023188, abs=1e-6)
+    assert outputs["gradient_approach_climb"] == pytest.approx(0.073037, rel=REL)
+    assert outputs["gradient_landing_climb"] == pytest.approx(0.180409, rel=REL)
+    assert outputs["takeoff_field_length_m"] == pytest.approx(2482.43, rel=REL)
+    assert outputs["landing_field_length_m"] == pytest.approx(1882.31, rel=REL)
+    assert outputs["buffet_margin_ratio"] == pytest.approx(1.066429, rel=REL)
+    assert outputs["fuel_volume_ratio"] == pytest.approx(1.0, rel=1e-9)
+    assert outputs["landing_weight_ratio"] == pytest.approx(1.021150, rel=REL)
+
+
+@pytest.mark.parametrize("variable", list(PERFORMANCE_INPUTS))
+def test_performance_discipline_finite_difference_plateau(performance, performance_point, variable):
+    """Central differences with steps 1e-4...1e-6 x ref agree within 1e-6 relative.
+
+    At 1e-3 x ref the central truncation of the 1/S and 1/E terms is ~1e-6 (step spec #26, P2).
+    A derivative that is zero by construction (``DEPENDS``) is checked as
+    |d| <= 1e-9 ref(output) / ref(input).
+    """
+    ref = PERFORMANCE_INPUTS[variable][1]
+    estimates: dict[str, list[float]] = {}
+    for step in (1e-4, 1e-5, 1e-6):
+        h = step * ref
+        plus = performance.evaluate(
+            {**performance_point, variable: performance_point[variable] + h}
+        )
+        minus = performance.evaluate(
+            {**performance_point, variable: performance_point[variable] - h}
+        )
+        for name in PERFORMANCE_OUTPUTS:
+            estimates.setdefault(name, []).append((plus[name] - minus[name]) / (2.0 * h))
+    for name, values in estimates.items():
+        if variable not in DEPENDS[name]:
+            bound = 1e-9 * PERFORMANCE_OUTPUTS[name][1] / ref
+            assert max(abs(v) for v in values) <= bound, (name, values)
+            continue
+        scale = max(abs(v) for v in values)
+        assert scale > 0.0, (name, values)
+        assert (max(values) - min(values)) / scale < 1e-6, (name, values)
+
+
+def test_performance_discipline_picklable(performance, performance_point):
+    """The instance keeps only floats and a name, so it pickles for parallel evaluation."""
+    clone = pickle.loads(pickle.dumps(performance))
+    assert clone.evaluate(performance_point) == performance.evaluate(performance_point)
+    speeds = SpeedsDiscipline(v2_factor=1.2)
+    assert pickle.loads(pickle.dumps(speeds)).v2_factor == 1.2
+
+
+def test_invalid_inputs_raise(performance, performance_point):
+    """Non-positive constants and arguments raise ValueError (negative controls)."""
+    for kwargs in (
+        {"k_takeoff": 0.0, "k_landing": K_LANDING},
+        {"k_takeoff": K_TAKEOFF, "k_landing": -1.0},
+        {"k_takeoff": math.nan, "k_landing": K_LANDING},
+    ):
+        with pytest.raises(ValueError):
+            PerformanceDiscipline(**kwargs)
+    with pytest.raises(ValueError):
+        takeoff_field_length_m(MTOW_KG, AREA_M2, 2.0, 2.4e5, K_TAKEOFF, density_ratio=0.0)
+    with pytest.raises(ValueError):
+        landing_field_length_m(MLW_KG, 0.0, 2.7, K_LANDING)
+    with pytest.raises(ValueError):
+        thrust_ceiling_ratio(5.0e4, TOC_WEIGHT_KG, TOC_LIFT_TO_DRAG, 0.0)
+    with pytest.raises(ValueError):
+        buffet_margin_ratio(CL_BUFFET, 0.0)
+    with pytest.raises(ValueError):
+        stall_speed_mps(MTOW_KG, AREA_M2, -2.0)
+    # A climb C_L below 1.1 is outside the Scholz polar: the discipline does not clip it.
+    with pytest.raises(ValueError):
+        performance.evaluate({**performance_point, "cl_approach_climb": 1.0})
+    with pytest.raises(ValueError):
+        performance.evaluate({**performance_point, "fuel_capacity_kg": 0.0})

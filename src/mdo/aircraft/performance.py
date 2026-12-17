@@ -14,6 +14,7 @@ import math
 from collections.abc import Mapping
 
 from mdo.aircraft.aero.highlift import APPROACH_FACTOR
+from mdo.aircraft.mission import true_airspeed_mps
 from mdo.common.atmosphere import isa
 from mdo.common.constants import G0_M_S2
 from mdo.common.units import M_PER_FT, S_PER_MIN
@@ -131,6 +132,160 @@ def climb_gradient(thrust_n: float, weight_kg: float, lift_to_drag: float) -> fl
     return thrust_n / (weight_kg * G0_M_S2) - 1.0 / lift_to_drag
 
 
+def takeoff_field_length_m(
+    mtow_kg: float,
+    wing_area_m2: float,
+    cl_max_takeoff: float,
+    thrust_takeoff_total_n: float,
+    k_takeoff: float,
+    density_ratio: float = 1.0,
+) -> float:
+    """Take-off field length ``s_TO = K_TO (W/S) / (sigma C_L,max,TO (T/W))`` (AAF tema 7).
+
+    Parameters
+    ----------
+    mtow_kg : float
+    wing_area_m2 : float
+    cl_max_takeoff : float
+    thrust_takeoff_total_n : float
+        Static take-off thrust of all engines.
+    k_takeoff : float
+        K_TO in m**3/N (W in N); calibrated in #30.
+    density_ratio : float
+        sigma = rho / rho0 at the airport.
+
+    Returns
+    -------
+    float
+        Length in m.
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite argument.
+    """
+    for name, value in (
+        ("mtow_kg", mtow_kg),
+        ("wing_area_m2", wing_area_m2),
+        ("cl_max_takeoff", cl_max_takeoff),
+        ("thrust_takeoff_total_n", thrust_takeoff_total_n),
+        ("k_takeoff", k_takeoff),
+        ("density_ratio", density_ratio),
+    ):
+        _require_positive(name, value)
+    weight_n = mtow_kg * G0_M_S2
+    return (
+        k_takeoff
+        * (weight_n / wing_area_m2)
+        / (density_ratio * cl_max_takeoff * (thrust_takeoff_total_n / weight_n))
+    )
+
+
+def landing_field_length_m(
+    mlw_kg: float,
+    wing_area_m2: float,
+    cl_max_landing: float,
+    k_landing: float,
+    density_ratio: float = 1.0,
+) -> float:
+    """Landing field length ``s_L = K_L (W_L/S) / (sigma C_L,max,L)`` (AAF tema 7).
+
+    Parameters
+    ----------
+    mlw_kg : float
+    wing_area_m2 : float
+    cl_max_landing : float
+    k_landing : float
+        K_L in m**3/N (W in N); calibrated in #30.
+    density_ratio : float
+        sigma = rho / rho0 at the airport.
+
+    Returns
+    -------
+    float
+        Length in m.
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite argument.
+    """
+    for name, value in (
+        ("mlw_kg", mlw_kg),
+        ("wing_area_m2", wing_area_m2),
+        ("cl_max_landing", cl_max_landing),
+        ("k_landing", k_landing),
+        ("density_ratio", density_ratio),
+    ):
+        _require_positive(name, value)
+    return k_landing * (mlw_kg * G0_M_S2 / wing_area_m2) / (density_ratio * cl_max_landing)
+
+
+def thrust_ceiling_ratio(
+    thrust_max_climb_total_n: float,
+    weight_kg: float,
+    lift_to_drag: float,
+    true_airspeed_mps: float,
+) -> float:
+    """Ratio of the available thrust to the thrust a 300 ft/min climb needs.
+
+    ``T / (W g0 (1/E + CEILING_CLIMB_RATE_MPS / V))``: the climb rate is ``V (T/(W g0) - 1/E)``
+    (small angles), so a ratio >= 1 means the 300 ft/min of Airbus's climb ceiling are available
+    (Airbus, Getting to Grips with Aircraft Performance, §G.2.1.3).
+
+    Parameters
+    ----------
+    thrust_max_climb_total_n : float
+        Maximum climb thrust of all engines at the point.
+    weight_kg : float
+    lift_to_drag : float
+    true_airspeed_mps : float
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite argument.
+    """
+    for name, value in (
+        ("thrust_max_climb_total_n", thrust_max_climb_total_n),
+        ("weight_kg", weight_kg),
+        ("lift_to_drag", lift_to_drag),
+        ("true_airspeed_mps", true_airspeed_mps),
+    ):
+        _require_positive(name, value)
+    required_n = (
+        weight_kg * G0_M_S2 * (1.0 / lift_to_drag + CEILING_CLIMB_RATE_MPS / true_airspeed_mps)
+    )
+    return thrust_max_climb_total_n / required_n
+
+
+def buffet_margin_ratio(cl_buffet: float, cl_cruise: float) -> float:
+    """``cl_buffet / (1.3 cl_cruise)``; >= 1 means the 1.3 g buffet margin holds.
+
+    Parameters
+    ----------
+    cl_buffet : float
+        1.0 g buffet-onset lift coefficient at the cruise Mach.
+    cl_cruise : float
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite argument.
+    """
+    _require_positive("cl_buffet", cl_buffet)
+    _require_positive("cl_cruise", cl_cruise)
+    return cl_buffet / (BUFFET_LOAD_FACTOR * cl_cruise)
+
+
 _SPEEDS_INPUTS: tuple[Variable, ...] = (
     Variable("mtow_kg", "kg", ref=7.5e4),
     Variable("mlw_kg", "kg", ref=6.5e4),
@@ -208,4 +363,135 @@ class SpeedsDiscipline(Discipline):
             "cl_approach_climb": cl_app / APPROACH_CLIMB_FACTOR**2,
             "approach_speed_mps": APPROACH_FACTOR * stall_speed_mps(mlw_kg, area_m2, cl_land),
             "cl_landing_climb": cl_land / APPROACH_FACTOR**2,
+        }
+
+
+_PERFORMANCE_INPUTS: tuple[Variable, ...] = (
+    Variable("mtow_kg", "kg", ref=7.5e4),
+    Variable("mlw_kg", "kg", ref=6.5e4),
+    Variable("wing_area_m2", "m**2", ref=120.0),
+    Variable("aspect_ratio", "1", ref=10.0),
+    Variable("cd0_low_speed", "1", ref=0.02),
+    Variable("cl_v2", "1", ref=1.6),
+    Variable("cl_approach_climb", "1", ref=1.2),
+    Variable("cl_landing_climb", "1", ref=1.8),
+    Variable("cl_max_takeoff", "1", ref=2.0),
+    Variable("cl_max_landing", "1", ref=2.7),
+    Variable("thrust_v2_n", "N", ref=1.0e5),
+    Variable("thrust_takeoff_static_n", "N", ref=1.2e5),
+    Variable("thrust_max_climb_cruise_n", "N", ref=2.5e4),
+    Variable("lift_to_drag", "1", ref=18.0),
+    Variable("toc_weight_kg", "kg", ref=7.5e4),
+    Variable("mach_cruise", "1", ref=1.0),
+    Variable("altitude_cruise_m", "m", ref=1.0e4),
+    Variable("cl_cruise", "1", ref=0.5),
+    Variable("cl_buffet", "1", ref=0.9),
+    Variable("trip_fuel_kg", "kg", ref=1.5e4),
+    Variable("reserve_fuel_kg", "kg", ref=5.0e3),
+    Variable("fuel_capacity_kg", "kg", ref=2.0e4),
+    Variable("landing_weight_kg", "kg", ref=6.5e4),
+)
+
+_PERFORMANCE_OUTPUTS: tuple[Variable, ...] = (
+    Variable("gradient_second_segment", "1", ref=0.03),
+    Variable("gradient_approach_climb", "1", ref=0.03),
+    Variable("gradient_landing_climb", "1", ref=0.03),
+    Variable("takeoff_field_length_m", "m", ref=2.0e3),
+    Variable("landing_field_length_m", "m", ref=1.5e3),
+    Variable("thrust_ceiling_ratio", "1", ref=1.0),
+    Variable("buffet_margin_ratio", "1", ref=1.0),
+    Variable("fuel_volume_ratio", "1", ref=1.0),
+    Variable("landing_weight_ratio", "1", ref=1.0),
+)
+
+_ENGINES: int = 2  # A320 family: two engines (SPECIFICATIONS §1.5 class A)
+_ENGINES_OEI: int = _ENGINES - 1
+
+
+class PerformanceDiscipline(Discipline):
+    """Climb gradients, field lengths, thrust ceiling, buffet margin, fuel and landing checks.
+
+    Thrusts are per engine. ``gradient_second_segment`` = climb_gradient(1 x ``thrust_v2_n``,
+    MTOW, E(``cl_v2``, gear up)); ``gradient_approach_climb`` = climb_gradient(1 x
+    ``thrust_v2_n``, MLW, E(``cl_approach_climb``, gear up)); ``gradient_landing_climb`` =
+    climb_gradient(2 x ``thrust_v2_n``, MLW, E(``cl_landing_climb``, gear down)), with E of
+    :func:`low_speed_drag_coefficient`; the go-around thrust is the take-off rating at V2 (step
+    spec #26, Decisions). Field lengths at MTOW with 2 x ``thrust_takeoff_static_n`` and at MLW,
+    sigma = 1. ``thrust_ceiling_ratio`` with 2 x ``thrust_max_climb_cruise_n`` at
+    ``toc_weight_kg``, ``lift_to_drag`` and the cruise TAS. ``fuel_volume_ratio`` = (trip +
+    reserve) / ``fuel_capacity_kg``; ``landing_weight_ratio`` = ``landing_weight_kg`` / ``mlw_kg``.
+
+    Parameters
+    ----------
+    k_takeoff, k_landing : float
+        K_TO and K_L of AAF tema 7, m**3/N; calibrated in #30 (no default).
+    name : str or None
+        Discipline name; default: the class name.
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite ``k_takeoff`` or ``k_landing``.
+    """
+
+    def __init__(self, k_takeoff: float, k_landing: float, name: str | None = None) -> None:
+        super().__init__(name)
+        _require_positive("k_takeoff", k_takeoff)
+        _require_positive("k_landing", k_landing)
+        self.k_takeoff: float = float(k_takeoff)
+        self.k_landing: float = float(k_landing)
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Weights, wing, low-speed aerodynamics, thrusts, cruise point and fuel quantities."""
+        return _PERFORMANCE_INPUTS
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """The three gradients, the two field lengths and the four ratios."""
+        return _PERFORMANCE_OUTPUTS
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the performance quantities bounded by the constraint set."""
+        x = {name: float(value) for name, value in inputs.items()}
+        aspect_ratio = x["aspect_ratio"]
+        cd0 = x["cd0_low_speed"]
+
+        def lift_to_drag(cl: float, gear_down: bool) -> float:
+            return cl / low_speed_drag_coefficient(cl, cd0, aspect_ratio, gear_down)
+
+        thrust_v2_n = x["thrust_v2_n"]
+        _require_positive("fuel_capacity_kg", x["fuel_capacity_kg"])
+        _require_positive("mlw_kg", x["mlw_kg"])
+        return {
+            "gradient_second_segment": climb_gradient(
+                _ENGINES_OEI * thrust_v2_n, x["mtow_kg"], lift_to_drag(x["cl_v2"], False)
+            ),
+            "gradient_approach_climb": climb_gradient(
+                _ENGINES_OEI * thrust_v2_n,
+                x["mlw_kg"],
+                lift_to_drag(x["cl_approach_climb"], False),
+            ),
+            "gradient_landing_climb": climb_gradient(
+                _ENGINES * thrust_v2_n, x["mlw_kg"], lift_to_drag(x["cl_landing_climb"], True)
+            ),
+            "takeoff_field_length_m": takeoff_field_length_m(
+                x["mtow_kg"],
+                x["wing_area_m2"],
+                x["cl_max_takeoff"],
+                _ENGINES * x["thrust_takeoff_static_n"],
+                self.k_takeoff,
+            ),
+            "landing_field_length_m": landing_field_length_m(
+                x["mlw_kg"], x["wing_area_m2"], x["cl_max_landing"], self.k_landing
+            ),
+            "thrust_ceiling_ratio": thrust_ceiling_ratio(
+                _ENGINES * x["thrust_max_climb_cruise_n"],
+                x["toc_weight_kg"],
+                x["lift_to_drag"],
+                true_airspeed_mps(x["mach_cruise"], x["altitude_cruise_m"]),
+            ),
+            "buffet_margin_ratio": buffet_margin_ratio(x["cl_buffet"], x["cl_cruise"]),
+            "fuel_volume_ratio": (x["trip_fuel_kg"] + x["reserve_fuel_kg"]) / x["fuel_capacity_kg"],
+            "landing_weight_ratio": x["landing_weight_kg"] / x["mlw_kg"],
         }

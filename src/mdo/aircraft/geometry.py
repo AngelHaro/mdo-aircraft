@@ -423,3 +423,127 @@ def wetted_areas(wing: WingGeometry, nacelle: Nacelle, identity: AirframeIdentit
         nacelles_m2=nacelles_m2,
         total_m2=wing_m2 + fuselage_m2 + horizontal_tail_m2 + vertical_tail_m2 + nacelles_m2,
     )
+
+
+TORENBEEK_TANK_FACTOR: float = 0.54  # Torenbeek 1988 via Scholz, HAW Aircraft Design ch. 7 eq. 7.35
+
+
+def wing_tank_volume_m3(wing: WingGeometry, root_thickness: float, tip_thickness: float) -> float:
+    """Fuel volume of the wing tanks by Torenbeek's correlation.
+
+    ``V = 0.54 (S**2 / b) (t/c)_r (1 + l sqrt(tau) + l**2 tau) / (1 + l)**2`` with
+    ``tau = (t/c)_t / (t/c)_r``, ``l`` the taper ratio and ``b`` the span without tip devices
+    (Torenbeek 1988, in Scholz, HAW *Aircraft Design* ch. 7, eq. 7.35). The sweep has no effect;
+    at fixed A, l and t/c the volume scales as S**1.5.
+
+    Parameters
+    ----------
+    wing : WingGeometry
+    root_thickness, tip_thickness : float
+        Thickness ratios t/c at the root and the tip, as fractions.
+
+    Returns
+    -------
+    float
+        Volume in m**3.
+
+    Raises
+    ------
+    ValueError
+        Non-positive or non-finite thickness ratio.
+    """
+    _require_positive("root_thickness", root_thickness)
+    _require_positive("tip_thickness", tip_thickness)
+    taper = wing.taper_ratio
+    tau = tip_thickness / root_thickness
+    shape = (1.0 + taper * math.sqrt(tau) + taper**2 * tau) / (1.0 + taper) ** 2
+    return TORENBEEK_TANK_FACTOR * wing.area_m2**2 / wing.span_m * root_thickness * shape
+
+
+@dataclass(frozen=True)
+class FuelTanks:
+    """Usable fuel tanks of a variant: a fixed centre tank and wing tanks that follow the wing."""
+
+    center_m3: float  # centre tank in the fuselage wing box, fixed
+    wing_reference_m3: float  # usable wing tanks of the variant at the A320 wing = usable - centre
+    wing_volume_reference_m3: float  # wing_tank_volume_m3 of the A320 identity wing
+    root_to_mean_thickness: float  # identity thickness_root / thickness_mean
+    tip_to_mean_thickness: float  # identity thickness_tip / thickness_mean
+    density_kg_m3: float  # Airbus AC section 2-1-1
+
+    @classmethod
+    def from_reference(
+        cls, identity: Any, design_data: Any, airbus_ac: Any, usable_fuel_m3: float
+    ) -> "FuelTanks":
+        """From the loaded reference files and the usable fuel volume of the variant.
+
+        Parameters
+        ----------
+        identity : Any
+            Loaded ``a320_identity.yaml`` (``wing``, ``class_a``).
+        design_data : Any
+            Loaded ``a320_design_data.yaml`` (``fuel_tanks.center_tank_m3``).
+        airbus_ac : Any
+            Loaded ``a320_airbus_ac.yaml`` (``fuel.density_kg_m3``).
+        usable_fuel_m3 : float
+            Usable fuel of the variant (``a320ceo.yaml`` / ``a320neo.yaml`` ``usable_fuel_m3``).
+
+        Returns
+        -------
+        FuelTanks
+
+        Raises
+        ------
+        ValueError
+            ``usable_fuel_m3`` not above the centre tank.
+        """
+        w = identity.wing
+        center_m3 = float(design_data.fuel_tanks.center_tank_m3)
+        _require_positive("usable_fuel_m3", usable_fuel_m3)
+        if not usable_fuel_m3 > center_m3:
+            raise ValueError(
+                f"usable_fuel_m3 = {usable_fuel_m3!r} must exceed the centre tank {center_m3!r}"
+            )
+        reference = wing(
+            w.area_m2,
+            w.aspect_ratio_nd,
+            w.sweep_c4_rad,
+            w.thickness_mean_nd,
+            AirframeIdentity.from_reference(identity),
+        )
+        return cls(
+            center_m3=center_m3,
+            wing_reference_m3=float(usable_fuel_m3) - center_m3,
+            wing_volume_reference_m3=wing_tank_volume_m3(
+                reference, w.thickness_root_nd, w.thickness_tip_nd
+            ),
+            root_to_mean_thickness=w.thickness_root_nd / w.thickness_mean_nd,
+            tip_to_mean_thickness=w.thickness_tip_nd / w.thickness_mean_nd,
+            density_kg_m3=float(airbus_ac.fuel.density_kg_m3),
+        )
+
+
+def fuel_capacity_kg(wing: WingGeometry, tanks: FuelTanks) -> float:
+    """Maximum fuel mass of the design wing.
+
+    ``density [centre + wing_reference V(wing) / V_reference]`` with V of
+    :func:`wing_tank_volume_m3` at the root and tip t/c of the design (the identity ratios times
+    ``wing.thickness_mean``). Equals usable volume x density at the A320 wing.
+
+    Parameters
+    ----------
+    wing : WingGeometry
+    tanks : FuelTanks
+
+    Returns
+    -------
+    float
+        Mass in kg.
+    """
+    volume_m3 = wing_tank_volume_m3(
+        wing,
+        tanks.root_to_mean_thickness * wing.thickness_mean,
+        tanks.tip_to_mean_thickness * wing.thickness_mean,
+    )
+    wing_m3 = tanks.wing_reference_m3 * volume_m3 / tanks.wing_volume_reference_m3
+    return tanks.density_kg_m3 * (tanks.center_m3 + wing_m3)
