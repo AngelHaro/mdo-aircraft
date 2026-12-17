@@ -23,7 +23,8 @@ Status: queued
 ## Context to read
 <!-- Exact paths (and section / line range when the file is long) the builder must read. Nothing
 else will be explored. Include the spec subchapter, the contract, the existing code that is
-extended, and any decision file that applies. -->
+extended, and any decision file that applies. A file over ~40 kB goes with its section anchor
+(`docs/x.md#runtime`): the builder reads only that section (spec_check flags it). -->
 - `SPECIFICATIONS.md` §<n>
 - `docs/knowledge/spec/<file>.md` §<n>
 - `<path/to/module.py>` (`<function or class>`)
@@ -36,6 +37,8 @@ constants with values. Tests are written against this section before the code ex
 def <name>(<arg>: <type>, ...) -> <type>:
     """<one line>. Units: <...>. Raises <Error> when <...>."""
 ```
+<!-- A new stage or loop on a path with a time limit: its cap (seconds or operations) and the
+counter of how often it hit it. Every rejection a stage makes has a counter named after its reason. -->
 
 ### Data contracts
 <!-- Mandatory when the step reads or joins data files, or states "every row ..." (spec_check flags it).
@@ -61,11 +64,13 @@ runs (spec_check flags a missing field). Otherwise: "None." -->
 - Reference: <run folder or file> at <commit> — what the new results are compared with
 - Comparison key: <e.g. scenario_id> — acceptance is per case (gained / lost / status changes), never by counts alone
 - Conditions that must match: <machine, workers, limits, harness version, clean tree> — how the PR shows it
+- Calibration: <how each run measures the machine's speed, e.g. median runtime ratio on rows with the same work against a fixed reference run> | None. (required with a wall-clock criterion; every time result is published next to it)
+- Re-run rule: <the machine condition, decided now, under which a run may be repeated, e.g. calibration ratio outside [0.85, 1.20]> | none (required with a wall-clock criterion; a set-aside run is committed in a `discarded` folder next to the results; a run during which the machine slept may always be repeated)
 - Near-limit rule: <threshold, e.g. 80 % of the time limit> — <cases above it are re-run once with the same conditions; a case lost only in one run is noise / a loss>
 - Premises: <the measured numbers this step relies on, e.g. minimum rate 2,348 nodes/s, budget 46,000; each with `check:` how and in which plan step it is measured cheaply before any full run (a mini-run, 2–3 rows, a micro-benchmark) and `if violated:` continue | report-only | block (default continue); a premise measured under other conditions than the gate (a profiler, other workers) or with a probe that is not the spec's algorithm (e.g. depth-first instead of best-first) gives the difference or the conversion, or says "unverified"; a premise that depends on what an earlier step of the chain delivers says `from #N`, and its `if violated:` is required> — a contradicted premise is a finding ("Premise violated" in the PR)
 - Recalibration: <what is recalibrated if this step changes the cost per unit, and the rule> | none — because <reason>
 - Comparable subsets: <known expected failures and the subset where they do not apply> | None.
-- Gate: <threshold, with its margin and uncertainty> · Noise band: <for a count measured against a wall-clock limit: which cases are inside the noise (e.g. valid rows in [12, 18) s) and whether they are re-run or counted apart> | None. · if not met: PR with the failure breakdown, no tuning to reach it
+- Gate: <threshold, with its margin and uncertainty; for a sum, median or count: `affected:` <the rows the change can touch> and the best value reachable if the change were perfect on them; in a cost-optimisation step, by default: 0 valid rows lost, ≤ k rows worse, better on `affected` — an absolute threshold needs its reason from the data> · Noise band: <for a count measured against a wall-clock limit: which cases are inside the noise (e.g. valid rows in [12, 18) s) and whether they are re-run or counted apart> | None. · if not met: PR with the failure breakdown, no tuning to reach it
 - Generalisation: <dev-set vs the rest, when work was tuned on a subset; `if violated:` (opposite signs) continue | report-only | block> | None.
 - Excluded from the gate: <terms, conditions or subsets a test or the gate leaves out (e.g. the O term of SM1); their distribution is reported anyway> | None.
 
@@ -113,6 +118,10 @@ anything here as NOTE, never IMPROVEMENT. -->
 hand-computed example, with the source (book/paper + equation or table) and the tolerance.
 "None." for purely structural steps. -->
 - <case>: expected <value> ± <tol> — source: <reference>
+<!-- At least one independent oracle, with where it comes from (a published value with book/paper
+and table or example, a limit case, an analytic solution); "none" is a decision for Ángel, taken in
+the preflight. Derivative checks follow numerical-tests §10: scaled steps, a plateau or an
+h²-scaled tolerance, non-smooth points (interpolation knots, argmin outputs) excluded by name. -->
 
 ## Pre-approved
 <!-- Gates the run may cross without asking. Anything not listed blocks the step. -->

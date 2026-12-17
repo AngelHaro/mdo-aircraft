@@ -197,6 +197,46 @@ def results_review(root: Path, cfg: dict, spec_text: str, kind: str, base: str) 
     }
 
 
+COPY_MIN_SHARE = 0.6
+COPY_MIN_LINES = 40
+
+
+def near_copies(root: Path, base: str) -> list[dict]:
+    """1.4 (T5): files the branch adds that repeat most of an existing file of the same kind
+    (commonroad-planner `test_v16/v17/v18_reference.py`, 576 → 626 → 681 lines, each a copy of the
+    last). Deterministic: line multisets compared with the base's files of the same suffix in the
+    same folder; 0 tokens."""
+    from collections import Counter
+
+    added = run(["git", "diff", "--name-only", "--diff-filter=A", f"origin/{base}...HEAD"],
+                cwd=root, check=False).split()  # fmt: skip
+    out = []
+    for rel in added:
+        f = root / rel
+        if f.suffix not in (".py", ".md", ".yaml", ".yml") or not f.is_file():
+            continue
+        lines = [ln.strip() for ln in f.read_text(encoding="utf-8", errors="replace").splitlines()
+                 if len(ln.strip()) > 3]  # fmt: skip
+        if len(lines) < COPY_MIN_LINES:
+            continue
+        mine = Counter(lines)
+        best = (0.0, "")
+        for other in f.parent.glob(f"*{f.suffix}"):
+            orel = str(other.relative_to(root)).replace("\\", "/")
+            if orel == rel or orel in added:
+                continue
+            theirs = Counter(ln.strip() for ln in other.read_text(encoding="utf-8", errors="replace")
+                             .splitlines() if len(ln.strip()) > 3)  # fmt: skip
+            share = sum((mine & theirs).values()) / max(1, len(lines))
+            if share > best[0]:
+                best = (share, orel)
+        if best[0] >= COPY_MIN_SHARE:
+            out.append(
+                {"file": rel, "copy_of": best[1], "shared_lines": round(best[0], 2)}
+            )
+    return out
+
+
 def build(root: Path, cfg: dict, state: dict, a) -> dict:
     issue = a.issue
     base = state.get("base", "main")
@@ -240,6 +280,13 @@ def build(root: Path, cfg: dict, state: dict, a) -> dict:
             out["results_review"] = rr
     out["touches"] = classify_all(root, cfg, state, f"origin/{base}")
     out["test_changes"] = branch_test_changes(root, base)
+    if a.mode == "final":
+        try:
+            copies = near_copies(root, base)
+        except Exception:  # noqa: BLE001 - a hint never breaks the bundle
+            copies = []
+        if copies:
+            out["copies"] = copies
     if a.notes and Path(a.notes).exists():
         out["notes"] = Path(a.notes).read_text(encoding="utf-8")[:6000]
 

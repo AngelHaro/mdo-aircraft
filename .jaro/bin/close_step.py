@@ -29,7 +29,7 @@ import json
 import re
 from pathlib import Path
 
-from jaro_lib import emit, load_config, repo_root
+from jaro_lib import emit, load_config, repo_root, runs_dir
 
 
 def attempts_per_plan_step(
@@ -134,6 +134,7 @@ def commit_and_open(root: Path, a) -> dict:
     cfg = load_config(root)
     body = with_results_summary(root, cfg, body)
     body = with_script_sections(root, cfg, body, a.base)
+    body = with_asleep_line(root, a.issue, body)
     title = pr_title(cfg, a.issue, a.title, root)
     out = open_pr(root, a.issue, title, body, a.base, True, a.message)
     out["sha"] = committed.get("sha", "")
@@ -198,13 +199,39 @@ def insert_section(body: str, text: str, before: tuple[str, ...]) -> str:
     return body.rstrip() + "\n\n" + text.rstrip() + "\n"
 
 
+# 1.4 (P): the PR has two layers (write-pr): the top for Ángel ends at `## Follow-ups`; the
+# sections written from git belong to the detail layer, so they go before its first section.
 AFTER_DECISIONS = (
-    "## Check before merging",
-    "## Pending improvements and notes",
-    "## Follow-ups",
     "## Changes outside Touches",
+    "## Pending improvements and notes",
+    "## Evidence",
     "## Next steps",
 )
+
+
+def with_asleep_line(root: Path, issue: int, body: str) -> str:
+    """1.4 (T2): a long run during which the machine slept is said at the top of the PR (in
+    commonroad-planner #183 the builder found a ~2 h suspension with `uptime`; now long_run.py
+    measures it)."""
+    lines = []
+    for f in sorted((runs_dir(root) / str(issue)).glob("long-*.json")):
+        try:
+            rec = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        slept = float(rec.get("suspended_s") or 0)
+        if slept:
+            lines.append(
+                f"> The laptop slept {slept / 60:.0f} min during the long run "
+                f"`{rec.get('name', f.stem[5:])}`: its wall-clock timings are not reliable."
+            )
+    if not lines or lines[0] in body:
+        return body
+    head = body.splitlines()
+    i = 0
+    while i < len(head) and head[i].startswith(">"):
+        i += 1
+    return "\n".join(head[:i] + lines + head[i:])
 
 
 def frozen_section(root: Path, base: str) -> str:
@@ -329,7 +356,7 @@ def follow_ups(cfg: dict, issue: int, body: str, url: str) -> dict:
     try:
         import gh_rest as gh
 
-        ms = gh.issue_view(issue).get("milestone") or "no milestone"
+        ms, ms_number = gh.step_milestone(issue)
         title = f"Follow-ups — {ms}"
         found = next(
             (i for i in gh.issue_list(label="follow-up") if i["title"] == title), None
@@ -341,6 +368,7 @@ def follow_ups(cfg: dict, issue: int, body: str, url: str) -> dict:
                 "Notes the builder left for later in its PRs (one comment per PR). "
                 "Triaged in the next design session.",
                 ["follow-up"],
+                **({"milestone": ms_number} if ms_number else {}),
             )
         gh.issue_comment(
             found["number"], f"From {url} (#{issue}):\n\n" + "\n".join(lines)

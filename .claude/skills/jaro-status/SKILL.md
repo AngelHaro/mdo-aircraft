@@ -12,7 +12,8 @@ argument-hint: "[--test-notify]"
    - Mode, local plugin version and whether a newer one exists.
    - The `jaro` command in this environment: installed in which profile file and whether it is current; if not, its `fix`.
    - Queue table: issue, title, priority, status (and what a `waiting` step waits for).
-   - The queue process: running or not; its phase (building, CI, long run, paused by the usage limit until HH:MM, or waiting for Ángel's answer in #N); PRs it moved back to main.
+   - The queue process: running or not; its phase (building, CI, long run, paused by the usage limit until HH:MM, or waiting for Ángel's answer in #N); PRs it moved back to main; its `last_death` (when it died without a clean stop and for how long), if any.
+   - Steps taken by hand (`manual`, label `jaro-manual`) and steps not launched because their `Runs if:` did not hold (label `skipped-condition`).
    - The running step: issue, elapsed time, last commit and progress.
    - Blocked steps with the reason (last comment starting with "**Jaro — step blocked" or "**AI Olympus — step blocked": `PY .jaro/bin/gh_rest.py issue-comments N`) and whether Ángel has already answered it.
    - Open PRs with links. Say the `text` of `warnings`: a PR it lists under `stale` was measured on an older `main` (re-run its mini-run, or the full run if its gate depends on the changed files, before merging it); an issue under `closed_queued` was closed without its own PR (reopen it, or remove its `queued` label if it really is done).

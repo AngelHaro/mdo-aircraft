@@ -602,7 +602,7 @@ def slugify(text: str, max_len: int = 40) -> str:
 # Issue body fields (Blocked by / Touches / Needs / Plan / Implementation)
 # --------------------------------------------------------------------------- #
 FIELD_RE = re.compile(
-    r"^\s*(Blocked by|Touches|Needs|Spec|Plan|Implementation|Done when)\s*:\s*(.*)$",
+    r"^\s*(Blocked by|Touches|Needs|Spec|Plan|Implementation|Done when|Runs if)\s*:\s*(.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 

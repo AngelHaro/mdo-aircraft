@@ -367,6 +367,31 @@ def _handle_result(root: Path, cfg: dict, state: dict, cur: dict) -> str:
         return ""
     else:
         where = res.get("where") or res.get("error") or "unknown"
+        if where == NO_RESULT and not cur.get("result_nudged"):
+            # 1.4 (Y1): commonroad-planner #167 opened PR #175 and ended without result.json;
+            # one cheap resume of the same (warm) session asks for it, nothing else.
+            cur["result_nudged"] = True
+            r = jaro_step.resume(root, cfg, n, RESULT_NUDGE.format(n=n))
+            if r.get("ok"):
+                _event(
+                    state,
+                    n,
+                    "nudge",
+                    f"#{n}: falta result.json; se le pide a la misma sesión",
+                )
+                cur["phase"] = "building"
+                return ""
+        if where == NO_RESULT:
+            pr = _pr_of_step(n)
+            if pr:
+                cur["pr_number"] = pr["number"]
+                cur["pr_url"] = pr.get("url", "")
+                _metrics(
+                    root, state, cur, pr["number"]
+                )  # the metrics are published anyway
+                where = (
+                    f"{NO_RESULT}; its PR is {pr.get('url') or '#' + str(pr['number'])}"
+                )
         queue_state.block(
             root,
             n,
@@ -520,6 +545,22 @@ def _after_ci(root: Path, cfg: dict, state: dict, cur: dict, st: dict) -> None:
         state.setdefault("ci_red", []).append(cur["issue"])
         _ci_warn(cur, st, cur.get("ci_fixes", 0))
     _finish_pr(root, state, cur, st)
+
+
+NO_RESULT = "builder ended without result.json"
+RESULT_NUDGE = (
+    "You ended without writing `.jaro/runs/{n}/result.json`. Write it now following your rules "
+    "(§10), from what you already did: change nothing else, run nothing else."
+)
+
+
+def _pr_of_step(n: int) -> dict | None:
+    try:
+        import gh_rest as gh
+
+        return gh.find_pr_for_issue(n)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 HANDOFF_NOTE = """## Next plan step in a new session
@@ -767,6 +808,12 @@ def chain_report(root: Path, cfg: dict, state: dict, review: dict | None = None)
     blocked = [e for e in state.get("log", []) if e["kind"] in ("blocked", "error")]
     if blocked:
         lines += ["", "Blocked: " + "; ".join(e["text"] for e in blocked)]
+    skipped = [e for e in state.get("log", []) if e["kind"] == "skipped"]
+    if skipped:
+        lines += [
+            "",
+            "Not launched (`Runs if:`): " + "; ".join(e["text"] for e in skipped),
+        ]
     closed = state.get("closed_queued") or []
     if closed:
         lines += [
@@ -827,7 +874,7 @@ def post_chain_report(
         import gh_rest as gh
 
         first = next(e["issue"] for e in state.get("log", []) if e["kind"] == "pr")
-        ms = gh.issue_view(first).get("milestone") or "no milestone"
+        ms, ms_number = gh.step_milestone(first)
         title = f"Queue reports — {ms}"
         found = next(
             (i for i in gh.issue_list(label="jaro-report") if i["title"] == title), None
@@ -838,6 +885,7 @@ def post_chain_report(
                 title,
                 "One comment per queue run: gates, merge order, cost and follow-ups.",
                 ["jaro-report"],
+                **({"milestone": ms_number} if ms_number else {}),
             )
         gh.issue_comment(found["number"], text)
         return found.get("url") or f"#{found['number']}"
@@ -845,11 +893,35 @@ def post_chain_report(
         return ""
 
 
+def _strategy_at_end(root: Path, state: dict, prs: list[dict]) -> list[int]:
+    """1.4 (Y5): at the end of a run, STRATEGY's rows of the chain say what GitHub says (in review,
+    blocked…) in a `chore:` commit on the last PR's branch, when that branch is checked out."""
+    if not prs or state.get("cloud"):
+        return []
+    try:
+        import gh_rest as gh
+        import strategy_sync
+
+        pr = gh.pr_view(int(prs[-1].get("pr")))
+        branch = run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, check=False
+        ).strip()
+        if branch != pr["headRefName"]:
+            return []
+        res = strategy_sync.sync(root, commit=True)
+        if res.get("committed"):
+            run(["git", "push", "-q", "origin", branch], cwd=root, check=False)
+        return res.get("changed") or []
+    except Exception:  # noqa: BLE001 - bookkeeping never fails the run
+        return []
+
+
 def _end(root: Path, cfg: dict, state: dict, reason: str) -> dict:
     from notify import notify_event
 
     log = state.get("log", [])
     prs = [e for e in log if e["kind"] == "pr"]
+    _strategy_at_end(root, state, prs)
     blocked = [e for e in log if e["kind"] in ("blocked", "error")]
     note = _remaining_note(root, cfg, state) if reason == "nothing_processable" else ""
     msg = f"Cola terminada: {len(prs)} PRs listos, {len(blocked)} bloqueados. {reason}"
@@ -925,6 +997,9 @@ def _next_step(root: Path, cfg: dict, state: dict) -> dict | None:
         items = queue_state.evaluate(
             root, cfg, state.get("cloud", False), state.get("only") or None, skip
         )
+        for e in items:  # 1.4 (Y2): `Runs if:` does not hold → never launched
+            if e["status"] == "skipped-condition":
+                _skip_step(root, state, e)
         nxt = next(
             (e for e in items if e["status"] in ("ready", "stacked", "resume")), None
         )
@@ -937,6 +1012,35 @@ def _next_step(root: Path, cfg: dict, state: dict) -> dict | None:
             return nxt
         _sleep(LIST_LAG_S)
     return None
+
+
+def _skip_step(root: Path, state: dict, entry: dict) -> None:
+    """Label, phone and report line for a step whose condition does not hold; once per run."""
+    n = entry["number"]
+    if n in state.setdefault("processed", []):
+        return
+    state["processed"].append(n)
+    reason = entry.get("condition") or "condition not met"
+    _event(state, n, "skipped", f"#{n} skipped: {reason}")
+    try:
+        import gh_rest as gh
+        import queue_state
+
+        gh.label_ensure(queue_state.LABEL_SKIPPED, "ededed")
+        gh.labels(n, add=[queue_state.LABEL_SKIPPED], remove=[queue_state.LABEL_QUEUED])
+        gh.issue_comment(
+            n,
+            f"Not launched: its `Runs if:` condition does not hold ({reason}). "
+            "Re-queue it if the condition changes.",
+        )
+    except Exception:  # noqa: BLE001, S110 - bookkeeping never stops the queue
+        pass
+    try:
+        from notify import notify_event
+
+        notify_event(root, "skipped", n, f"#{n} no se lanza: {reason}")
+    except Exception:  # noqa: BLE001, S110
+        pass
 
 
 def _awaiting_answer(state: dict) -> list[int]:
@@ -1275,12 +1379,80 @@ def _heartbeat(root: Path) -> dict:
 
 
 def _beat_forever(root: Path) -> None:
+    last_power = 0.0
     while True:
         try:
             _beat(root)
         except OSError:
             pass
+        if time.time() - last_power >= POWER_CHECK_S:  # 1.4 (V2): battery warnings
+            last_power = time.time()
+            try:
+                import power
+
+                cur = (_load(queue_path(root)).get("current") or {}).get("issue")
+                power.check(root, f"#{cur} en curso" if cur else "")
+            except Exception:  # noqa: BLE001, S110 - a reading never stops the queue
+                pass
         time.sleep(DAEMON_BEAT_S)
+
+
+POWER_CHECK_S = 120.0
+
+
+def _previous_death(root: Path) -> dict:
+    """1.4 (V1): a heartbeat left by a daemon of this environment that is no longer alive. A clean
+    stop removes the heartbeat, so one left behind means the daemon died without one: power cut,
+    sleep, WSL shut down (17/12: the laptop ran out of battery in the middle of a queue)."""
+    import jaro_step
+
+    hb = _heartbeat(root)
+    if not hb or hb.get("env") != env_tag() or int(hb.get("pid") or 0) == os.getpid():
+        return {}
+    if jaro_step._alive(str(hb.get("pid") or "")):
+        return {}
+    return hb
+
+
+def _revived(root: Path, hb: dict, outcome: str) -> None:
+    """Phone, log and metrics for a daemon that came back after dying without a clean stop."""
+    from notify import notify_event
+
+    state = _load(queue_path(root)) or {}
+    cur = state.get("current") or {}
+    n = cur.get("issue")
+    down_min = round(float(hb.get("age_s") or 0) / 60)
+    since = str(hb.get("at") or "")[11:16] or "?"
+    plan = ""
+    if n:
+        try:
+            import queue_state
+
+            base = cur.get("base") or "main"
+            subjects = run(["git", "log", "--format=%s", f"origin/{base}..HEAD"],
+                           cwd=root, check=False).splitlines()  # fmt: skip
+            done = queue_state.done_from_subjects(subjects, n)["done_steps"]
+            plan = f" en P{(max(done) if done else 0) + 1}"
+        except Exception:  # noqa: BLE001 - the plan step is a nicety
+            plan = ""
+    if n and outcome == "resumed":
+        how = "Reanudo el step"
+        what = f"#{n} a medias{plan}"
+    elif n:
+        how = "Sigo la cola"
+        what = f"#{n} en curso ({cur.get('phase') or '?'})"
+    else:
+        how, what = "Sigo con la cola", "ningún step a medias"
+    text = f"Cola caída desde las {since} (último latido), parada {down_min} min. {what}. {how}."
+    _event(state, n or 0, "revived", text)
+    _save(queue_path(root), state)
+    if n:
+        _step_pause(
+            root, n, {"kind": "daemon-down", "from": hb.get("at"), "to": _now()}
+        )
+    print(json.dumps({"time": _now(), "state": "revived", "since": hb.get("at"),
+                      "down_min": down_min, "issue": n}), flush=True)  # fmt: skip
+    notify_event(root, "revived", n, text)
 
 
 def _elsewhere(root: Path) -> dict:
@@ -1354,7 +1526,7 @@ def _wsl_keepalive(cfg: dict) -> int:
     return proc.pid
 
 
-def _recover_interrupted(root: Path, cfg: dict) -> str:
+def _recover_interrupted(root: Path, cfg: dict, quiet: bool = False) -> str:
     """1.2 (F2): a new daemon that finds the current step's builder dead without a result.json was
     not there when it died: the computer went down, WSL stopped or the old daemon crashed (Windows
     `tasklist` decoding, 1.1.1). In 1.1 that ended as an `error` block until Ángel stepped in. Now
@@ -1389,7 +1561,10 @@ def _recover_interrupted(root: Path, cfg: dict) -> str:
         return ""  # the normal path reports it (builder ended without result.json)
     _event(state, n, "resume", f"#{n} retomado tras una interrupción")
     _save(queue_path(root), state)
-    notify_event(root, "queue", n, f"Sigo con #{n} tras una interrupción.")
+    if (
+        not quiet
+    ):  # 1.4 (V1): after a death the "revived" warning says it, with the times
+        notify_event(root, "queue", n, f"Sigo con #{n} tras una interrupción.")
     return "resumed"
 
 
@@ -1469,6 +1644,7 @@ def _daemon_loop(root: Path, cfg: dict) -> dict:
 
     (runs_dir(root) / DAEMON_PID).write_text(str(os.getpid()), encoding="utf-8")
     _signals()
+    died = _previous_death(root)  # before the first beat overwrites the old one
     _beat(root)
     threading.Thread(target=_beat_forever, args=(root,), daemon=True).start()
     res: dict = {}
@@ -1476,7 +1652,12 @@ def _daemon_loop(root: Path, cfg: dict) -> dict:
     loaded = _code_version(root)
     restart = False
     _wsl_keepalive(cfg)
-    _recover_interrupted(root, cfg)
+    outcome = _recover_interrupted(root, cfg, quiet=bool(died))
+    if died:
+        try:
+            _revived(root, died, outcome)
+        except Exception:  # noqa: BLE001, S110 - the warning never stops the queue
+            pass
     try:
         while True:
             # 1.2 (G8): the copy of Jaro can be updated during the run (the first step's branch
@@ -1525,7 +1706,8 @@ def _daemon_loop(root: Path, cfg: dict) -> dict:
             (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
             (runs_dir(root) / DAEMON_PID).unlink(missing_ok=True)
             (runs_dir(root) / DAEMON_BEAT).unlink(missing_ok=True)
-    if restart:
+    if restart:  # a planned restart is no death: the new daemon must not report one
+        (runs_dir(root) / DAEMON_BEAT).unlink(missing_ok=True)
         return {"ok": True, "state": "restarted", "pid": _spawn_daemon(root)}
     if res.get("state") == "ended":
         _chain_next(root)
@@ -1558,6 +1740,14 @@ def daemon_status(root: Path) -> dict:
         if cur
         else None,
         "waiting_answer": state.get("waiting_answer") or [],
+        "last_death": next(
+            (
+                e["text"]
+                for e in reversed(state.get("log", []))
+                if e["kind"] == "revived"
+            ),
+            None,
+        ),
         "last_events": [e["text"] for e in state.get("log", [])[-5:]],
     }
 

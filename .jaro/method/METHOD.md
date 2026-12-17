@@ -81,7 +81,9 @@ A design session ends when every step it created has a **complete step spec**. C
    it never questions an approach decision that has its reason.
 7. **Bound the scope.** *Out of scope* lists what a reasonable implementer might add and must not.
 8. **Give references.** Numerical/behavioural steps name analytical or reference cases with source
-   and tolerance in *Validation*.
+   and tolerance in *Validation*, at least one of them an independent oracle with where it comes
+   from (search for a published value now; "none" is a decision). Derivative criteria follow
+   `numerical-tests` §10: they must be able to hold at the points the tests use.
 8b. **Check the data contracts.** If the step joins or reads data files, compare the key
    sets *now* (a throw-away snippet) and write the result in *Interfaces → Data contracts*; every
    "every row …" statement gets its evidence or "not verified" + the decision for the other case. Read
@@ -109,6 +111,10 @@ A design session ends when every step it created has a **complete step spec**. C
    *Interfaces*: reference and commit, a per-case comparison key (never counts alone), conditions that
    must match, a near-limit rule, the premises it relies on, recalibration, comparable subsets, the
    gate with its margin (if not met: the PR with the breakdown, no tuning) and generalisation.
+   A gate on a sum, median or count names `affected:` and is checked reachable now (best value if
+   the change were perfect there). With a wall-clock criterion: `Calibration:` (how each run
+   measures the machine's speed) and `Re-run rule:` (when a run may be repeated), both decided
+   before measuring. A step that only makes sense if another met its gate gets `Runs if:`.
    Each premise has a `check:` (a cheap measurement in an early plan step, before any full run) and
    `if violated: continue | report-only | block`; a premise or gate measured under other conditions
    (a profiler, other workers) gives the conversion. A new operation in an inner loop gets a

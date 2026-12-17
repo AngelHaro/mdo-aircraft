@@ -399,6 +399,82 @@ def smoke_problems(text: str, cfg: dict) -> list[dict]:
     return out
 
 
+CONTEXT_MAX_KB = 40
+WALL_CLOCK = re.compile(
+    r"(?i)\b(runtime|timeouts?|time limit|wall[- ]clock|seconds per)\b"
+)
+
+
+def context_problems(secs: dict[str, str], root: Path, base: str) -> list[dict]:
+    """1.4 (C1): a file over 40 kB in *Context to read* without an anchor (`file.md#section`)
+    makes the builder read it whole (commonroad-planner `docs/exercise/overview.md`, 155 kB)."""
+    out = []
+    for raw in PATH_RE.findall(secs.get("Context to read", "")):
+        if "#" in raw or "§" in raw:
+            continue
+        p = raw.split("::")[0].rstrip(".,:;")
+        if (
+            not p
+            or p.startswith(("http", "<", "~", "/", "$"))
+            or any(c in p for c in "*?[]=@ ")
+        ):
+            continue
+        size = run(
+            ["git", "cat-file", "-s", f"origin/{base}:{p}"], cwd=root, check=False
+        ).strip()
+        if size.isdigit() and int(size) > CONTEXT_MAX_KB * 1024:
+            out.append({
+                "kind": "context",
+                "detail": f"*Context to read* lists {p} ({int(size) // 1024} kB) without an anchor: "
+                f"name the section (`{p}#<section>`) so the builder reads only that",
+            })  # fmt: skip
+    return out
+
+
+def rerun_problems(text: str) -> list[dict]:
+    """1.4 (T1, T2): a measurement with a wall-clock criterion says, before measuring, when a run
+    may be repeated (`Re-run rule:`) and how each run measures the machine's speed
+    (`Calibration:`). commonroad-planner #183 replaced a run on its own judgement."""
+    iface = sections(text).get("Interfaces", "")
+    m = re.search(r"(?ms)^### Measurement\s*$(.*?)(?=^### |\Z)", iface)
+    if not m or not WALL_CLOCK.search(m.group(1)):
+        return []
+    missing = [
+        name
+        for name, pat in (
+            ("Re-run rule", r"Re-?run rule"),
+            ("Calibration", r"Calibration"),
+        )
+        if not re.search(rf"(?mi)^\s*-\s*\**{pat}\b[^:\n]*:", m.group(1))
+    ]
+    if not missing:
+        return []
+    return [{
+        "kind": "measurement",
+        "detail": "'### Measurement' has a wall-clock criterion but lacks: " + ", ".join(missing)
+        + " (when a run may be repeated, decided now; how each run measures the machine's speed)",
+    }]  # fmt: skip
+
+
+RUNS_IF = re.compile(r"#(\d+)\s+gate\s+(met|not met|missed)\b", re.IGNORECASE)
+
+
+def runs_if_problems(body: str) -> list[dict]:
+    """1.4 (Y2): `Runs if:` names a step that is also in `Blocked by:`."""
+    f = parse_issue_fields(body)
+    cond = f.get("runs_if")
+    if not cond:
+        return []
+    m = RUNS_IF.search(cond)
+    if not m:
+        return [{"kind": "dependency",
+                 "detail": f"unreadable `Runs if: {cond}` (write `#<N> gate met` or `missed`)"}]  # fmt: skip
+    if int(m.group(1)) not in f.get("blocked_by", []):
+        return [{"kind": "dependency",
+                 "detail": f"`Runs if:` names #{m.group(1)}, which is not in `Blocked by:`"}]  # fmt: skip
+    return []
+
+
 def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> dict:
     secs = sections(text)
     problems = []
@@ -415,6 +491,9 @@ def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> di
     problems += plan_step_problems(text)
     problems += data_problems(text)
     problems += measurement_problems(text)
+    problems += rerun_problems(text)
+    problems += context_problems(secs, root, base)
+    problems += runs_if_problems(body)
     try:
         cfg = load_config(root)
     except Exception:  # noqa: BLE001 - no config: aliases unknown
@@ -441,6 +520,9 @@ def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> di
             "files-in-touches",
             "type",
             "smoke",
+            "context",
+            "re-run",
+            "runs-if",
         ],
         "type": step_type(text),
     }
@@ -459,7 +541,17 @@ def main(argv: list[str] | None = None) -> int:
 
         body = gh.issue_view(a.issue)["body"]
         text = spec_part(body)
-        emit(check(text, body, root, a.base, lambda n: gh.issue_view(n)["state"]))
+        res = check(text, body, root, a.base, lambda n: gh.issue_view(n)["state"])
+        try:  # 1.4 (Y4): reports and follow-ups are filed by milestone
+            if gh.step_milestone(a.issue)[0] == "no milestone":
+                res["problems"].append({
+                    "kind": "spec",
+                    "detail": "the step and its implementation have no milestone: "
+                    "`gh_rest.py milestone-inherit` after giving the implementation one",
+                })  # fmt: skip
+        except Exception:  # noqa: BLE001, S110 - GitHub down: the other checks still count
+            pass
+        emit(res)
     else:
         text = Path(a.file).read_text(encoding="utf-8")
         emit(check(text, text, root, a.base))

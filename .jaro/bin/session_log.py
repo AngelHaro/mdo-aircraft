@@ -87,8 +87,21 @@ def decisions_of(root: Path, sha: str, folder: str) -> list[tuple[str, str]]:
     return out
 
 
-def cell(text: str) -> str:
-    return str(text).replace("|", "\\|").replace("\n", " ").strip()[:200]
+CELL_MAX = 400
+
+
+def cell(text: str, limit: int = CELL_MAX) -> str:
+    """One table cell. 1.4 (T4): a long text is cut at the last sentence end before `limit`,
+    never mid-sentence (commonroad-planner #183's log ended rows in "…now asserts they follow
+    `go |"), and says where the rest is."""
+    s = str(text).replace("|", "\\|").replace("\n", " ").strip()
+    if len(s) <= limit:
+        return s
+    head = s[: limit - 12]
+    cut = max(head.rfind(". "), head.rfind("; "), head.rfind(": "))
+    if cut < limit // 3:
+        cut = head.rfind(" ")
+    return head[: cut + 1].rstrip() + " … (see PR)"
 
 
 def build_log(rec: dict, root: Path, cfg: dict) -> str:
