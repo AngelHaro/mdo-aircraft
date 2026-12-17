@@ -12,6 +12,7 @@ written as literals (SPECIFICATIONS §4).
 is already 0.80 = M_MO - 0.02, and core constraints apply only to discipline outputs.
 """
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -166,13 +167,18 @@ def _check_limit(key: str, kind: str, limit: object) -> Limit:
             raise ValueError(
                 f"{key}: a band limit is a (lower, upper) pair, got {limit!r}"
             ) from error
+        if not (math.isfinite(lower) and math.isfinite(upper)):
+            raise ValueError(f"{key}: band limits must be finite, got {limit!r}")
         if not lower < upper:
             raise ValueError(f"{key}: band lower {lower!r} is not below upper {upper!r}")
         return (lower, upper)
     try:
-        return float(limit)  # type: ignore[arg-type]
+        value = float(limit)  # type: ignore[arg-type]
     except (TypeError, ValueError) as error:
         raise ValueError(f"{key}: limit must be a number, got {limit!r}") from error
+    if not math.isfinite(value):
+        raise ValueError(f"{key}: limit must be finite, got {limit!r}")
+    return value
 
 
 def constraints(
@@ -199,7 +205,8 @@ def constraints(
     KeyError
         Unknown name, or a ``None``-limit entry without its key in ``limits``.
     ValueError
-        A limit key not in ``names``, a band with lower >= upper, or a non-numeric limit.
+        A limit key not in ``names``, a name repeated, a band with lower >= upper, or a
+        non-numeric or non-finite limit.
 
     Examples
     --------
@@ -210,6 +217,9 @@ def constraints(
     unknown = [name for name in names if name not in CONSTRAINT_SPECS]
     if unknown:
         raise KeyError(f"unknown constraints {unknown}; known: {list(CONSTRAINT_SPECS)}")
+    repeated = sorted({name for name in names if list(names).count(name) > 1})
+    if repeated:
+        raise ValueError(f"constraints requested more than once: {repeated}")
     extra = sorted(key for key in limits if key not in names)
     if extra:
         raise ValueError(f"limits given for constraints not requested: {extra}")

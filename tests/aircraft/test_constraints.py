@@ -1,5 +1,6 @@
 """Constraint registry against the table of step spec #26 *Interfaces* (SPECIFICATIONS §2.9)."""
 
+import math
 from pathlib import Path
 
 import numpy
@@ -160,6 +161,14 @@ def test_errors():
         constraints(["mtow_band"], {"mtow_band": 75000.0})
     with pytest.raises(ValueError):
         constraints(["span"], {"span": "wide"})
+    # A NaN or infinite bound would give a row the optimiser can neither satisfy nor report.
+    for bad in (math.nan, math.inf):
+        with pytest.raises(ValueError):
+            constraints(["span"], {"span": bad})
+        with pytest.raises(ValueError):
+            constraints(["mtow_band"], {"mtow_band": (73500.0, bad)})
+    with pytest.raises(ValueError):
+        constraints(["span", "second_segment", "span"])
 
 
 def test_problem_with_performance_constraints():

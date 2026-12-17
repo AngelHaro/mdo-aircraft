@@ -350,9 +350,9 @@ $g_j(x)\le0$ with its source, so that every study switches them on by name.
 
 **Contract.** `constraints(names) -> list[Constraint]`, each with `name`, `function`, `ref`
 (scaling), `source`. Includes: second segment $\ge$ 2.4 %, approach climb $\ge$ 2.1 %, landing climb
-$\ge$ 3.2 %, take-off field length, approach speed $\le$ reference, span $\le$ 36 m, nacelle clearance
-$\ge$ $h_{min}$, fuel volume, buffet margin 1.3 g, thrust ceiling, $M\le M_{MO}-0.02$, block time
-$\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
+$\ge$ 3.2 %, take-off and landing field lengths, approach speed $\le$ 141 kt (ICAO category C),
+thrust ceiling, buffet margin 1.3 g, fuel volume, landing weight $\le$ MLW, span $\le$ 36 m,
+nacelle clearance $\ge$ $h_{min}$, MTOW within 73.5–79 t, block time $\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
 critical point and no maximum along the mission remains to aggregate; KS (primer §8.10) comes
 back with a step-altitude cruise.
 

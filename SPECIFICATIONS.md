@@ -363,9 +363,9 @@ limits (span, MTOW band) are read from `a320_identity.yaml`. The outputs come fr
 `SpeedsDiscipline` and `PerformanceDiscipline` (§2.8) and, for span and clearance, the geometry
 discipline of #29. $M\le M_{MO}-0.02$ is the class-B upper bound of `mach_cruise` (0.80), not a
 constraint, since core constraints apply only to outputs. Includes: second segment $\ge$ 2.4 %, approach climb $\ge$ 2.1 %, landing climb
-$\ge$ 3.2 %, take-off field length, approach speed $\le$ reference, span $\le$ 36 m, nacelle clearance
-$\ge$ $h_{min}$, fuel volume, buffet margin 1.3 g, thrust ceiling, $M\le M_{MO}-0.02$, block time
-$\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
+$\ge$ 3.2 %, take-off and landing field lengths, approach speed $\le$ 141 kt (ICAO category C),
+thrust ceiling, buffet margin 1.3 g, fuel volume, landing weight $\le$ MLW, span $\le$ 36 m,
+nacelle clearance $\ge$ $h_{min}$, MTOW within 73.5–79 t, block time $\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
 critical point and no maximum along the mission remains to aggregate; KS (primer §8.10) comes
 back with a step-altitude cruise.
 
