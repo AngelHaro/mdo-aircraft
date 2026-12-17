@@ -170,7 +170,7 @@ def test_inverse_consistency(chain, fractions, policy):
 
 
 def test_contingency_exceeds_five_minute_hold(chain, fractions, policy):
-    """3 % of trip fuel vs 5 min hold at LW: the 5 min floor would act only below ~450 NM."""
+    """3 % of trip fuel vs 5 min hold at LW: the 5 min floor would act only below ~425 NM."""
     k_m, tau_s, r = chain
     expected_contingency = {150: 104.0, 300: 125.9, 500: 155.5}
     for range_nm in (150, 300, 500, 1000):
@@ -183,7 +183,7 @@ def test_contingency_exceeds_five_minute_hold(chain, fractions, policy):
         if range_nm >= 500:
             assert contingency_kg > hold_kg
         if range_nm == 300:
-            # Documented case: below ~450 NM the floor would act (not modelled, see 2.8-mission).
+            # Documented case: below ~425 NM the floor would act (not modelled, see 2.8-mission).
             assert contingency_kg < hold_kg
 
 
