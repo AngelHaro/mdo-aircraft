@@ -32,7 +32,7 @@ reserves:                      # fuel on board at the end of the trip, not burne
   # alternate" (Airbus A320 Family technical appendices, May 2009, range-capability charts); the 3 %
   # option is the JAR-OPS contingency with an en-route alternate (Airbus, Getting to Grips with
   # Fuel Economy, issue 4, Oct 2004, contingency fuel section). The 5 min minimum below is not
-  # modelled: 3 % of trip fuel exceeds it above about 450 nm (docs/knowledge/spec/2.8-mission.md).
+  # modelled: 3 % of trip fuel exceeds it above about 425 nm (docs/knowledge/spec/2.8-mission.md).
   source:
     document: "EASA AMC1 CAT.OP.MPA.181 (basic fuel scheme, Air Ops, ED Decision 2022/005/R); alternate distance and 3 % contingency: Airbus A320 Family technical appendices, May 2009 (range-capability charts, 'JAR3% flight profile, 200nm alternate'; unofficial copy); 3 % option: Airbus, Getting to Grips with Fuel Economy, issue 4, Oct 2004 (contingency fuel)"
     read_on: 2026-12-17
