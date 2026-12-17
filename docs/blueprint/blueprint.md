@@ -352,7 +352,9 @@ $g_j(x)\le0$ with its source, so that every study switches them on by name.
 (scaling), `source`. Includes: second segment $\ge$ 2.4 %, approach climb $\ge$ 2.1 %, landing climb
 $\ge$ 3.2 %, take-off field length, approach speed $\le$ reference, span $\le$ 36 m, nacelle clearance
 $\ge$ $h_{min}$, fuel volume, buffet margin 1.3 g, thrust ceiling, $M\le M_{MO}-0.02$, block time
-$\le$ $t_{ref}$. Maxima along a mission are aggregated with KS (primer §8.10).
+$\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
+critical point and no maximum along the mission remains to aggregate; KS (primer §8.10) comes
+back with a step-altitude cruise.
 
 **Rules.** A constraint never clips or saturates silently; infeasibility is reported.
 
@@ -476,7 +478,9 @@ calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
   active set and multipliers.
 - Design variables, objective and constraints are always scaled to order one.
 - Finite-difference steps are chosen on the plateau of a step study, recorded in the result.
-- Maxima along a mission use a smooth aggregate (KS), never `max()`, inside an optimisation.
+- No `max()` inside an optimisation. Maxima along a mission are not aggregated (no KS, #26): the
+  constant-$C_L$ cruise of #25 makes the top of climb the critical point; a smooth aggregate (KS)
+  comes back with a step-altitude cruise.
 
 **Data, configuration and inputs**
 

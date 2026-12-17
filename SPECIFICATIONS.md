@@ -337,21 +337,41 @@ stage distance / cruise TAS.
 
 **Rules.** No weight or drag correlation here: it consumes the outputs of 2.5–2.7.
 
-**Source and status.** Mission built in #25; performance open (#26). Primer §5, §6, §7.1, §7.3.
+Performance as built in #26 (`src/mdo/aircraft/performance.py`, details in
+`docs/knowledge/spec/2.9-performance-constraints.md`): two disciplines. `SpeedsDiscipline` gives
+V2 = `v2_factor` VS1g (≥ 1.13, CS 25.107), its Mach number for propulsion, the approach-climb
+speed 1.41 VS1g in CONF 3, $V_{REF}$ = 1.23 VS1g in FULL and the $C_L$ of the three climb points;
+`PerformanceDiscipline` gives the second-segment (OEI), approach-climb (OEI) and landing-climb
+(AEO) gradients with the low-speed polar of Scholz (ch. 5.4), the take-off and landing field
+lengths of AAF tema 7 ($K_{TO}$, $K_L$ required), the thrust-ceiling ratio (300 ft/min at maximum
+climb thrust, at the TOC), the 1.3 g buffet ratio at the TOC and the fuel-volume and
+landing-weight ratios. The aerodynamic discipline adds `cl_max_approach` and `cd0_low_speed`; the
+wing fuel capacity (Torenbeek eq. 7.35 on the wing tanks, fixed centre tank) is in
+`geometry.py`. Field quantities at ISA sea level; thrusts per engine.
+
+**Source and status.** Mission built in #25; performance built in #26. Primer §5, §6, §7.1, §7.3.
 
 ### Constraint set
 **Purpose.** All constraints of primer Table 6 and Table 9 in one place, each as a scaled
 $g_j(x)\le0$ with its source, so that every study switches them on by name.
 
-**Contract.** `constraints(names) -> list[Constraint]`, each with `name`, `function`, `ref`
-(scaling), `source`. Includes: second segment $\ge$ 2.4 %, approach climb $\ge$ 2.1 %, landing climb
+**Contract.** `constraints(names, limits=None) -> list[Constraint]` (`src/mdo/aircraft/constraints.py`,
+#26): each a core `Constraint` named after the discipline output it bounds, with its limit,
+`ref` (scaling) and `source`, from the registry `CONSTRAINT_SPECS`; limits that only a study knows
+(field lengths, nacelle clearance, reference block time) are given in `limits`, and the identity
+limits (span, MTOW band) are read from `a320_identity.yaml`. The outputs come from
+`SpeedsDiscipline` and `PerformanceDiscipline` (§2.8) and, for span and clearance, the geometry
+discipline of #29. $M\le M_{MO}-0.02$ is the class-B upper bound of `mach_cruise` (0.80), not a
+constraint, since core constraints apply only to outputs. Includes: second segment $\ge$ 2.4 %, approach climb $\ge$ 2.1 %, landing climb
 $\ge$ 3.2 %, take-off field length, approach speed $\le$ reference, span $\le$ 36 m, nacelle clearance
 $\ge$ $h_{min}$, fuel volume, buffet margin 1.3 g, thrust ceiling, $M\le M_{MO}-0.02$, block time
-$\le$ $t_{ref}$. Maxima along a mission are aggregated with KS (primer §8.10).
+$\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
+critical point and no maximum along the mission remains to aggregate; KS (primer §8.10) comes
+back with a step-altitude cruise.
 
 **Rules.** A constraint never clips or saturates silently; infeasibility is reported.
 
-**Source and status.** New. Primer §7.
+**Source and status.** Built in #26 (`docs/knowledge/spec/2.9-performance-constraints.md`). Primer §7.
 
 ### Aircraft model and calibration
 **Purpose.** The coupled A320 model and the procedure that fixes its unknown parameters on the ceo
@@ -471,7 +491,9 @@ calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
   active set and multipliers.
 - Design variables, objective and constraints are always scaled to order one.
 - Finite-difference steps are chosen on the plateau of a step study, recorded in the result.
-- Maxima along a mission use a smooth aggregate (KS), never `max()`, inside an optimisation.
+- No `max()` inside an optimisation. Maxima along a mission are not aggregated (no KS, #26): the
+  constant-$C_L$ cruise of #25 makes the top of climb the critical point; a smooth aggregate (KS)
+  comes back with a step-altitude cruise.
 
 **Data, configuration and inputs**
 

@@ -62,7 +62,7 @@ Done when: each discipline passes its standalone test. Depends on: S2, S3. Touch
 | #23 | step | Weights: OEW split, Torenbeek wing weight at MZFW, propulsion group, fixed and remodelled modes | #16, #20 | G2 | [plans/23-weights.md](plans/23-weights.md) | done |
 | #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | done |
 | #25 | step | Mission: Roskam fractions, Breguet cruise, reserves, payload–range A/B/C, $K$, block time | #22, #23, #24 | G2 | [plans/25-mission.md](plans/25-mission.md) | in review (PR #85) |
-| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet, KS aggregation | #25, #73 | G2 | — | in progress |
+| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet | #25, #73 | G2 | [plans/26-performance-constraints.md](plans/26-performance-constraints.md) | in progress |
 | #73 | step | Buffet onset: Bérard–Isikveren transfer of the A320 FCOM curve, `cl_buffet` output of the aerodynamic discipline | #22 | G2 | [plans/73-buffet-onset.md](plans/73-buffet-onset.md) | done |
 
 ## S5 · Aircraft model and ceo calibration (#27)
