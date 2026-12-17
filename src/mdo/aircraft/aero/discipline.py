@@ -38,6 +38,12 @@ from mdo.common.data import load
 from mdo.core.discipline import Discipline
 from mdo.core.variables import Value, Variable
 
+# Field condition of the take-off and approach constraints (step spec #26, Interfaces): C_D0 of the
+# build-up at M 0.2, ISA sea level (Scholz, HAW Aircraft Design ch. 5.4, takes the clean C_D0 for
+# the low-speed polar).
+LOW_SPEED_MACH: float = 0.2
+LOW_SPEED_ALTITUDE_M: float = 0.0
+
 _INPUTS: tuple[Variable, ...] = (
     Variable("wing_area_m2", "m**2", ref=120.0),
     Variable("aspect_ratio", "1", ref=10.0),
@@ -60,6 +66,8 @@ _OUTPUTS: tuple[Variable, ...] = (
     Variable("cl_max_takeoff", "1", ref=2.0),
     Variable("cl_max_landing", "1", ref=2.7),
     Variable("cl_buffet", "1", ref=0.9),
+    Variable("cl_max_approach", "1", ref=2.5),
+    Variable("cd0_low_speed", "1", ref=0.02),
 )
 
 
@@ -73,7 +81,9 @@ class AeroDiscipline(Discipline):
     ``lift_to_drag`` (``cl_cruise / cd``), ``cl_max_clean``, ``cl_max_takeoff`` and
     ``cl_max_landing`` (in ``takeoff_config`` and ``landing_config``), ``cl_buffet`` (1.0 g
     buffet-onset C_L at ``mach_cruise``, :func:`~mdo.aircraft.aero.buffet.buffet_cl` from the A320
-    FCOM seed). ``ValueError`` of the geometry and aerodynamic functions propagates unchanged.
+    FCOM seed), ``cl_max_approach`` (in ``approach_config``) and ``cd0_low_speed`` (C_D0 at
+    ``LOW_SPEED_MACH``, ISA sea level). ``ValueError`` of the geometry and aerodynamic functions
+    propagates unchanged.
 
     Parameters
     ----------
@@ -85,8 +95,8 @@ class AeroDiscipline(Discipline):
         Technology factor M* of Torenbeek eq. 7-38 (calibrated in #28).
     k_cd0 : float
         Calibration factor on C_D0 (#28).
-    takeoff_config, landing_config : {"1", "1+F", "2", "3", "FULL"}
-        High-lift configurations of the take-off and landing C_L,max.
+    takeoff_config, landing_config, approach_config : {"1", "1+F", "2", "3", "FULL"}
+        High-lift configurations of the take-off, landing and approach-climb C_L,max.
     name : str or None
         Discipline name; default: the class name.
 
@@ -104,6 +114,7 @@ class AeroDiscipline(Discipline):
         k_cd0: float = 1.0,
         takeoff_config: str = "1+F",
         landing_config: str = "FULL",
+        approach_config: str = "3",
         name: str | None = None,
     ) -> None:
         super().__init__(name)
@@ -112,6 +123,7 @@ class AeroDiscipline(Discipline):
         for label, config in (
             ("takeoff_config", takeoff_config),
             ("landing_config", landing_config),
+            ("approach_config", approach_config),
         ):
             if config not in get_args(HighLiftConfig):
                 raise ValueError(
@@ -133,6 +145,7 @@ class AeroDiscipline(Discipline):
         self.k_cd0: float = float(k_cd0)
         self.takeoff_config: str = takeoff_config
         self.landing_config: str = landing_config
+        self.approach_config: str = approach_config
         self.identity: AirframeIdentity = AirframeIdentity.from_reference(identity_tree)
         self.installation: EngineInstallation = installation_from_reference(
             airbus_ac, engines, engine
@@ -170,11 +183,11 @@ class AeroDiscipline(Discipline):
 
     @property
     def outputs(self) -> tuple[Variable, ...]:
-        """Polar terms, cruise C_D and L/D, the three C_L,max and the buffet-onset C_L."""
+        """Polar terms, cruise C_D and L/D, the C_L,max, buffet-onset C_L and low-speed C_D0."""
         return _OUTPUTS
 
     def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
-        """Return the cruise polar, the maximum and the buffet-onset lift coefficients."""
+        """Return the cruise polar, the maximum and buffet-onset C_L and the low-speed C_D0."""
         design_wing = wing(
             float(inputs["wing_area_m2"]),
             float(inputs["aspect_ratio"]),
@@ -198,6 +211,16 @@ class AeroDiscipline(Discipline):
             float(inputs["altitude_cruise_m"]),
             self.k_cd0,
         ).total
+        cd0_low_speed = zero_lift_drag(
+            design_wing,
+            engine_nacelle,
+            wetted,
+            self.airframe,
+            self.fits,
+            LOW_SPEED_MACH,
+            LOW_SPEED_ALTITUDE_M,
+            self.k_cd0,
+        ).total
         oswald = oswald_factor(design_wing, self.airframe.fuselage_width_m)
         mach_dd = drag_divergence_mach(
             design_wing.thickness_mean, cl, design_wing.sweep_c4_rad, self.m_star
@@ -219,4 +242,6 @@ class AeroDiscipline(Discipline):
                 BuffetWing.from_wing(design_wing, self.tip_to_mean_thickness),
                 mach,
             ),
+            "cl_max_approach": cl_max(self.high_lift, design_wing, self.approach_config),
+            "cd0_low_speed": cd0_low_speed,
         }

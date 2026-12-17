@@ -12,9 +12,12 @@ from pathlib import Path
 import pytest
 
 from mdo.aircraft.geometry import (
+    TORENBEEK_TANK_FACTOR,
     AirframeIdentity,
     EngineInstallation,
+    FuelTanks,
     calibrate_nacelle_length,
+    fuel_capacity_kg,
     installation_from_reference,
     nacelle,
     sweep_at_chord,
@@ -22,6 +25,7 @@ from mdo.aircraft.geometry import (
     wetted_areas,
     wing,
     wing_strip_area_m2,
+    wing_tank_volume_m3,
 )
 from mdo.common.data import load
 
@@ -288,3 +292,95 @@ def test_strip_area_full_span_equals_area(a320_wing):
     for y_in, y_out in ((-0.1, 1.0), (3.0, 3.0), (4.0, 2.0), (0.0, half_m + 1e-6)):
         with pytest.raises(ValueError):
             wing_strip_area_m2(w, y_in, y_out)
+
+
+# Fuel capacity (step spec #26, P2). Hand values of *Validation*: usable x 785 kg/m**3.
+
+
+def _tanks(identity_tree, usable_fuel_m3: float) -> FuelTanks:
+    return FuelTanks.from_reference(
+        identity_tree,
+        load(REFERENCE_DIR / "a320_design_data.yaml"),
+        load(REFERENCE_DIR / "a320_airbus_ac.yaml"),
+        usable_fuel_m3,
+    )
+
+
+def _identity_wing(identity_tree, identity, **changes):
+    w = identity_tree.wing
+    values = {
+        "area_m2": w.area_m2,
+        "aspect_ratio": w.aspect_ratio_nd,
+        "sweep_c4_rad": w.sweep_c4_rad,
+        "thickness_mean": w.thickness_mean_nd,
+        **changes,
+    }
+    return wing(identity=identity, **values)
+
+
+def test_fuel_capacity_at_a320_wing(identity_tree, identity):
+    """At the A320 wing the capacity is the usable volume x 785 kg/m**3 (ceo and neo)."""
+    a320 = _identity_wing(identity_tree, identity)
+    ceo_usable_m3 = load(REFERENCE_DIR / "a320ceo.yaml").usable_fuel_m3[1]
+    neo_usable_m3 = load(REFERENCE_DIR / "a320neo.yaml").usable_fuel_m3
+    assert ceo_usable_m3 == pytest.approx(24.209, rel=1e-12)
+    assert neo_usable_m3 == pytest.approx(23.725, rel=1e-12)
+    ceo = _tanks(identity_tree, ceo_usable_m3)
+    neo = _tanks(identity_tree, neo_usable_m3)
+    assert fuel_capacity_kg(a320, ceo) == pytest.approx(ceo_usable_m3 * 785.0, rel=1e-12)
+    assert fuel_capacity_kg(a320, neo) == pytest.approx(neo_usable_m3 * 785.0, rel=1e-12)
+    assert fuel_capacity_kg(a320, ceo) == pytest.approx(19004.065, rel=1e-5)
+    assert fuel_capacity_kg(a320, neo) == pytest.approx(18624.125, rel=1e-5)
+    # Centre tank 8 250 l (Airbus AC 2-1-1); the wing share of the ceo is 15 959 l.
+    assert ceo.center_m3 == pytest.approx(8.25, rel=1e-12)
+    assert ceo.wing_reference_m3 * ceo.density_kg_m3 == pytest.approx(12527.815, rel=1e-5)
+    assert ceo.root_to_mean_thickness == pytest.approx(0.1515 / 0.119, rel=1e-12)
+    assert ceo.tip_to_mean_thickness == pytest.approx(0.1084 / 0.119, rel=1e-12)
+    with pytest.raises(ValueError):
+        _tanks(identity_tree, 8.0)  # below the centre tank
+
+
+def test_fuel_capacity_trends(identity_tree, identity):
+    """Grows with S and t/c, falls with AR, does not move with sweep; the centre tank is fixed."""
+    tanks = _tanks(identity_tree, 24.209)
+    base = fuel_capacity_kg(_identity_wing(identity_tree, identity), tanks)
+
+    def capacity(**changes) -> float:
+        return fuel_capacity_kg(_identity_wing(identity_tree, identity, **changes), tanks)
+
+    assert capacity(area_m2=130.0) > base
+    assert capacity(thickness_mean=0.125) > base
+    assert capacity(aspect_ratio=10.0) < base
+    # Negative control: a sweep change alone leaves the capacity unchanged.
+    assert capacity(sweep_c4_rad=0.40) == pytest.approx(base, rel=1e-14)
+    # Only the wing share scales: V_wing ~ t/c, so +10 % t/c adds 10 % of the wing tanks.
+    thicker = capacity(thickness_mean=1.1 * identity_tree.wing.thickness_mean_nd)
+    wing_share_kg = tanks.wing_reference_m3 * tanks.density_kg_m3
+    assert thicker - base == pytest.approx(0.1 * wing_share_kg, rel=1e-12)
+
+
+def test_wing_tank_volume_torenbeek(identity_tree, identity):
+    """Torenbeek eq. 7.35 (Scholz ch. 7) by hand; oracle 5: sweep invariance and S**1.5."""
+    w = identity_tree.wing
+    a320 = _identity_wing(identity_tree, identity)
+    root, tip, taper = w.thickness_root_nd, w.thickness_tip_nd, w.taper_ratio_nd
+    tau = tip / root
+    span_m = math.sqrt(w.aspect_ratio_nd * w.area_m2)
+    by_hand = (
+        0.54
+        * w.area_m2**2
+        / span_m
+        * root
+        * (1.0 + taper * math.sqrt(tau) + taper**2 * tau)
+        / (1.0 + taper) ** 2
+    )
+    assert TORENBEEK_TANK_FACTOR == 0.54
+    assert wing_tank_volume_m3(a320, root, tip) == pytest.approx(by_hand, rel=1e-14)
+    # Oracle 5 (invariance): sweep has no effect; at fixed A, l, t/c the volume scales as S**1.5.
+    swept = _identity_wing(identity_tree, identity, sweep_c4_rad=0.0)
+    assert wing_tank_volume_m3(swept, root, tip) == pytest.approx(by_hand, rel=1e-14)
+    double = _identity_wing(identity_tree, identity, area_m2=2.0 * w.area_m2)
+    assert wing_tank_volume_m3(double, root, tip) == pytest.approx(2.0**1.5 * by_hand, rel=1e-13)
+    for bad in ((0.0, tip), (root, -0.1)):
+        with pytest.raises(ValueError):
+            wing_tank_volume_m3(a320, *bad)
