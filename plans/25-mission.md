@@ -3,7 +3,7 @@
 Implementation: S4 · Issue: #25 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.mission import MissionDiscipline as M; d = M('A', 'config/reference'); print(d.evaluate({'oew_kg': 42950.0, 'mtow_kg': 78000.0, 'mzfw_kg': 62500.0, 'lift_to_drag': 16.0, 'tsfc_cruise_kg_ns': 1.5e-5, 'cd0': 0.0171, 'oswald': 0.833, 'aspect_ratio': 9.4, 'mach_cruise': 0.78, 'altitude_cruise_m': 10668.0, 'wing_area_m2': 122.4}))"`
-Status: queued
+Status: done
 
 ## Goal
 The mission of SPECIFICATIONS §2.8 (the mission half; field and climb performance are #26): turn
