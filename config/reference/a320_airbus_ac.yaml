@@ -35,6 +35,14 @@ dimensions:                    # section 2-2-0 (ceo, wing tip fence version)
   wheelbase_m: 12.64
   track_m: 7.59
 
+fuel:                          # section 2-1-1, "Usable Fuel Capacity (density = 0.785 kg/l)"
+  source:
+    document: Airbus A320 AC, rev. May 01/23
+    read_on: 2026-12-17
+    locator: "section 2-1-1, Usable Fuel Capacity (density = 0.785 kg/l)"
+  status: verified
+  density_kg_m3: 785.0
+
 # Payload-range, ISA (section 3-2-1). Points: A = max payload, B = MTOW with full tanks,
 # C = zero payload. payload in tonnes, range in nautical miles.
 payload_range:
