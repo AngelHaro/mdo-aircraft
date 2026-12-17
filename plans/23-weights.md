@@ -184,7 +184,7 @@ Mode semantics:
 
 ## Validation
 A320 point: identity wing S 122.4 m², AR 9.4, L_c4 24.9667°, t/c 0.119, taper 0.25 (trapezoid: b 33.9199 m, root chord 5.77360 m, L_c2 21.889°). Tolerance 1e-4 relative unless stated.
-- `limit_load_factor`: 73 500 kg → formula 2.2395, result 2.5; 78 000 kg → 2.2319, 2.5; 79 000 kg → 2.2306, 2.5; 30 000 kg → 2.415, 2.5; 1 000 kg (2 204.6 lb) → formula 4.07, result 3.8 (exact) — source: CS 25.337(b), AH's Certificación notes 9.3; exam MCV 2023 Extraordinario (17 000 kg → 2.605).
+- `limit_load_factor`: 73 500 kg → formula 2.2395, result 2.5; 78 000 kg → 2.2319, 2.5; 79 000 kg → 2.2303, 2.5; 30 000 kg → 2.415, 2.5; 1 000 kg (2 204.6 lb) → formula 4.07, result 3.8 (exact) — source: CS 25.337(b), AH's Certificación notes 9.3; exam MCV 2023 Extraordinario (17 000 kg → 2.605).
 - `ultimate_load_factor(73500)` = 3.75.
 - A320 wing: b_s 36.5552 m, t_r 0.874701 m, W_w(MZFW 62 500 kg, n_ult 3.75) = 7 432.43 kg (11.89 % of MZFW); with W_to 78 000 kg instead: 8 679 kg (+16.8 %, the slide's form, reported only).
 - Remodelled (prop_weight_ref_kg = prop_weight_kg unless stated; (W_w, MZFW) in kg, 1e-3 kg): A320 wing → (7 432.426, 62 500.000); +1 000 kg propulsion → (7 522.971, 63 590.545); S 115, AR 10 → (7 440.265, 62 507.839); L_c4 27.9667° → (7 620.261, 62 687.835); t/c 0.109 → (7 649.264, 62 716.838); S 134.6, AR 8.6, t/c 0.129 → (7 253.594, 62 321.167). Snowball on the wing (secant): (7 522.971 − 7 432.426)/1 000 = 0.090545 kg/kg, 1e-4 relative.
