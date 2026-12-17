@@ -209,3 +209,46 @@ fuel_tanks:
     locator: "section 2-1-1, page 5, Usable Fuel Capacity (density = 0.785 kg/l), Center Tank Fuel"
   status: verified
   center_tank_l: 8250
+
+drag_divergence:
+  # A320/A321 entry of the 29-aircraft data set against which Torenbeek's M_DD equation (AAF eq.
+  # 7-38) was assessed: average t/c 11.92 % (Jenkinson), sweep 25 deg, cruise C_L 0.46, M_DD 0.82.
+  # Target of the M* calibration (#28 block 0, option 4a).
+  source:
+    document: "Ciornei, S., Mach number, relative thickness, sweep and lift coefficient of the wing - an empirical investigation of parameters and equations, HAW Hamburg, 2005 (with Scholz, DLRK 2005)"
+    read_on: 2026-12-17
+    locator: "aircraft table, A320/A321 entry"
+  mach_nd: 0.82
+  cl_nd: 0.46
+
+fcom_cruise_m78:
+  # Airbus A319/320/321 FCOM cruise table "CRUISE - M.78" (3.05.15 P 9, SEQ 110, REV 31),
+  # reproduced as Figure F27 "Cruise table example" in Airbus, Getting to Grips with Aircraft
+  # Performance (Flight Operations Support, 2002). ISA, CG 33.0 %, max. cruise thrust limits,
+  # normal air conditioning, anti-icing off. Engine not named (N1 columns: CFM56 family); a 2002,
+  # pre-sharklet A320. Read in the built-in browser at 250 % zoom on 17 Dec 2026 (AH-agent): each
+  # cell gives N1 (%), Mach, fuel flow (kg/h/eng), IAS (kt), specific range (NM/1000 kg), TAS (kt).
+  # Used by the calibration of #28/#30: the thrust-limited edges (blocks 1) and the fuel flows
+  # (block 2). Fuel flows stored per engine in kg/s (kg/h / 3600).
+  source:
+    document: "Airbus, Getting to Grips with Aircraft Performance (2002), Figure F27 (A319/320/321 FCOM 3.05.15 P 9, CRUISE - M.78)"
+    read_on: 2026-12-17
+    url: https://skybrary.aero/sites/default/files/bookshelf/2263.pdf
+    locator: "PDF page 152, Figure F27"
+  status: verified
+  mach_nd: 0.78
+  # Highest flight level with data per weight: FL390 for 50-62 t, FL370 for 64-70 t,
+  # FL350 for 72-76 t (the cells above are blank: max. cruise thrust limit).
+  thrust_limited_edges:          # one entry per flight level, parallel lists
+    altitude_fl: [390, 370]
+    last_weight_t: [62.0, 70.0]
+    first_missing_weight_t: [64.0, 72.0]
+  available_point:               # heaviest weight of the table, flown at FL350
+    weight_t: 76.0
+    altitude_fl: 350
+  fuel_flow_points:              # 1400, 1298, 1153 kg/h/eng; parallel lists
+    weight_t: [76.0, 70.0, 62.0]
+    altitude_fl: [350, 370, 390]
+    n1_pct: [90.5, 90.8, 90.1]
+    fuel_flow_per_engine_kg_s: [0.3888888888888889, 0.3605555555555556, 0.3202777777777778]
+    tas_kt: [450, 447, 447]
