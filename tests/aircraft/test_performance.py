@@ -220,8 +220,8 @@ K_TAKEOFF = 0.260
 K_LANDING = 1.0 / (G0_M_S2 * 0.107)
 THRUST_TAKEOFF_STATIC_N = 120100.0
 THRUST_MAX_CLIMB_N = 25041.15
-# TOC of point A (#25): weight, cruise L/D, Mach, altitude; buffet and cruise C_L.
-TOC_WEIGHT_KG = 76058.1
+# TOC of point A (#25, 3 % contingency): weight, cruise L/D, Mach, altitude; buffet and cruise C_L.
+TOC_WEIGHT_KG = 76057.8
 TOC_LIFT_TO_DRAG = 16.0196
 CL_BUFFET = 0.832
 CL_CRUISE = 0.600134
@@ -256,7 +256,7 @@ def test_ceiling_and_buffet_a320():
     """Thrust ceiling at the TOC of point A and the 1.3 g buffet margin; one limit-case oracle.
 
     The ceiling ratio printed in *Validation* is 0.97300; the equation of the spec with the
-    inputs it states gives 0.972950, which agrees with it to four decimals only (-5.1e-5
+    inputs it states gives 0.972954, which agrees with it to four decimals only (-4.7e-5
     relative, reported in the PR). The value is checked against the equation evaluated here.
     """
     speed_mps = true_airspeed_mps(0.78, 10668.0)
@@ -264,7 +264,7 @@ def test_ceiling_and_buffet_a320():
         2.0 * THRUST_MAX_CLIMB_N, TOC_WEIGHT_KG, TOC_LIFT_TO_DRAG, speed_mps
     )
     by_hand = (2.0 * 25041.15) / (
-        76058.1 * 9.80665 * (1.0 / 16.0196 + 300.0 * 0.3048 / 60.0 / speed_mps)
+        76057.8 * 9.80665 * (1.0 / 16.0196 + 300.0 * 0.3048 / 60.0 / speed_mps)
     )
     assert ratio == pytest.approx(by_hand, rel=1e-14)
     assert round(ratio, 4) == pytest.approx(0.9730, abs=1e-12)
@@ -298,11 +298,11 @@ A320_PERFORMANCE_POINT = {
     "cl_cruise": CL_CRUISE,
     "cl_buffet": CL_BUFFET,
     # Point B of #25: trip + reserve = MFW.
-    "trip_fuel_kg": 14160.718,
-    "reserve_fuel_kg": 4843.347,
+    "trip_fuel_kg": 14454.137,
+    "reserve_fuel_kg": 4549.928,
     "fuel_capacity_kg": 19004.065,
     # Landing weight of point A (#25).
-    "landing_weight_kg": 67395.903,
+    "landing_weight_kg": 67176.180,
 }
 
 PERFORMANCE_INPUTS = {
@@ -412,8 +412,8 @@ def test_performance_discipline_matches_functions(aero, speeds, performance, per
             true_airspeed_mps(0.78, 10668.0),
         ),
         "buffet_margin_ratio": buffet_margin_ratio(CL_BUFFET, CL_CRUISE),
-        "fuel_volume_ratio": (14160.718 + 4843.347) / 19004.065,
-        "landing_weight_ratio": 67395.903 / MLW_KG,
+        "fuel_volume_ratio": (14454.137 + 4549.928) / 19004.065,
+        "landing_weight_ratio": 67176.180 / MLW_KG,
     }
     assert set(outputs) == set(expected)
     for name, value in expected.items():
@@ -425,7 +425,7 @@ def test_performance_discipline_matches_functions(aero, speeds, performance, per
     assert outputs["landing_field_length_m"] == pytest.approx(1882.31, rel=REL)
     assert outputs["buffet_margin_ratio"] == pytest.approx(1.066429, rel=REL)
     assert outputs["fuel_volume_ratio"] == pytest.approx(1.0, rel=1e-9)
-    assert outputs["landing_weight_ratio"] == pytest.approx(1.021150, rel=REL)
+    assert outputs["landing_weight_ratio"] == pytest.approx(1.017821, rel=REL)
 
 
 @pytest.mark.parametrize("variable", list(PERFORMANCE_INPUTS))
