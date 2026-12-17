@@ -539,7 +539,7 @@ Velocidad máxima & $V_{MO}=350$~kt CAS: limita por debajo de la altitud de cruc
 Altitud de crucero & FL290--FL390, en escalones de 1000~ft & \cite{rvsm_faa,tcds_a064} \\
 Techo certificado & \num{39100}~ft (\num{41000}~ft con la mod. 162744) & \cite{tcds_a064} \\
 Bataneo & margen de 1,3\,$g$: $C_{L,crucero}\le C_{L,buffet}(M)/1{,}3$ & \cite{airbus_sf_hamf,skybrary_hafo} \\
-Techo de empuje & empuje máximo de subida $\ge D+W\,\dot h_{min}/V$, con $\dot h_{min}\approx300$~ft/min \rev & \cite{skybrary_hafo} \\
+Techo de empuje & empuje máximo de subida $\ge D+W\,\dot h_{min}/V$, con $\dot h_{min}=300$~ft/min & \cite{airbus_gtg_perf} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -578,7 +578,7 @@ donde la altura del ala en la posición del motor depende del tren y del diedro.
 \subsection{Otras restricciones geométricas y operativas}\label{sec:restr_geom}
 \begin{itemize}
   \item \textbf{Envergadura.} Los aeropuertos de código C limitan la envergadura a 36~m; los apuntes lo usan como requisito de alto nivel\src{TUM-ADA} \cite{tum_ada_l2}. El A320 con sharklets mide 35,80~m \cite{airbus_ac_a320}: está prácticamente en el límite, y eso condiciona cualquier aumento de alargamiento.
-  \item \textbf{Volumen de combustible.} El volumen disponible escala como $S^{1{,}5}AR^{-0{,}5}(t/c)$ (correlación de Torenbeek \cite{torenbeek1982} \rev). Un ala más fina o más pequeña puede no llevar el combustible de la misión.
+  \item \textbf{Volumen de combustible.} El volumen disponible escala como $S^{1{,}5}AR^{-0{,}5}(t/c)$ (Torenbeek 1988, en Scholz, \emph{Aircraft Design}, cap.~7, ec.~7.35, verificada el 17/12/2026; el depósito central del A320, en el cajón del fuselaje, no escala con el ala). Un ala más fina o más pequeña puede no llevar el combustible de la misión.
   \item \textbf{Bataneo.} El crucero debe mantener un margen de 1,3\,g sobre el inicio del bataneo, como en los estudios de los apuntes\src{TUM-ADA} \cite{tum_ada_l3}: $C_{L,crucero}\le C_{L,buffet}/1{,}3$.
   \item \textbf{Control con un motor parado.} La cola vertical se dimensiona con el coeficiente de volumen $S_vl_v/(S_wb)$ y con su función principal en un bimotor: compensar el momento de guiñada de un motor parado a la velocidad mínima de control\src{UPM-AAF}. Si el motor nuevo tiene más empuje o va más separado del plano de simetría, la cola o la $V_{MC}$ cambian. En el A320neo el empuje es similar, así que queda como comprobación.
   \item \textbf{Centrado y estabilidad.} El margen estático de un avión de transporte está entre el $-5$ y el $-10$\,\% de la cuerda media\src{TUM-ADA} \cite{tum_ada_atr}. Motores más pesados adelantan el centro de gravedad y cambian la carga de cola. Queda fuera de las primeras fases, pero es un acoplamiento real.
@@ -782,8 +782,8 @@ Lo que se aprende & MDA, calibración & KKT, multiplicadores & MDF frente a IDF,
   \item \rev{} Ecuaciones de Raymer citadas de memoria (TSFC y peso del motor, factores de forma, fricción): contrastar con la edición del libro antes de programarlas.
   \item \rev{} Distancia góndola--suelo de 0,56 y 0,46~m: fuente secundaria; contrastar con la sección 2-3 de \cite{airbus_ac_a320}.
   \item \rev{} Empuje de despegue del LEAP-1A26: está en el certificado E.110, pero su tabla no se puede leer de forma fiable en texto.
-  \item \rev{} Velocidad ascensional residual de 300~ft/min para el techo de empuje, Mach típico de 0,78 y límite ECON de $M_{MO}-0{,}02$: fuentes secundarias.
-  \item \rev{} $V_{REF}\ge1{,}23V_{SR0}$ (CS~25.125) y la correlación de volumen de combustible de Torenbeek: de memoria.
+  \item \rev{} Mach típico de 0,78 y límite ECON de $M_{MO}-0{,}02$: fuentes secundarias. (La velocidad ascensional residual de 300~ft/min del techo de empuje quedó verificada el 17/12/2026 en \cite{airbus_gtg_perf}, §G.2.1.3.)
+  \item Verificados el 17/12/2026: $V_{REF}\ge1{,}23V_{SR0}$ (CS~25.125(b)(2)(i), igual que 14~CFR 25.125) y la correlación de volumen de combustible de Torenbeek, $V=0{,}54\,(S^2/b)\,(t/c)_r\,(1+\lambda\sqrt\tau+\lambda^2\tau)/(1+\lambda)^2$ (Torenbeek 1988, en Scholz, \emph{Aircraft Design}, HAW, cap.~7, ec.~7.35; $V\propto S^{1,5}A^{-0,5}\,t/c$, sin efecto de la flecha).
   \item \rev{} Efecto de los sharklets (3,5\,\% en vuelos de más de \num{2800}~km): dato de Airbus citado en fuentes secundarias.
 \end{itemize}
 
@@ -825,6 +825,7 @@ Siguientes ampliaciones posibles: el ciclo del turbofán paso a paso con la nota
 \bibitem{sellar1996} R. S. Sellar, S. M. Batill y J. E. Renaud, «Response surface based, concurrent subspace optimization for multidisciplinary system design», AIAA 96-0714, 1996.
 \bibitem{airbus_ac_a320} Airbus, \emph{A320 Aircraft Characteristics: Airport and Maintenance Planning}, rev. 44, junio de 2024.
 \bibitem{airbus_ac_2023} Airbus, \emph{A320 Aircraft Characteristics: Airport and Maintenance Planning}, rev. 42, 1 de mayo de 2023, \url{https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf}; secciones 2-2, 2-3, 3-2 y 3-5 leídas el 14/12/2026.
+\bibitem{airbus_gtg_perf} Airbus, \emph{Getting to Grips with Aircraft Performance}, Flight Operations Support \& Line Assistance, enero de 2002, §G.2.1.3 «Climb ceiling», p.~155: «This maximum altitude is generally obtained when the rate of climb is equal to 300 feet per minute»; copia en SKYbrary, \url{https://skybrary.aero/sites/default/files/bookshelf/2263.pdf} (leída el 17/12/2026).
 \bibitem{airbus_sf_hamf} Airbus, «High altitude manual flying», \emph{Safety First}, \url{https://safetyfirst.airbus.com/high-altitude-manual-flying/}.
 \bibitem{skybrary_hafo} SKYbrary, «High-altitude flight operations», \url{https://skybrary.aero/index.php/High_Altitude_Flight_Operations}.
 \bibitem{rvsm_faa} FAA, \emph{Reduced Vertical Separation Minimum (RVSM)}, \url{https://www.faa.gov/air_traffic/separation_standards/rvsm}; ICAO Doc 9574.
