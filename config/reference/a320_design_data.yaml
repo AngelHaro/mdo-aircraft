@@ -191,3 +191,21 @@ lido_flight_plans:
     payload_lb: [37191, 37191, 37191, 37191]
     block_time_min: [144, 183, 256, 369]
     block_fuel_lb: [9628.5, 13060.7, 18425.15, 26972.9]
+
+fuel_tanks:
+  # Usable fuel by tank (#26). The centre tank sits in the fuselage wing box and stays fixed when
+  # the wing changes; the wing tanks of the design scale with Torenbeek's volume (geometry.py).
+  # Checked at the primary source on 17 Dec 2026: Airbus AC, section 2-1-1, page 5, gives the
+  # centre tank 8 250 l for every A320ceo and A320neo column and wing fuel 15 959 l (ceo, CFM),
+  # 15 609 l (ceo, IAE), total 24 209 l and 23 859 l; the A320neo column reads 23 740 l in total
+  # (the TCDS value in a320neo.yaml is 23 725 l). First found in the A320 FCOM DSC-28 fuel system
+  # via the FlyByWire A32NX documentation (outer 2 x 880 l, inner 2 x 6 924.5 l, centre 8 250 l,
+  # read 17 Dec 2026, https://docs.flybywiresim.com/pilots-corner/a32nx/a32nx-briefing/flight-deck/ovhd/fuel/):
+  # those three sum to 23 859 l (the other TCDS variant); the wing share of the 24 209 l variant is
+  # 24 209 - 8 250 = 15 959 l.
+  source:
+    document: Airbus A320 AC, rev. May 01/23
+    read_on: 2026-12-17
+    locator: "section 2-1-1, page 5, Usable Fuel Capacity (density = 0.785 kg/l), Center Tank Fuel"
+  status: verified
+  center_tank_l: 8250
