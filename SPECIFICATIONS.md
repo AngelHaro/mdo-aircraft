@@ -274,15 +274,21 @@ the neo payload–range data (that would make question 1 circular).
 ### Aerodynamics
 **Purpose.** The cruise polar and the low-speed figures that the mission and the constraints need.
 
-**Contract.** Inputs: geometry outputs, $M$, $h$, $C_L$. Outputs: $C_{D0}$ by component build-up
-(flat-plate $c_f$, form and interference factors, primer §4.1) times a calibration factor
-$k_{C_{D0}}$, Oswald factor (Nita–Scholz), wave drag (Korn with sweep + Lock, primer eq. 22–23),
-$C_D$, $L/D$; $C_{L,max}$ for take-off and landing from primer Table 7; buffet-onset $C_L(M)$.
+**Contract.** Inputs: geometry outputs, $M$, $h$, $C_L$. Outputs: $C_{D0}$ by the Roskam
+component build-up of the course notes (AAF tema 5: flat-plate $c_f$, form factors, DATCOM $R_{LS}$
+and $R_{WB}$, nacelles on the inlet-lip thickness) times a calibration factor $k_{C_{D0}}$, Oswald
+factor (Nita–Scholz), drag-divergence Mach by Torenbeek eq. 7-38 with a calibrated $M^*$ and wave
+drag by the Lock form of AAF tema 5, $C_D$, $L/D$; $C_{L,max}$ clean and per high-lift configuration
+by AAF tema 13 with one lumped factor per configuration calibrated on the A320 VS1g stall speeds.
+Buffet-onset $C_L(M)$ is designed and built in its own step. Methods and decisions:
+`docs/knowledge/spec/2.6-aerodynamics.md`.
 
 **Rules.** Nacelle drag enters only through the nacelle wetted area and its form factor (the lip
 thickness rule of primer §4.1); no hidden nacelle penalty elsewhere.
 
-**Source and status.** New. Primer §4; order-of-magnitude checks in primer Table 4.
+**Source and status.** Built in #22 (`src/mdo/aircraft/aero/`): A320 cruise $C_{D0}$ 0.01713
+inside AAF's 0.014–0.020, $e$ 0.833, approach speed within 0.2 % of the Airbus AC (ceo).
+Primer §4; order-of-magnitude checks in primer Table 4. Buffet onset open.
 
 ### Weights
 **Purpose.** Empty weight and its split, so that wing and engine changes are paid for correctly.

@@ -93,6 +93,99 @@ def _sweep_at(x_chord: float, sweep_c4_rad: float, aspect_ratio: float, taper: f
     return math.atan(tan_x)
 
 
+def sweep_at_chord(x_chord: float, sweep_c4_rad: float, aspect_ratio: float, taper: float) -> float:
+    """Sweep of the chord line at fraction ``x_chord`` of a straight-tapered surface.
+
+    tan L_x = tan L_c4 - 4/AR (x - 1/4) (1 - l)/(1 + l) (TUM equation list, sweep conversion of a
+    trapezoidal wing; step spec #16 *Interfaces*). Public form of the helper :func:`wing` uses.
+
+    Parameters
+    ----------
+    x_chord : float
+        Chord fraction of the line (0 leading edge, 1 trailing edge).
+    sweep_c4_rad : float
+        Quarter-chord sweep.
+    aspect_ratio : float
+        Aspect ratio of the surface.
+    taper : float
+        Taper ratio c_t / c_r.
+
+    Returns
+    -------
+    float
+        Sweep in rad.
+    """
+    return _sweep_at(x_chord, sweep_c4_rad, aspect_ratio, taper)
+
+
+def trapezoid_mac_m(area_m2: float, span_m: float, taper: float) -> float:
+    """Mean aerodynamic chord of a straight-tapered surface.
+
+    ``c_r = 2 S / (b (1 + l))``, ``MAC = 2/3 c_r (1 + l + l**2)/(1 + l)`` (TUM equation list,
+    eq. 2.1, as in :func:`wing`). A fin is passed as its mirrored surface (2 S_V, 2 h).
+
+    Parameters
+    ----------
+    area_m2 : float
+        Planform area S.
+    span_m : float
+        Span b.
+    taper : float
+        Taper ratio, in (0, 1].
+
+    Returns
+    -------
+    float
+        MAC in m.
+
+    Raises
+    ------
+    ValueError
+        Non-positive area or span, or taper outside (0, 1].
+    """
+    _require_positive("area_m2", area_m2)
+    _require_positive("span_m", span_m)
+    if not (math.isfinite(taper) and 0.0 < taper <= 1.0):
+        raise ValueError(f"taper must be in (0, 1], got {taper!r}")
+    root_chord_m = 2.0 * area_m2 / (span_m * (1.0 + taper))
+    return 2.0 / 3.0 * root_chord_m * (1.0 + taper + taper**2) / (1.0 + taper)
+
+
+def wing_strip_area_m2(wing: WingGeometry, y_inner_m: float, y_outer_m: float) -> float:
+    """Planform area of both half-wings between two spanwise stations of the reference trapezoid.
+
+    The chord is linear in y: ``c(y) = c_r - (c_r - c_t) 2 y / b``; the area of both halves is
+    ``2 (y_o - y_i) (c(y_i) + c(y_o)) / 2``.
+
+    Parameters
+    ----------
+    wing : WingGeometry
+    y_inner_m, y_outer_m : float
+        Stations from the centreline, ``0 <= y_inner_m < y_outer_m <= b/2``.
+
+    Returns
+    -------
+    float
+        Area in m2.
+
+    Raises
+    ------
+    ValueError
+        Stations out of order or outside the half-span.
+    """
+    half_span_m = wing.span_m / 2.0
+    if not (0.0 <= y_inner_m < y_outer_m <= half_span_m):
+        raise ValueError(
+            f"need 0 <= y_inner_m < y_outer_m <= b/2 = {half_span_m!r}, "
+            f"got {y_inner_m!r}, {y_outer_m!r}"
+        )
+
+    def chord_m(y_m: float) -> float:
+        return wing.root_chord_m - (wing.root_chord_m - wing.tip_chord_m) * y_m / half_span_m
+
+    return (y_outer_m - y_inner_m) * (chord_m(y_inner_m) + chord_m(y_outer_m))
+
+
 def wing(
     area_m2: float,
     aspect_ratio: float,

@@ -26,6 +26,42 @@ H_TROPOPAUSE_M: float = 11000.0  # US76 base of the first isothermal layer
 T_TROPOPAUSE_K: float = 216.65  # US76 temperature of the layer 11-20 km
 H_MAX_M: float = 20000.0  # US76 top of the isothermal layer; upper limit of this model
 
+# Sutherland's law constants, U.S. Standard Atmosphere 1976, eq. 51.
+SUTHERLAND_BETA_KG_MSK05: float = 1.458e-6  # US76 eq. 51, kg/(m s K**0.5)
+SUTHERLAND_S_K: float = 110.4  # US76 eq. 51, K
+
+
+def dynamic_viscosity_pa_s(temperature_K: float) -> float:
+    """Dynamic viscosity of air by Sutherland's law (U.S. Standard Atmosphere 1976, eq. 51).
+
+    ``mu = beta T**1.5 / (T + S)``, with ``beta`` = :data:`SUTHERLAND_BETA_KG_MSK05` and
+    ``S`` = :data:`SUTHERLAND_S_K`.
+
+    Parameters
+    ----------
+    temperature_K : float
+        Static temperature in kelvin.
+
+    Returns
+    -------
+    float
+        Dynamic viscosity in Pa s.
+
+    Raises
+    ------
+    ValueError
+        If the temperature is not finite or not positive.
+
+    Examples
+    --------
+    >>> round(dynamic_viscosity_pa_s(288.15) * 1e5, 4)
+    1.7894
+    """
+    t_k = float(temperature_K)
+    if not (np.isfinite(t_k) and t_k > 0.0):
+        raise ValueError(f"temperature_K must be positive and finite, got {temperature_K!r}")
+    return SUTHERLAND_BETA_KG_MSK05 * t_k**1.5 / (t_k + SUTHERLAND_S_K)
+
 
 class IsaState(NamedTuple):
     """ISA state at one or several altitudes, in SI.
