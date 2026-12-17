@@ -154,7 +154,7 @@ The *Validation* values stay as written. No download is needed.
 
 ### P2 — Discipline output and documents
 - **What:** `cl_buffet` in `AeroDiscipline`; documents of *Files → Modify*.
-- **Acceptance criterion:** at the A320 point `cl_buffet` = `buffet_cl(seed, A320 wing, 0.78)` within 1e-12 and = 0.832 within 1e-3 absolute; central finite differences of `cl_buffet` with respect to `sweep_c4_rad`, `thickness_mean` and `mach_cruise` sit on a plateau (steps 1e-3…1e-6 of ref, agreement 1e-5 relative); the #22 discipline tests still pass; strict Sphinx build passes.
+- **Acceptance criterion:** at the A320 point `cl_buffet` = `buffet_cl(seed, A320 wing, 0.78)` within 1e-12 and = 0.832 within 1e-3 absolute; central finite differences of `cl_buffet` with respect to `sweep_c4_rad`, `thickness_mean` and `mach_cruise` sit on a plateau (steps 1e-3…1e-6 of ref, agreement 1e-5 relative; at M 0.78, a PCHIP knot where the second derivative jumps, C¹ is checked instead — forward and backward differences at 1e-6 of ref agree within 1e-4 — and the plateau at M 0.77 off the knot, 1e-4…1e-6; C¹ is what SQP needs, Martins & Ning §1.4.1 — review of queue C); the #22 discipline tests still pass; strict Sphinx build passes.
 - **Tests:** `tests/aircraft/aero/test_buffet.py::test_discipline_cl_buffet`
 - **Still failing after this step (owned by later steps):** None.
 
