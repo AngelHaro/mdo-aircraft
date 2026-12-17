@@ -58,6 +58,8 @@ OUTPUTS = {
     "cl_max_takeoff": ("1", 2.0),
     "cl_max_landing": ("1", 2.7),
     "cl_buffet": ("1", 0.9),
+    "cl_max_approach": ("1", 2.5),
+    "cd0_low_speed": ("1", 0.02),
 }
 # (input, output) pairs whose 1e-3 x ref step carries an O(h**2) truncation error above 1e-5
 # relative (measured 7.0e-5, 1.9e-5, 2.0e-5; the 1e-4 step gives 100 times less): their plateau
@@ -104,6 +106,7 @@ def _by_functions(engine: str, point: dict, m_star: float = 1.15) -> dict:
     model = calibrate_high_lift(tree, design_data)
     mach, cl = point["mach_cruise"], point["cl_cruise"]
     cd0 = zero_lift_drag(w, nac, wetted, airframe, fits, mach, point["altitude_cruise_m"]).total
+    cd0_low_speed = zero_lift_drag(w, nac, wetted, airframe, fits, 0.2, 0.0).total
     e = oswald_factor(w, 3.95)
     mdd = drag_divergence_mach(point["thickness_mean"], cl, point["sweep_c4_rad"], m_star)
     cdw = wave_drag(mach, mdd)
@@ -123,6 +126,8 @@ def _by_functions(engine: str, point: dict, m_star: float = 1.15) -> dict:
             BuffetWing.from_wing(w, tree.wing.thickness_tip_nd / tree.wing.thickness_mean_nd),
             mach,
         ),
+        "cl_max_approach": cl_max(model, w, "3"),
+        "cd0_low_speed": cd0_low_speed,
     }
 
 
@@ -243,3 +248,26 @@ def test_leap_point_standalone():
     for name in ("oswald", "mach_dd", "cd_wave", "cl_max_clean", "cl_max_landing"):
         assert leap[name] == cfm[name], name
     assert leap["lift_to_drag"] < cfm["lift_to_drag"]
+
+
+def test_approach_config_and_low_speed_cd0(cfm_discipline):
+    """CONF 3 C_L,max and the C_D0 at M 0.2, sea level (step spec #26 *Validation*).
+
+    Hand values (design session 17 Dec 2026, 1e-5 relative): C_D0 0.0151919 at M 0.2 sea level
+    against 0.0171347 in cruise; C_L,max 2.467350 (CONF 3), 2.084361 (1+F), 2.677246 (FULL).
+    """
+    outputs = cfm_discipline.evaluate(A320_POINT)
+    assert outputs["cd0_low_speed"] == pytest.approx(0.0151919, rel=1e-5)
+    assert outputs["cd0"] == pytest.approx(0.0171347, rel=1e-5)
+    assert outputs["cl_max_approach"] == pytest.approx(2.467350, rel=1e-5)
+    assert outputs["cl_max_takeoff"] == pytest.approx(2.084361, rel=1e-5)
+    assert outputs["cl_max_landing"] == pytest.approx(2.677246, rel=1e-5)
+    # The low-speed C_D0 does not depend on the cruise condition.
+    moved = {**A320_POINT, "mach_cruise": 0.8, "altitude_cruise_m": 11000.0, "cl_cruise": 0.55}
+    assert cfm_discipline.evaluate(moved)["cd0_low_speed"] == outputs["cd0_low_speed"]
+    # approach_config selects the configuration; an unknown one is refused.
+    conf_2 = AeroDiscipline("cfm56_5b4", REFERENCE_DIR, m_star=1.15, approach_config="2")
+    assert conf_2.approach_config == "2"
+    assert conf_2.evaluate(A320_POINT)["cl_max_approach"] < outputs["cl_max_approach"]
+    with pytest.raises(ValueError):
+        AeroDiscipline("cfm56_5b4", REFERENCE_DIR, m_star=1.15, approach_config="CONF 3")
