@@ -110,7 +110,7 @@ class ReservesPolicy:
     Raises
     ------
     ValueError
-        Negative contingency or alternate distance, non-positive hold time.
+        A negative contingency fraction, alternate distance or hold time.
     """
 
     contingency_fraction: float  # of trip fuel, 0.03 (Airbus "JAR3%" profile)

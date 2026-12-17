@@ -286,6 +286,28 @@ def test_invalid_inputs_raise(chain, fractions, policy):
         dataclasses.replace(fractions, climb=1.2)
     with pytest.raises(ValueError, match="fraction"):
         fractions.scaled(250.0)
+    # Negative controls of the remaining guards.
+    for bad in ((-0.01, 370400.0, 1800.0), (0.03, -1.0, 1800.0), (0.03, 370400.0, -1.0)):
+        with pytest.raises(ValueError, match="must be non-negative"):
+            ReservesPolicy(*bad)
+    with pytest.raises(ValueError, match="needs no fuel"):
+        mission_for_range(0.0, 60150.0, k_m, r, _unit_fractions(), policy, k_reserve=0.0)
+    with pytest.raises(ValueError, match="zero_fuel_weight_kg"):
+        mission_for_range(1e6, 0.0, k_m, r, fractions, policy)
+    with pytest.raises(ValueError, match="oew_kg"):
+        range_parameter_from_points(1e6, 1e4, 2e6, 2e4, -1e4)
+    with pytest.raises(ValueError, match="wing_area_m2"):
+        cruise_lift_coefficient(7e4, MACH, ALTITUDE_M, 0.0)
+    with pytest.raises(ValueError, match="density_kg_m3"):
+        fuel_capacity_kg(24.209, 0.0)
+    with pytest.raises(ValueError, match="mach"):
+        true_airspeed_mps(0.0, ALTITUDE_M)
+    with pytest.raises(ValueError, match="cd0"):
+        max_lift_to_drag(0.0, OSWALD, ASPECT_RATIO)
+    with pytest.raises(ValueError, match="tsfc_kg_ns"):
+        hold_time_constant_s(E_MAX_HAND, 0.0)
+    with pytest.raises(ValueError, match="hold_time_constant_s"):
+        reserve_ratio(k_m, 0.0, fractions, policy)
 
 
 # --- Discipline (P2) -------------------------------------------------------------------------
