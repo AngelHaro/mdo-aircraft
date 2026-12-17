@@ -258,8 +258,11 @@ diameter factor calibrated on the CFM56-5B4 (68.3 in); the LEAP-1A26 diameter is
 Weight: Drela's historical law on corrected core flow, OPR and BPR (TASOPT 2016, eq. 1, Table 2)
 plus 10 % accessories, times one technology factor per engine from its certificate weight (no
 homogenisation of the LEAP fluids, about 1 %). Decided by #19: `docs/knowledge/spec/2.5-propulsion.md`.
-Off-design: the thrust-lapse law of the TUM equation list with
-exponents per BPR (primer §3.2). Discipline wrapper: inputs BPR, required thrust, flight
+Off-design (#20): every maximum rating keeps the corrected fan flow of
+the sizing point (TUM Flight Propulsion lecture 6, Mach-number similitude) with the specific thrust
+of the cycle at each condition; take-off `T_t4` = climb `T_t4` + `Delta T_t4`, calibrated on the
+CFM56-5B4 TOC/take-off thrust pair. Nacelle and pylon weights from Drela (TASOPT 2016, eqs. 21–32).
+Discipline wrapper: inputs BPR, required thrust, flight
 condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
 
 **Rules.** No component maps. Technology parameters are inputs from `engines.yaml`, never fitted to

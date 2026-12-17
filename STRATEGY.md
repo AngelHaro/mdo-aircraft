@@ -27,10 +27,10 @@ Done when: Sellar solved with MDF and IDF, every MDA solver tested. Depends on: 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #8 | design (major) | Core contracts: `Variable`, `Discipline`, `Problem` YAML schema, `OptResult` | #5 | G1 | — | done |
-| #9 | step | Variables, disciplines, Gauss–Seidel and Jacobi MDA with N² feedback report; Sellar MDA test | #8, #6 | G1 | — | open |
-| #10 | step | Broyden and Newton MDA; `MDANotConverged`; convergence diagnostics | #9 | G1 | — | open |
-| #11 | step | MDF driver on SLSQP: scaling, FD step study, multistart, KKT residual and multipliers; Sellar MDF optimum | #9 | G1 | — | open |
-| #12 | step | IDF formulation; Sellar IDF optimum equals MDF | #11 | G1 | — | open |
+| #9 | step | Variables, disciplines, Gauss–Seidel and Jacobi MDA with N² feedback report; Sellar MDA test | #8, #6 | G1 | [plans/9-core-variables-mda.md](plans/9-core-variables-mda.md) | done |
+| #10 | step | Broyden and Newton MDA; `MDANotConverged`; convergence diagnostics | #9 | G1 | [plans/10-newton-broyden-mda.md](plans/10-newton-broyden-mda.md) | done |
+| #11 | step | MDF driver on SLSQP: scaling, FD step study, multistart, KKT residual and multipliers; Sellar MDF optimum | #9 | G1 | [plans/11-mdf-driver.md](plans/11-mdf-driver.md) | done |
+| #12 | step | IDF formulation; Sellar IDF optimum equals MDF | #11 | G1 | [plans/12-idf-driver.md](plans/12-idf-driver.md) | done |
 
 ## S2 · Common, data and geometry (#13)
 
@@ -50,7 +50,7 @@ Done when: cycle, sizing, weight and lapse tested; CFM56-like and LEAP-like engi
 |---|---|---|---|---|---|---|
 | #18 | step | Cycle module from the primer prototype; reproduces primer Table 3 | #14 | G1 | [plans/18-turbofan-cycle.md](plans/18-turbofan-cycle.md) | done |
 | #19 | design (minor) | Fan sizing condition and engine weight law: which condition, which exponent, dry-weight homogenisation | #18 | G1 | — | done |
-| #20 | step | Fan sizing, engine and nacelle weight, thrust lapse; propulsion discipline wrapper; CFM56-like 68.3 in reproduced, LEAP-like 78 in checked | #19, #9 | G1 | — | open |
+| #20 | step | Fan sizing, engine and nacelle weight, thrust lapse; propulsion discipline wrapper; CFM56-like 68.3 in reproduced, LEAP-like 78 in checked | #19, #9, #16 | G1 | [plans/20-propulsion-discipline.md](plans/20-propulsion-discipline.md) | in review (PR #76) |
 
 ## S4 · Aerodynamics, weights, mission, constraints (#21)
 
@@ -58,11 +58,12 @@ Done when: each discipline passes its standalone test. Depends on: S2, S3. Touch
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #22 | step | Aerodynamics: build-up, Oswald, wave drag, polar, $C_{L,max}$, buffet onset; primer Table 4 ranges | #16 | G2 | — | open |
-| #23 | step | Weights: OEW split, Raymer wing weight, propulsion group, fixed and remodelled modes | #16, #20 | G2 | — | open |
-| #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | open |
+| #22 | step | Aerodynamics: build-up, Oswald, Torenbeek $M_{DD}$, wave drag, polar, $C_{L,max}$ per configuration; primer Table 4 ranges | #16, #20 | G2 | [plans/22-aerodynamics.md](plans/22-aerodynamics.md) | in review (PR #77) |
+| #23 | step | Weights: OEW split, Torenbeek wing weight at MZFW, propulsion group, fixed and remodelled modes | #16, #20 | G2 | [plans/23-weights.md](plans/23-weights.md) | in review (PR #79) |
+| #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | done |
 | #25 | step | Mission: Roskam fractions, Breguet cruise, reserves, payload–range A/B/C, $K$, block time | #22, #23, #24 | G2 | — | open |
-| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet, KS aggregation | #25 | G2 | — | open |
+| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet, KS aggregation | #25, #73 | G2 | — | open |
+| #73 | step | Buffet onset: Bérard–Isikveren transfer of the A320 FCOM curve, `cl_buffet` output of the aerodynamic discipline | #22 | G2 | [plans/73-buffet-onset.md](plans/73-buffet-onset.md) | in review (PR #80) |
 
 ## S5 · Aircraft model and ceo calibration (#27)
 
