@@ -490,3 +490,18 @@ def test_grid_converges(grid_problem):
     iterations, failures = _run_grid(grid_problem, range(len(grid_levels())))
     assert failures == [], "\n".join(failures)
     _report("grid", iterations)
+
+
+def test_newton_and_more_rejections():
+    """Newton reaches the Gauss-Seidel state (1e-7); unknown point, engine and box name raise."""
+    problem = build_aircraft("ceo", reference_dir=REFERENCE_DIR)
+    gauss_seidel = solve_aircraft(problem).values["range_m"]
+    newton = solve_aircraft(problem, solver="newton")
+    assert newton.converged
+    assert newton.values["range_m"] == pytest.approx(gauss_seidel, rel=1e-7)
+    with pytest.raises(ValueError, match="point must be one of"):
+        build_aircraft("ceo", point="D", reference_dir=REFERENCE_DIR)
+    with pytest.raises(ValueError, match="engine must be one of"):
+        propulsion_group_weight_kg("cfm56_7b", REFERENCE_DIR)
+    with pytest.raises(ValueError, match="is not one of"):
+        DesignBox.from_reference(_identity()).bounds("span_m")
