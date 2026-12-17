@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from mdo.aircraft import geometry
+from mdo.aircraft.aero.buffet import BuffetSeed, BuffetWing, buffet_cl
 from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.aero.drag import (
     AirframeAero,
@@ -56,6 +57,7 @@ OUTPUTS = {
     "cl_max_clean": ("1", 1.3),
     "cl_max_takeoff": ("1", 2.0),
     "cl_max_landing": ("1", 2.7),
+    "cl_buffet": ("1", 0.9),
 }
 # (input, output) pairs whose 1e-3 x ref step carries an O(h**2) truncation error above 1e-5
 # relative (measured 7.0e-5, 1.9e-5, 2.0e-5; the 1e-4 step gives 100 times less): their plateau
@@ -116,6 +118,11 @@ def _by_functions(engine: str, point: dict, m_star: float = 1.15) -> dict:
         "cl_max_clean": cl_max(model, w, None),
         "cl_max_takeoff": cl_max(model, w, "1+F"),
         "cl_max_landing": cl_max(model, w, "FULL"),
+        "cl_buffet": buffet_cl(
+            BuffetSeed.from_reference(design_data, tree),
+            BuffetWing.from_wing(w, tree.wing.thickness_tip_nd / tree.wing.thickness_mean_nd),
+            mach,
+        ),
     }
 
 
@@ -218,6 +225,7 @@ def test_picklable(cfm_discipline):
         DragFactorFits,
         HighLiftModel,
         AirframeAero,
+        BuffetSeed,
     )
     assert all(isinstance(value, kept) for value in vars(cfm_discipline).values())
 
