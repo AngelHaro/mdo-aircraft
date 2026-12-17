@@ -3,7 +3,7 @@
 Implementation: S5 · Issue: #29 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.model import build_aircraft, solve_aircraft; r = solve_aircraft(build_aircraft('ceo', 'fixed', 'A')); print(r.iterations, r.values['range_m'] / 1852.0)"`
-Status: queued
+Status: done
 
 ## Goal
 The coupled A320 model of SPECIFICATIONS §2.10 (the assembly half; the calibration routine is
