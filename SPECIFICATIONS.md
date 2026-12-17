@@ -377,9 +377,18 @@ back with a step-altitude cruise.
 **Purpose.** The coupled A320 model and the procedure that fixes its unknown parameters on the ceo
 only.
 
-**Contract.** `build_aircraft(variant, mode) -> Problem` for `ceo`, `neo`, `a321ceo`, `a321neo`
-and `remodelled`; coupling variables: MTOW (or take-off weight), required thrust, $D_{nac}$, fuel
-weight. `calibrate(ceo) -> CalibrationResult` fits $k_{C_{D0}}$, $w_{rest}$, reserves fraction and
+**Contract.** `build_aircraft(variant, mode="fixed", point="A", reference_dir, knobs,
+design_variables, design_payload_kg, design_range_m, constraint_names, constraint_limits) ->
+Problem` (`src/mdo/aircraft/model.py`, #29; details in `docs/knowledge/spec/2.10-model.md`):
+`variant` `ceo` or `neo` (A321 variants in #46); `mode` `fixed` (certificate weights, questions
+1–2) or `remodelled` (wing weight and MZFW follow the wing, MTOW from the design mission; needs
+`point="design"`, question 3); `point` A, B, C or `design`. Disciplines in order: propulsion,
+geometry, aerodynamics, weights, mission, speeds, performance; `solve_aircraft` runs the MDA
+(Gauss–Seidel by default). Coupling variables: `mtow_kg` (from weights, or from the mission in
+the remodelled mode), `mach_v2`, `fan_diameter_m`, `cl_cruise`, `lift_to_drag`, the polar and
+$C_{L,max}$ terms, the engine weights and thrusts, `oew_kg`, `mzfw_kg`, `mlw_kg`,
+`fuel_capacity_kg` and the mission fuels and weights; the TOC thrust per engine is a parameter
+(published for the CFM56, the #20 prediction for the LEAP). `calibrate(ceo) -> CalibrationResult` fits $k_{C_{D0}}$, $w_{rest}$, reserves fraction and
 $K_{to}$, $K_l$ against the ceo payload–range points, approach speed and field lengths, and reports
 residuals and parameter sensitivities. Stored in `config/calibration/ceo.yaml`.
 
@@ -582,7 +591,7 @@ repository goes public at G6).
 ### Project parameters
 | Parameter | Value | Note |
 |---|---|---|
-| MDA tolerance | 1e-8 relative on coupling variables **(?)** | tightened if derivatives are noisy |
+| MDA tolerance | 1e-8 relative on coupling variables | confirmed in #29 (282-point grid, ≤ 18 Gauss–Seidel iterations); tightened if derivatives are noisy |
 | FD step | from the step study, default 1e-6 of the variable range | primer §8.10 |
 | Calibration tolerance | $\pm 3$ % on ceo payload–range points | gate G2, decision 16 |
 | Validation tolerance | $\pm 5$ % on neo points, $K_{neo}/K_{ceo}$ within 21 $\pm$ 3 points | gate G3, decision 16 |

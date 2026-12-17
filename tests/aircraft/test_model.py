@@ -7,6 +7,7 @@ results of the uncalibrated model are printed (run with ``-s``), not asserted: t
 provisional until #30.
 """
 
+import collections
 import math
 from pathlib import Path
 
@@ -24,11 +25,14 @@ from mdo.aircraft.mission import (
     reserve_ratio,
 )
 from mdo.aircraft.model import (
+    AR_LOWER,
     DESIGN_VARIABLES,
     ENGINE_OF_VARIANT,
+    DesignBox,
     GeometryDiscipline,
     ModelKnobs,
     build_aircraft,
+    grid_levels,
     propulsion_group_weight_kg,
     solve_aircraft,
     toc_thrust_n,
@@ -379,3 +383,110 @@ def test_build_errors():
     assert "bpr" not in chosen.parameters
     assert (chosen.design_variables[0].lower, chosen.design_variables[0].upper) == (5.7, 12.0)
     assert solve_aircraft(chosen).converged
+
+
+N_OAT = 29  # centre + 7 variables x 4 off-centre levels
+N_CORNERS = 128
+N_LHS = 125
+SPAN_MAX_M = 34.11  # a320_identity.yaml class_a.airport.wing_span_max_m (spec Data contracts)
+
+
+def test_design_box_from_reference():
+    """Class-B bounds of a320_identity.yaml in SI (spec *Data contracts*)."""
+    box = DesignBox.from_reference(_identity())
+    assert box.bpr == (5.7, 12.0)
+    assert box.wing_area_m2 == (110.0, 135.0)
+    assert box.sweep_c4_rad == pytest.approx((math.radians(22.0), math.radians(28.0)), rel=1e-12)
+    assert box.thickness_mean == pytest.approx((0.109, 0.129), rel=1e-12)
+    assert box.mach_cruise == (0.76, 0.80)
+    assert box.altitude_cruise_m == pytest.approx((10058.4, 11887.2), rel=1e-12)  # FL330-FL390
+    assert box.wing_span_max_m == SPAN_MAX_M
+    assert AR_LOWER == 8.4
+
+
+def test_design_box_point_bounds():
+    """Every grid point lies in the class-B box and AR <= 34.11**2 / S; u = 1.1 raises."""
+    box = DesignBox.from_reference(_identity())
+    for u in grid_levels():
+        x = box.point(u)
+        assert list(x) == list(DESIGN_VARIABLES)
+        for name in DESIGN_VARIABLES:
+            if name != "aspect_ratio":
+                low, high = getattr(box, name)
+                assert low <= x[name] <= high
+        assert AR_LOWER <= x["aspect_ratio"] <= SPAN_MAX_M**2 / x["wing_area_m2"] * (1 + 1e-12)
+    corner = box.point((1.0,) * 7)
+    # u_AR = 1 puts the wing span exactly at the airport limit: b = sqrt(AR S) = 34.11 m.
+    assert math.sqrt(corner["aspect_ratio"] * corner["wing_area_m2"]) == pytest.approx(
+        SPAN_MAX_M, rel=1e-12
+    )
+    assert box.point((0.0,) * 7)["aspect_ratio"] == AR_LOWER
+    with pytest.raises(ValueError, match=r"in \[0, 1\]"):
+        box.point((0.5, 0.5, 1.1, 0.5, 0.5, 0.5, 0.5))
+    with pytest.raises(ValueError, match="entries"):
+        box.point((0.5,) * 6)
+
+
+def test_grid_levels_structure():
+    """282 tuples: centre, 28 OAT, 128 corners, 125 LHS with each level 25 times per variable."""
+    grid = grid_levels()
+    assert len(grid) == N_OAT + N_CORNERS + N_LHS == 282
+    assert grid[0] == (0.5,) * 7
+    oat = grid[:N_OAT]
+    assert len(set(oat)) == N_OAT
+    assert all(sum(v != 0.5 for v in u) <= 1 for u in oat)
+    corners = grid[N_OAT : N_OAT + N_CORNERS]
+    assert len(set(corners)) == N_CORNERS
+    assert all(set(u) <= {0.0, 1.0} for u in corners)
+    lhs = grid[N_OAT + N_CORNERS :]
+    for j in range(7):
+        counts = collections.Counter(u[j] for u in lhs)
+        assert counts == dict.fromkeys((0.0, 0.25, 0.5, 0.75, 1.0), 25)
+    assert grid_levels(0) == grid
+    assert grid_levels(1)[N_OAT + N_CORNERS :] != lhs  # the seed drives the LHS permutations
+
+
+@pytest.fixture(scope="module")
+def grid_problem():
+    """Remodelled neo at the grid design mission, provisional knobs (gate G2 conditions)."""
+    return _build("neo", "design", mode="remodelled")
+
+
+def _run_grid(problem, indices):
+    """Gauss-Seidel (tol 1e-8, max_iter 100) at each grid index; (iterations, failures)."""
+    box = DesignBox.from_reference(_identity())
+    grid = grid_levels(seed=0)
+    iterations: dict[int, int] = {}
+    failures: list[str] = []
+    for i in indices:
+        try:
+            result = solve_aircraft(problem, box.point(grid[i]), tol=1e-8, max_iter=100)
+        except Exception as error:  # reported with its point, never silenced (spec *Traps*)
+            failures.append(f"{i} u={grid[i]}: {type(error).__name__}: {error}")
+        else:
+            iterations[i] = result.iterations
+    return iterations, failures
+
+
+def _report(label, iterations):
+    histogram = collections.Counter(iterations.values())
+    near_limit = sorted(i for i, n in iterations.items() if n > 80)
+    print(
+        f"\n{label}: {len(iterations)} converged, iterations min {min(histogram)} "
+        f"max {max(histogram)}; histogram {dict(sorted(histogram.items()))}; "
+        f"> 80 iterations: {near_limit}"
+    )
+
+
+def test_grid_corners_converge(grid_problem):
+    """The 128 corners converge (premise 1 of the spec: all in <= 19 iterations, prototype)."""
+    iterations, failures = _run_grid(grid_problem, range(N_OAT, N_OAT + N_CORNERS))
+    assert failures == []
+    _report("corners", iterations)
+
+
+def test_grid_converges(grid_problem):
+    """Gate G2, second half: all 282 remodelled-neo MDAs converge; iteration histogram printed."""
+    iterations, failures = _run_grid(grid_problem, range(len(grid_levels())))
+    assert failures == [], "\n".join(failures)
+    _report("grid", iterations)
