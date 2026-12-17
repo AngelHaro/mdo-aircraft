@@ -108,6 +108,12 @@ stall_speeds:
   # clean 1.4, CONF 2 2.48, FULL 2.67); FULL divided by 0.94**2 (VS = 0.94 VS1g, conventional
   # stall basis) gives 3.03, Jenkinson's landing 3.00; 1.23 VS1g(FULL) at the ceo MLW 66 t gives
   # 135.8 kt against the Airbus AC final approach speed 136 kt.
+  # Second secondary source (AH, preflight #22 q2, 16 Dec 2026): Lucht, "Numerical and Analytical
+  # Takeoff Field Length Calculations for Jet Aircraft", Bachelor thesis, HAW Hamburg 2022
+  # (supervisor D. Scholz), Table 8.8, read from the Airbus A318/A320/A321 FCOM (2005): VS1g at 78 t
+  # 136 / 129 / 127.5 / 122.5 kt (1+F / 2 / 3 / FULL) against the values below, 136 / 127 / 125 /
+  # 120 kt (0 to +2.1 %; clean and CONF 1 not given). Values kept; status stays to_check (the FCOM
+  # is closed access, no primary copy is public).
   source:
     document: "FlightGear forum, 'A320 Stall speeds, V-speeds @ MTOW', quoting A320 FCOM Vol 3 LIM-13"
     read_on: 2026-12-16

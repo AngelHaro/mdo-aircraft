@@ -157,7 +157,9 @@ def test_engine_data_and_status():
     assert cfm.dry_weight_kg == 2454.8
     assert leap.certificate_weight.weight_kg == 2990.0
     # Documented states.
-    assert leap.certificate_weight.source.status == "to_check"
+    assert (
+        leap.certificate_weight.source.status == "verified"
+    )  # EASA TCDS E.110 Iss. 14 (preflight #20)
     # Verified against the FAA TCDS in the review of queue A (was 26000 lbf, secondary source).
     assert leap.takeoff.source.status == "verified"
     assert leap.takeoff.source.document.startswith("FAA TCDS E00089EN")
