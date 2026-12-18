@@ -378,8 +378,9 @@ back with a step-altitude cruise.
 only.
 
 **Contract.** `build_aircraft(variant, mode="fixed", point="A", reference_dir, knobs,
-design_variables, design_payload_kg, design_range_m, constraint_names, constraint_limits) ->
-Problem` (`src/mdo/aircraft/model.py`, #29; details in `docs/knowledge/spec/2.10-model.md`):
+design_variables, design_payload_kg, design_range_m, constraint_names, constraint_limits,
+weights) -> Problem` (`src/mdo/aircraft/model.py`, #29; details in
+`docs/knowledge/spec/2.10-model.md`; `weights` replaces the certificate weights, fixed mode):
 `variant` `ceo` or `neo` (A321 variants in #46); `mode` `fixed` (certificate weights, questions
 1–2) or `remodelled` (wing weight and MZFW follow the wing, MTOW from the design mission; needs
 `point="design"`, question 3); `point` A, B, C or `design`. Disciplines in order: propulsion,
@@ -400,8 +401,11 @@ condition number. Stored in `config/calibration/ceo.yaml`.
 **Rules.** Calibration uses ceo data only. The neo inherits the airframe parameters unchanged;
 only data that Airbus or EASA publish for the neo (weights, engine) change.
 
-**Source and status.** New. Primer §6 (first calibration: $K_{ceo}$ = 12 391 NM, $K_{neo}$ =
-15 017 NM, +21 %).
+**Source and status.** Built: assembly in #29, calibration in #30 ($M^*$ 1.2450, $k_{C_{D0}}$
+1.1032, $k_{TSFC}$ 1.1449, `k_short_segments` 0.1387, $K_{TO}$ 0.2060 m³/N, `v2_factor` 1.2130,
+$K_L$ 0.7567 m³/N, $w_{rest}$ 29 685 kg; ceo chart points within 1.9 %), read with
+`mdo.aircraft.calibration.load_knobs()`. Primer §6 (first calibration: $K_{ceo}$ = 12 391 NM,
+$K_{neo}$ = 15 017 NM, +21 %).
 
 ### Studies
 **Purpose.** One folder per question; each produces its numbers and figures with one command.

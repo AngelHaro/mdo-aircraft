@@ -4,21 +4,32 @@ Expected values are hand values of the design session (17 Dec 2026) from the Air
 definitions recomputed here from the model outputs and ``config/reference``.
 """
 
+import collections
 import dataclasses
+import datetime
 import math
+import re
 from pathlib import Path
 
 import numpy
 import pytest
+import yaml
 
 from mdo.aircraft import calibration as cal
 from mdo.aircraft.aero.drag import drag_divergence_mach
-from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft
+from mdo.aircraft.model import (
+    DesignBox,
+    ModelKnobs,
+    build_aircraft,
+    grid_levels,
+    solve_aircraft,
+)
 from mdo.common.constants import G0_M_S2
 from mdo.common.data import load
 from mdo.common.units import M_PER_NM
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "config" / "reference"
+CEO_YAML = REFERENCE_DIR.parent / "calibration" / "ceo.yaml"
 FL350_M, FL370_M, FL390_M = (fl * 30.48 for fl in (350, 370, 390))
 
 
@@ -460,3 +471,84 @@ def test_load_knobs_errors(tmp_path):
     bad.write_text("gate_g2: true\n", encoding="utf-8")
     with pytest.raises(ValueError, match="no 'knobs' mapping"):
         cal.load_knobs(bad)
+
+
+def test_written_calibration_matches(result):
+    """config/calibration/ceo.yaml is a fresh calibrate(): 1e-9 relative on every knob."""
+    committed = dataclasses.asdict(cal.load_knobs(CEO_YAML))
+    for name, value in dataclasses.asdict(result.knobs).items():
+        assert committed[name] == pytest.approx(value, rel=1e-9), name
+
+
+def test_written_calibration_format(result):
+    """Every key of the format, with the report of the same calibration.
+
+    1e-8 absolute: the knobs are resolved to 1e-10 and the central differences divide by 2e-3.
+    """
+    tree = yaml.safe_load(CEO_YAML.read_text(encoding="utf-8"))
+    assert list(tree) == [
+        "source",
+        "knobs",
+        "estimates",
+        "sharklet_ratio",
+        "fit_residuals",
+        "validation",
+        "gate_g2",
+        "sensitivity",
+    ]
+    assert list(tree["source"]) == ["document", "commit", "read_on"]
+    assert re.fullmatch(r"[0-9a-f]{40}", tree["source"]["commit"])
+    assert isinstance(tree["source"]["read_on"], datetime.date)
+    assert list(tree["knobs"]) == [field.name for field in dataclasses.fields(ModelKnobs)]
+    assert tree["gate_g2"] is True
+    assert tree["sharklet_ratio"] == pytest.approx(result.sharklet_ratio, rel=1e-12)
+    for section in ("estimates", "fit_residuals", "validation"):
+        fresh = getattr(result, section)
+        assert list(tree[section]) == list(fresh)
+        for name, value in fresh.items():
+            assert tree[section][name] == pytest.approx(value, abs=1e-8), name
+    report = tree["sensitivity"]
+    assert tuple(report["targets"]) == result.jacobian_targets
+    assert tuple(report["knobs"]) == result.jacobian_knobs
+    assert numpy.array(report["jacobian"]) == pytest.approx(result.jacobian, abs=1e-8)
+    assert report["singular_values"] == pytest.approx(result.singular_values, abs=1e-8)
+    assert report["condition_number"] == pytest.approx(result.condition_number, rel=1e-6)
+
+
+def test_calibrate_gate_g2(result):
+    """Gate G2, first half: the five ceo chart points within 3 % at the chart weights."""
+    residuals = {**result.fit_residuals, **result.validation}
+    for name in cal.CHART_TARGETS_G2:
+        print(f"\n{name}: {residuals[name]:+.2%}", end="")
+        assert abs(residuals[name]) <= 0.03, name
+    assert cal.gate_g2_failures(residuals) == ()
+    assert result.gate_g2 is True
+
+
+def test_grid_calibrated():
+    """Gate G2, second half: the 282 remodelled-neo MDAs converge with the committed knobs.
+
+    Grid, design mission (17 205 kg, 5 431 916 m) and solver settings of #29.
+    """
+    problem = build_aircraft(
+        "neo",
+        "remodelled",
+        "design",
+        REFERENCE_DIR,
+        knobs=cal.load_knobs(CEO_YAML),
+        design_payload_kg=17205.0,
+        design_range_m=5431916.0,
+    )
+    box = DesignBox.from_reference(load(REFERENCE_DIR / "a320_identity.yaml"))
+    iterations, failures = [], []
+    for u in grid_levels(seed=0):
+        try:
+            solved = solve_aircraft(problem, box.point(u), tol=1e-8, max_iter=100)
+        except Exception as error:  # reported with its point, never silenced
+            failures.append(f"{u}: {type(error).__name__}: {error}")
+        else:
+            iterations.append(solved.iterations)
+    histogram = dict(sorted(collections.Counter(iterations).items()))
+    print(f"\ngrid: {len(iterations)} converged; iterations: points {histogram}")
+    assert failures == [], "\n".join(failures)
+    assert len(iterations) == 282
