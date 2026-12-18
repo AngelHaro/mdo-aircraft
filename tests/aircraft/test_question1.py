@@ -13,8 +13,10 @@ import pytest
 import yaml
 
 from mdo.aircraft import question1 as q1
+from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.calibration import load_knobs
-from mdo.aircraft.model import build_aircraft, solve_aircraft
+from mdo.aircraft.mission import MissionDiscipline
+from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft
 from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
 from mdo.aircraft.weights import CertificateWeights
 from mdo.core.problem import Problem
@@ -359,3 +361,125 @@ def test_shapley_analytic_oracle():
     del product["weight"]
     with pytest.raises(KeyError, match="weight"):
         q1.shapley_points(product, ("tsfc", "weight"))
+
+
+def _discipline(problem, kind):
+    return next(d for d in problem.disciplines if isinstance(d, kind))
+
+
+@pytest.fixture(scope="module")
+def trip_fraction():
+    """Return the trip fraction product F of the built problem, scaled by ``k_short_segments``."""
+    return _discipline(_den_problem("ceo"), MissionDiscipline).fractions.trip
+
+
+DEN_MISSION = q1.Mission(payload_kg=DEN_PAYLOAD_KG, range_m=DEN_RANGE_M)
+
+
+@pytest.mark.parametrize("knobs", [ModelKnobs(), load_knobs(CEO_YAML)], ids=["default", "ceo"])
+def test_breguet_limit_tsfc_only(knobs):
+    """Between the ceo and the TSFC-only hybrid the TSFC term carries the gain.
+
+    The L/D term is second order (spec: below 0.1 points) only where the ceo cruises at its maximum
+    L/D. That holds with the default knobs. With the calibrated ones it cruises below that C_L, so
+    the lighter hybrid loses L/D at first order; there the term is checked against the polar.
+    """
+    problem = build_aircraft(
+        "ceo",
+        "fixed",
+        "design",
+        REFERENCE_DIR,
+        knobs=knobs,
+        design_payload_kg=DEN_PAYLOAD_KG,
+        design_range_m=DEN_RANGE_M,
+    )
+    trip_fraction = _discipline(problem, MissionDiscipline).fractions.trip
+    ceo = q1.hybrid_state((), knobs, REFERENCE_DIR)
+    hybrid = q1.hybrid_state(("tsfc",), knobs, REFERENCE_DIR)
+    split = q1.breguet_split(ceo, hybrid, DEN_MISSION, trip_fraction)
+    if knobs == ModelKnobs():
+        assert abs(split["lift_to_drag"]) < 0.1
+    # The whole L/D change is the ceo polar read at the C_L of the hybrid: no drag change leaks in.
+    aero = _discipline(problem, AeroDiscipline)
+    values = solve_aircraft(problem).values
+    inputs = {v.name: values[v.name] for v in aero.inputs} | {"cl_cruise": hybrid["cl_cruise"]}
+    polar = aero.evaluate(inputs)["lift_to_drag"]
+    assert hybrid["lift_to_drag"] == pytest.approx(polar, rel=REL_MDA)
+    assert abs(split["lift_to_drag"]) < 0.05 * abs(split["tsfc"])
+    assert hybrid["oew_kg"] == ceo["oew_kg"]
+    landing_kg = hybrid["landing_weight_kg"] - ceo["landing_weight_kg"]
+    reserve_kg = hybrid["reserve_fuel_kg"] - ceo["reserve_fuel_kg"]
+    assert landing_kg == pytest.approx(reserve_kg, abs=1e-9)
+    assert reserve_kg < 0.0
+    expected = 100.0 * math.log(hybrid["landing_weight_kg"] / ceo["landing_weight_kg"])
+    assert split["weight"] == pytest.approx(expected, abs=1e-12)
+    total = 100.0 * math.log(hybrid["trip_fuel_kg"] / ceo["trip_fuel_kg"])
+    assert split["tsfc"] == pytest.approx(total, rel=0.1)  # the rest: reserves and curvature
+    # s is d ln(trip fuel) / d ln(TSFC) at constant L/D and LW: central difference of the closed
+    # form trip = LW (exp(R/K) / F - 1), K ~ 1/TSFC; truncation O(h^2) ~ 1e-8.
+    h = 1e-4
+    up, down = (
+        math.log(math.exp(DEN_RANGE_M / ceo["range_parameter_m"] * f) / trip_fraction - 1.0)
+        for f in (1.0 + h, 1.0 - h)
+    )
+    slope = (up - down) / (math.log(1.0 + h) - math.log(1.0 - h))
+    tsfc_log = 100.0 * math.log(hybrid["tsfc_cruise_kg_ns"] / ceo["tsfc_cruise_kg_ns"])
+    assert split["tsfc"] == pytest.approx(slope * tsfc_log, rel=1e-6)
+    # Limit case: no change -> every term 0.
+    zero = {"tsfc": 0.0, "lift_to_drag": 0.0, "weight": 0.0, "sum_error": 0.0}
+    same = q1.breguet_split(ceo, ceo, DEN_MISSION, trip_fraction)
+    assert same == pytest.approx(zero, abs=1e-12)
+
+
+def test_breguet_sum_reported(decomposition, den_values):
+    """Definitions of *Interfaces* on the converged states; the size of the error is a result."""
+    assert set(decomposition.breguet_points) == {"tsfc", "lift_to_drag", "weight"}
+    trip_kg = decomposition.trip_fuel_kg
+    total_log = 100.0 * math.log(trip_kg["neo"] / trip_kg["ceo"])
+    assert decomposition.total_log_points == pytest.approx(total_log, abs=1e-12)
+    error = sum(decomposition.breguet_points.values()) - total_log
+    assert decomposition.breguet_sum_error_points == pytest.approx(error, abs=1e-12)
+    names = {
+        "tsfc_cruise_kg_ns",
+        "lift_to_drag",
+        "range_parameter_m",
+        "oew_kg",
+        "takeoff_weight_kg",
+        "landing_weight_kg",
+        "cl_cruise",
+    }
+    assert set(decomposition.states) == {"ceo", "neo"}
+    for variant, state in decomposition.states.items():
+        assert set(state) == names
+        for name in names:
+            assert state[name] == pytest.approx(float(den_values[variant][name]), rel=REL_MDA)
+    # K = V (L/D) / (g0 TSFC) at equal V (primer eq. 2).
+    ceo, neo = decomposition.states["ceo"], decomposition.states["neo"]
+    k_ratio = (neo["lift_to_drag"] / ceo["lift_to_drag"]) * (
+        ceo["tsfc_cruise_kg_ns"] / neo["tsfc_cruise_kg_ns"]
+    )
+    assert neo["range_parameter_m"] / ceo["range_parameter_m"] == pytest.approx(k_ratio, rel=1e-9)
+
+
+def test_breguet_negative_control(decomposition, trip_fraction):
+    """A landing weight 1 % off moves the sum by 100 ln 1.01 and the gate sees it."""
+    ceo, neo = (
+        {**decomposition.states[v], "trip_fuel_kg": decomposition.trip_fuel_kg[v]}
+        for v in ("ceo", "neo")
+    )
+    good = q1.breguet_split(ceo, neo, DEN_MISSION, trip_fraction)
+    assert good["sum_error"] == pytest.approx(decomposition.breguet_sum_error_points, abs=1e-9)
+    heavy = {**neo, "landing_weight_kg": 1.01 * neo["landing_weight_kg"]}
+    moved = q1.breguet_split(ceo, heavy, DEN_MISSION, trip_fraction)["sum_error"]
+    shift = 100.0 * math.log(1.01)
+    assert moved - good["sum_error"] == pytest.approx(shift, abs=1e-9)
+    # Gate: 0.4 passes, the same error with the shift (1.395) does not; each rejection alone.
+    assert q1.BREGUET_GATE_POINTS == 0.5
+    assert q1.decomposition_gate_failures(0.4, 0.0) == ()
+    assert q1.decomposition_gate_failures(0.4 + shift, 0.0) == ("breguet_sum",)
+    assert q1.decomposition_gate_failures(-0.51, 0.0) == ("breguet_sum",)
+    assert q1.decomposition_gate_failures(0.4, 1e-8) == ("closure",)
+    assert q1.decomposition_gate_failures(math.nan, math.nan) == ("breguet_sum", "closure")
+    del heavy["lift_to_drag"]
+    with pytest.raises(KeyError, match="lift_to_drag"):
+        q1.breguet_split(ceo, heavy, DEN_MISSION, trip_fraction)

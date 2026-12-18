@@ -9,6 +9,7 @@ by source.
 from __future__ import annotations
 
 import itertools
+import math
 import os
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
@@ -25,6 +26,7 @@ from mdo.aircraft.calibration import (
     chart_weights,
     load_knobs,
 )
+from mdo.aircraft.mission import MissionDiscipline
 from mdo.aircraft.model import ModelKnobs, Variant, build_aircraft, solve_aircraft
 from mdo.aircraft.performance import (
     APPROACH_FACTOR,
@@ -62,7 +64,9 @@ FACTORS: Mapping[str, tuple[str, ...]] = MappingProxyType(
 """Sources of the gain: the ``PropulsionDiscipline`` outputs swapped from the ceo to the neo."""
 
 DECOMPOSITION_ROUTE: str = "JFK-DEN"  # Lido route: ESAD 1 608 NM
+BREGUET_GATE_POINTS: float = 0.5  # log points; gate of step spec #33 (SPECIFICATIONS §7, G3)
 
+_CLOSURE_TOLERANCE_POINTS = 1e-9  # the Shapley split is exact: round-off only
 _K_RATIO_MTOW_T = 73.5  # the MTOW both variants have a chart at (2.10-calibration.md)
 _LIDO_PLANS: Mapping[Variant, str] = MappingProxyType({"ceo": "a320_214", "neo": "a320_251n"})
 _TAKEOFF_RUNWAYS_FT = (5000.0, 6000.0, 7000.0)  # field-limited part of the AC curve
@@ -499,11 +503,59 @@ def shapley_points(trip_by_subset: Mapping[str, float], factors: Sequence[str]) 
     return {f: 100.0 * change[f] / (len(orders) * trip_by_subset[""]) for f in factors}
 
 
+def breguet_split(
+    base: Mapping[str, float],
+    other: Mapping[str, float],
+    mission: Mission,
+    trip_fraction: float,
+) -> dict[str, float]:
+    """Breguet log split of the trip-fuel change from ``base`` to ``other``, in log points.
+
+    From R = K ln(F TOW / LW) with K = V (L/D) / (g0 TSFC) (primer eq. 2; ``2.8-mission.md``,
+    *Closed form*), trip fuel = LW (e^{R/K}/F - 1). At equal R, V and F its log change is, to first
+    order, s (dln TSFC - dln(L/D)) + dln LW, with s = (R/K) (e^{R/K}/F) / (e^{R/K}/F - 1) at
+    ``base``.
+
+    Parameters
+    ----------
+    base, other : Mapping[str, float]
+        Converged states: the keys of ``GainDecomposition.states`` plus ``trip_fuel_kg``.
+    mission : Mission
+        The mission both fly.
+    trip_fraction : float
+        F, product of the weight fractions of the short segments of the trip.
+
+    Returns
+    -------
+    dict[str, float]
+        ``"tsfc"``, ``"lift_to_drag"``, ``"weight"`` and ``"sum_error"``, their sum minus
+        100 ln(trip fuel other / base).
+
+    Raises
+    ------
+    KeyError
+        A state key missing.
+    """
+
+    def log_points(name: str) -> float:
+        return 100.0 * math.log(other[name] / base[name])
+
+    range_over_k = mission.range_m / base["range_parameter_m"]
+    weight_ratio = math.exp(range_over_k) / trip_fraction  # TOW / LW
+    sensitivity = range_over_k * weight_ratio / (weight_ratio - 1.0)
+    points = {
+        "tsfc": sensitivity * log_points("tsfc_cruise_kg_ns"),
+        "lift_to_drag": -sensitivity * log_points("lift_to_drag"),
+        "weight": log_points("landing_weight_kg"),
+    }
+    return {**points, "sum_error": sum(points.values()) - log_points("trip_fuel_kg")}
+
+
 @dataclass(frozen=True)
 class GainDecomposition:
     """The neo's trip-fuel gain on one mission, split by source (names in ``2.11-question1.md``).
 
-    Points are percent of the ceo trip fuel.
+    Points are percent of the ceo trip fuel, except the Breguet ones: log points, 100 dln.
     """
 
     mission: Mission
@@ -512,6 +564,35 @@ class GainDecomposition:
     shapley_points: Mapping[str, float]  # by factor, mean over the 6 orders
     one_at_a_time_points: Mapping[str, float]  # each factor alone on the ceo
     nacelle_proportions_points: float  # 100 (neo - hybrid_all) / ceo: nacelle shape of the engine
+    breguet_points: Mapping[str, float]  # "tsfc", "lift_to_drag", "weight"; linearised at the ceo
+    breguet_sum_error_points: float  # sum of breguet_points - total_log_points
+    total_log_points: float  # 100 ln(neo / ceo)
+    states: Mapping[str, Mapping[str, float]]  # "ceo", "neo": converged model outputs by name
+
+
+def decomposition_gate_failures(
+    breguet_sum_error_points: float, closure_error_points: float
+) -> tuple[str, ...]:
+    """Agreements of the decomposition outside the gate of step spec #33.
+
+    Parameters
+    ----------
+    breguet_sum_error_points : float
+        Breguet terms minus the log total; limit :data:`BREGUET_GATE_POINTS`.
+    closure_error_points : float
+        Shapley terms plus nacelle proportions minus the total; limit 1e-9 (round-off).
+
+    Returns
+    -------
+    tuple of str
+        ``"breguet_sum"``, ``"closure"``; empty when the gate holds. A NaN is a failure.
+    """
+    failures = []
+    if not abs(breguet_sum_error_points) <= BREGUET_GATE_POINTS:
+        failures.append("breguet_sum")
+    if not abs(closure_error_points) <= _CLOSURE_TOLERANCE_POINTS:
+        failures.append("closure")
+    return tuple(failures)
 
 
 def decompose_gain(
@@ -556,6 +637,11 @@ def decompose_gain(
         "hybrid_all": trip_fuel_kg[_subset_key(FACTORS)],
     }
     ceo_kg = ceo["trip_fuel_kg"]
+    trip_fraction = next(
+        d.fractions.trip for d in ceo_problem.disciplines if isinstance(d, MissionDiscipline)
+    )
+    breguet = breguet_split(ceo, neo, mission, trip_fraction)
+    breguet_sum_error = breguet.pop("sum_error")
     return GainDecomposition(
         mission=mission,
         trip_fuel_kg=MappingProxyType(trip_fuel_kg),
@@ -567,4 +653,13 @@ def decompose_gain(
         nacelle_proportions_points=100.0
         * (trip_fuel_kg["neo"] - trip_fuel_kg["hybrid_all"])
         / ceo_kg,
+        breguet_points=MappingProxyType(breguet),
+        breguet_sum_error_points=breguet_sum_error,
+        total_log_points=100.0 * math.log(trip_fuel_kg["neo"] / ceo_kg),
+        states=MappingProxyType(
+            {
+                variant: MappingProxyType({name: state[name] for name in _STATE_NAMES})
+                for variant, state in (("ceo", ceo), ("neo", neo))
+            }
+        ),
     )
