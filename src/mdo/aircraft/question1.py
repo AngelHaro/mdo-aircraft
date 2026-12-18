@@ -1,19 +1,25 @@
 """Question 1: the A320neo predicted with the knobs of the A320ceo (SPECIFICATIONS §1, gate G3).
 
-Contract: ``docs/knowledge/spec/2.11-question1.md`` (#32, #33). Only what Airbus and EASA publish
-for the neo changes (engine, weights, usable fuel, the MZFW of each neo chart); no knob is fitted
-here. :func:`predict_neo` compares the neo with Airbus; :func:`decompose_gain` splits its fuel gain
-by source.
+Contract: ``docs/knowledge/spec/2.11-question1.md`` (#32, #33, #97). Only what Airbus and EASA
+publish for the neo changes (engine, weights, usable fuel, the MZFW of each neo chart). Stage 1
+fits no knob. Stage 2 (#97) fits one, ``k_tsfc_leap``, on the Lido neo / ceo fuel ratios only
+(:func:`fit_leap_tsfc`); the Airbus charts stay out of the fit. :func:`predict_neo` compares the
+neo with Airbus; :func:`decompose_gain` splits its fuel gain by source.
 """
 
 from __future__ import annotations
 
+import argparse
+import datetime
 import itertools
 import math
 import os
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from types import MappingProxyType
+
+import yaml
 
 from mdo.aircraft.calibration import (
     CHARTS,
@@ -35,6 +41,7 @@ from mdo.aircraft.performance import (
     takeoff_field_length_m,
 )
 from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
+from mdo.common.provenance import git_commit
 from mdo.common.units import KG_PER_T, M_PER_FT, M_PER_NM
 from mdo.core.discipline import Discipline
 from mdo.core.problem import Problem
@@ -65,6 +72,11 @@ FACTORS: Mapping[str, tuple[str, ...]] = MappingProxyType(
 
 DECOMPOSITION_ROUTE: str = "JFK-DEN"  # Lido route: ESAD 1 608 NM
 BREGUET_GATE_POINTS: float = 0.5  # log points; gate of step spec #33 (SPECIFICATIONS §7, G3)
+
+LEAP_FIT_BRACKET: tuple[float, float] = (0.85, 1.15)
+"""Search interval of ``k_tsfc_leap`` (#97)."""
+LEAP_FIT_TOL: float = 1e-10
+"""Width of the final bisection bracket of ``k_tsfc_leap`` (#97)."""
 
 _CLOSURE_TOLERANCE_POINTS = 1e-9  # the Shapley split is exact: round-off only
 _K_RATIO_MTOW_T = 73.5  # the MTOW both variants have a chart at (2.10-calibration.md)
@@ -679,3 +691,155 @@ def decompose_gain(
             {route: _route_total_points(route, knobs, reference_dir) for route in LIDO_ROUTES}
         ),
     )
+
+
+@dataclass(frozen=True)
+class LeapTsfcFit:
+    """``k_tsfc_leap`` fitted on the Lido neo / ceo fuel ratios (#97, stage 2 of question 1)."""
+
+    k_tsfc_leap: float
+    lido_ratio_residuals: Mapping[str, float]  # "lido_ratio_<route>" at the fitted value
+    mean_residual: float  # mean of the four residuals: zero by construction
+    cruise_tsfc_ratio: float  # installed cruise TSFC neo / ceo on the decomposition mission
+
+
+def _lido_ratio_residuals(
+    ceo: Mapping[str, tuple[float, float]],
+    knobs: ModelKnobs,
+    reference_dir: str | os.PathLike[str],
+) -> dict[str, float]:
+    """``lido_ratio_<route>`` of :func:`_lido` with the ceo side already solved."""
+    neo = _lido_fuel_kg("neo", knobs, reference_dir)
+    return {
+        f"lido_ratio_{route}": (neo[route][0] / ceo[route][0]) / (neo[route][1] / ceo[route][1])
+        - 1.0
+        for route in LIDO_ROUTES
+    }
+
+
+def fit_leap_tsfc(
+    knobs: ModelKnobs, reference_dir: str | os.PathLike[str] = "config/reference"
+) -> LeapTsfcFit:
+    """Fit ``k_tsfc_leap`` so that the mean of the four Lido neo / ceo ratio residuals is zero.
+
+    Bisection on :data:`LEAP_FIT_BRACKET` to :data:`LEAP_FIT_TOL`; the mean residual increases with
+    the knob (more neo fuel). The ceo is solved once at ``knobs`` (it does not depend on the knob);
+    the Airbus charts are not used (decision of AH, option B of
+    ``decisions/D-AH-20261218-1400-1-g3-gap-location.md``).
+
+    Parameters
+    ----------
+    knobs : ModelKnobs
+        The ceo calibration; its ``k_tsfc_leap`` is ignored.
+    reference_dir : str or os.PathLike
+
+    Returns
+    -------
+    LeapTsfcFit
+
+    Raises
+    ------
+    ValueError
+        The root is not bracketed.
+    MDANotConverged
+        From the model.
+    """
+    ceo = _lido_fuel_kg("ceo", knobs, reference_dir)
+
+    def mean_residual(value: float) -> float:
+        residuals = _lido_ratio_residuals(ceo, replace(knobs, k_tsfc_leap=value), reference_dir)
+        return sum(residuals.values()) / len(residuals)
+
+    lo, hi = LEAP_FIT_BRACKET
+    r_lo, r_hi = mean_residual(lo), mean_residual(hi)
+    if not r_lo < 0.0 < r_hi:
+        raise ValueError(
+            f"k_tsfc_leap not bracketed in {LEAP_FIT_BRACKET}: residuals {r_lo:.3e}, {r_hi:.3e}"
+        )
+    while hi - lo > LEAP_FIT_TOL:
+        mid = 0.5 * (lo + hi)
+        if mean_residual(mid) < 0.0:
+            lo = mid
+        else:
+            hi = mid
+    fitted = replace(knobs, k_tsfc_leap=0.5 * (lo + hi))
+    residuals = _lido_ratio_residuals(ceo, fitted, reference_dir)
+    mission = decomposition_mission(reference_dir)
+    tsfc = {
+        variant: _solved(_mission_problem(variant, mission, fitted, reference_dir))[
+            "tsfc_cruise_kg_ns"
+        ]
+        for variant in ("ceo", "neo")
+    }
+    return LeapTsfcFit(
+        k_tsfc_leap=fitted.k_tsfc_leap,
+        lido_ratio_residuals=MappingProxyType(residuals),
+        mean_residual=sum(residuals.values()) / len(residuals),
+        cruise_tsfc_ratio=tsfc["neo"] / tsfc["ceo"],
+    )
+
+
+def write_neo_calibration(
+    fit: LeapTsfcFit,
+    path: str | os.PathLike[str] = "config/calibration/neo.yaml",
+    commit: str = "unknown",
+) -> None:
+    """Write the stage-2 knob of question 1 as YAML, read by ``load_knobs(neo_path=...)``.
+
+    Parameters
+    ----------
+    fit : LeapTsfcFit
+    path : str or os.PathLike
+        The file; its directory is created if missing.
+    commit : str
+        Git SHA of the tree that produced ``fit``.
+    """
+    tree = {
+        "source": {
+            "document": "mdo.aircraft.question1.fit_leap_tsfc() "
+            "(design: plans/97-q1-stage2-leap-tsfc.md, "
+            "decisions/D-AH-20261218-1400-1-g3-gap-location.md option B)",
+            "commit": commit,
+            "read_on": datetime.date.today(),
+        },
+        "knobs": {"k_tsfc_leap": fit.k_tsfc_leap},
+        "lido_ratio_residuals": dict(fit.lido_ratio_residuals),
+        "mean_residual": fit.mean_residual,
+        "cruise_tsfc_ratio": fit.cruise_tsfc_ratio,
+    }
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as stream:
+        yaml.safe_dump(tree, stream, sort_keys=False, width=100)
+
+
+_REPO_DIR = Path(__file__).resolve().parents[3]  # src/mdo/aircraft/question1.py -> repository
+
+
+def _main(argv: Sequence[str] | None = None) -> None:
+    """``python -m mdo.aircraft.question1 --fit-leap-tsfc``: write ``neo.yaml`` (#97).
+
+    Paths default to the repository of this file, so the command works from any directory. The
+    commit gets "-dirty" if tracked files changed: the committed file needs a clean tree.
+    """
+    parser = argparse.ArgumentParser(
+        description="Question 1 stage 2: fit k_tsfc_leap on Lido (#97)"
+    )
+    parser.add_argument("--fit-leap-tsfc", action="store_true", required=True)
+    parser.add_argument("--out", type=Path, default=_REPO_DIR / "config/calibration/neo.yaml")
+    parser.add_argument(
+        "--calibration", type=Path, default=_REPO_DIR / "config/calibration/ceo.yaml"
+    )
+    parser.add_argument("--reference", type=Path, default=_REPO_DIR / "config/reference")
+    arguments = parser.parse_args(argv)
+    commit = git_commit(_REPO_DIR)
+    fit = fit_leap_tsfc(load_knobs(arguments.calibration), arguments.reference)
+    write_neo_calibration(fit, arguments.out, commit=commit)
+    print(
+        f"k_tsfc_leap {fit.k_tsfc_leap:.10f}, mean Lido residual {fit.mean_residual:.2e}, "
+        f"cruise TSFC neo / ceo {fit.cruise_tsfc_ratio:.5f}"
+    )
+
+
+if __name__ == "__main__":
+    _main()

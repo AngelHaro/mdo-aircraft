@@ -45,7 +45,7 @@ chapter 8:
 | G0 | Wed 16 Dec 2026 | Repository on GitHub, CI green, Sphinx and Jaro installed, blueprint approved, issues created |
 | G1 | Sun 20 Dec 2026 | MDO core solves the Sellar problem with MDF and IDF; ISA, geometry, reference data and propulsion pass their standalone tests |
 | G2 | Wed 23 Dec 2026 | Aircraft MDA converges over the whole design box; A320ceo calibrated: payload–range points within $\pm 3$ % of Airbus |
-| G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning; gain decomposed |
+| G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning (stage 1 reported; stage 2 with the LEAP cruise TSFC fitted on Lido, #97); gain decomposed |
 | G4 | Thu 31 Dec 2026 | Question 2: optimum BPR with active constraints and multipliers. **MVP** |
 | G5 | Sun 10 Jan 2027 | Question 3 (remodelled A320): MDF vs IDF, fuel–time Pareto front; OpenMDAO check |
 | G6 | Sun 17 Jan 2027 | Report, Sphinx on GitHub Pages, A321 cross-check, repository public |
@@ -156,7 +156,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction built (#32), decomposition in #33; rest new |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); rest new |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | new |
 | 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
 
@@ -413,9 +413,12 @@ $K_{neo}$ = 15 017 NM, +21 %).
 **Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q3_remodelled/`,
 `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
-`q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}]` calls
-`mdo.aircraft.question1.predict_neo` and writes `prediction.json` and `payload_range.png` (#32;
-contract and results in `docs/knowledge/spec/2.11-question1.md`); the decomposition is #33.
+`q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}] [--stage {1,2,both}]`
+calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `prediction.json`,
+`payload_range.png`, `decomposition.json` and `decomposition.png` (stage 1, #32/#33) and the same
+files with `_stage2` (stage 2, knobs of `config/calibration/neo.yaml`, #97); contract and results
+in `docs/knowledge/spec/2.11-question1.md`. `python -m mdo.aircraft.question1 --fit-leap-tsfc`
+writes `neo.yaml`.
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
@@ -626,7 +629,7 @@ repository goes public at G6).
 | Each discipline | standalone test against a hand calculation or published value | `tests/aircraft/` |
 | Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
 | Gate G2 | ceo payload–range at the chart weights within $\pm 3$ %: 78 t A, B, C (fit) and 73.5 t A, B (hold-out); MDA converges on the 282-point grid of the design box with the calibrated knobs | #29, #30 |
-| Gate G3 | neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33 |
+| Gate G3 | Stage 1 (pure prediction, no knob fitted on the neo): reported against the limits below, not met (diagnosed, `D-AH-20261218-1400-1`). Stage 2 (one LEAP cruise-TSFC knob fitted on the Lido neo / ceo ratios only, charts out of the fit): neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33, #97 |
 | Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
 | Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
 | Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |

@@ -73,7 +73,7 @@ Done when: gate G2. Depends on: S1, S4. Touches: `model.py`, `calibration.py`, `
 |---|---|---|---|---|---|---|
 | #28 | design (major) | Calibration design: knobs, targets, identifiability, which data are kept for validation | #25 | G2 | [2.10-calibration.md](docs/knowledge/spec/2.10-calibration.md) | done |
 | #29 | step | Aircraft model assembly (MDA of all disciplines), ceo and neo variants; convergence on a 5-level grid | #26, #25, #10 | G2 | [plans/29-aircraft-model.md](plans/29-aircraft-model.md) | done |
-| #30 | step | Calibration routine and report; `config/calibration/ceo.yaml`; ceo within $\pm 3$ % | #28, #29 | G2 | [plans/30-calibration.md](plans/30-calibration.md) | in review (PR #91) |
+| #30 | step | Calibration routine and report; `config/calibration/ceo.yaml`; ceo within $\pm 3$ % | #28, #29 | G2 | [plans/30-calibration.md](plans/30-calibration.md) | done |
 
 ## S6 · Question 1 (#31)
 
@@ -81,8 +81,9 @@ Done when: gate G3. Depends on: S5. Touches: `studies/q1_validation/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | [plans/32-neo-prediction.md](plans/32-neo-prediction.md) | in review (PR #92) |
-| #33 | step | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | [plans/33-gain-decomposition.md](plans/33-gain-decomposition.md) | in review (PR #94) |
+| #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | [plans/32-neo-prediction.md](plans/32-neo-prediction.md) | done |
+| #33 | step | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | [plans/33-gain-decomposition.md](plans/33-gain-decomposition.md) | done |
+| #97 | step | Question 1 stage 2: LEAP installed cruise TSFC fitted on the Lido flight plans, Airbus charts as validation | #33 | G3 | [plans/97-q1-stage2-leap-tsfc.md](plans/97-q1-stage2-leap-tsfc.md) | in review |
 
 ## S7 · Question 2 (MVP) (#34)
 

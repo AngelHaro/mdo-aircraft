@@ -515,3 +515,26 @@ def test_build_with_chart_weights():
     assert v["payload_kg"] + v["oew_kg"] == pytest.approx(60915.935, rel=1e-12)
     with pytest.raises(ValueError, match="only for the fixed mode"):
         _build("neo", "design", mode="remodelled", weights=chart)
+
+
+def test_k_tsfc_leap_only_scales_leap():
+    """#97 P1: the LEAP knob leaves the ceo unchanged and scales only the neo engine TSFC."""
+    import dataclasses
+
+    from mdo.aircraft.model import ModelKnobs, build_aircraft
+
+    base, scaled = ModelKnobs(), dataclasses.replace(ModelKnobs(), k_tsfc_leap=0.96)
+    for variant, factor in (("ceo", 1.0), ("neo", 0.96)):
+        tsfc = []
+        for knobs in (base, scaled):
+            problem = build_aircraft(variant, knobs=knobs, reference_dir=REFERENCE_DIR)
+            propulsion = next(
+                d for d in problem.disciplines if type(d).__name__ == "PropulsionDiscipline"
+            )
+            tsfc.append(propulsion.calibration.k_tsfc)
+        assert tsfc[1] == tsfc[0] * factor  # exact: one multiplication by the knob
+    ceo = [
+        solve_aircraft(build_aircraft("ceo", knobs=k, reference_dir=REFERENCE_DIR)).values
+        for k in (base, scaled)
+    ]
+    assert ceo[0] == ceo[1]

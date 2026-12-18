@@ -1,9 +1,14 @@
 # Question 1 (SPECIFICATIONS §2.11): inputs and outputs of run.py. Paths from the repository root.
 reference_dir: config/reference
 calibration: config/calibration/ceo.yaml
+neo_calibration: config/calibration/neo.yaml  # stage 2 (#97): k_tsfc_leap fitted on Lido
 outputs:
   directory: results/q1_validation
   prediction: prediction.json
   payload_range: payload_range.png
   decomposition: decomposition.json
   decomposition_figure: decomposition.png
+  prediction_stage2: prediction_stage2.json
+  payload_range_stage2: payload_range_stage2.png
+  decomposition_stage2: decomposition_stage2.json
+  decomposition_figure_stage2: decomposition_stage2.png

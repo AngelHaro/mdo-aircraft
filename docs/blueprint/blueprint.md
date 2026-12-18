@@ -81,7 +81,7 @@ chapter 8:
 | G0 | Wed 16 Dec 2026 | Repository on GitHub, CI green, Sphinx and Jaro installed, blueprint approved, issues created |
 | G1 | Sun 20 Dec 2026 | MDO core solves the Sellar problem with MDF and IDF; ISA, geometry, reference data and propulsion pass their standalone tests |
 | G2 | Wed 23 Dec 2026 | Aircraft MDA converges over the whole design box; A320ceo calibrated: payload–range points within $\pm 3$ % of Airbus |
-| G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning; gain decomposed |
+| G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning (stage 1 reported; stage 2 with the LEAP cruise TSFC fitted on Lido, #97); gain decomposed |
 | G4 | Thu 31 Dec 2026 | Question 2: optimum BPR with active constraints and multipliers. **MVP** |
 | G5 | Sun 10 Jan 2027 | Question 3 (remodelled A320): MDF vs IDF, fuel–time Pareto front; OpenMDAO check |
 | G6 | Sun 17 Jan 2027 | Report, Sphinx on GitHub Pages, A321 cross-check, repository public |
@@ -591,7 +591,7 @@ repository goes public at G6).
 | Each discipline | standalone test against a hand calculation or published value | `tests/aircraft/` |
 | Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
 | Gate G2 | ceo payload–range at the chart weights within $\pm 3$ %: 78 t A, B, C (fit) and 73.5 t A, B (hold-out); MDA converges on the 282-point grid of the design box with the calibrated knobs | #29, #30 |
-| Gate G3 | neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33 |
+| Gate G3 | Stage 1 (pure prediction, no knob fitted on the neo): reported against the limits below, not met (diagnosed, `D-AH-20261218-1400-1`). Stage 2 (one LEAP cruise-TSFC knob fitted on the Lido neo / ceo ratios only, charts out of the fit): neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33, #97 |
 | Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
 | Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
 | Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |
@@ -654,6 +654,7 @@ of total effort (design, build and review), not a commitment.
 | | | **S6 Question 1** | | | |
 | #32 | st | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | 2 |
 | #33 | st | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | 2 |
+| #97 | st | Question 1 stage 2: LEAP installed cruise TSFC fitted on the Lido flight plans, Airbus charts as validation | #33 | G3 | 1 |
 | | | **S7 Question 2 (MVP)** | | | |
 | #35 | dt M | Question 2 formulation: objective, design mission, fixed engine technology, $h_{min}$ sweep | #32 | G4 | 1.5 |
 | #36 | st | BPR sweep and SLSQP multistart; active constraints, clearance multiplier (range per cm); figures | #35, #11 | G4 | 3 |
@@ -678,7 +679,7 @@ of total effort (design, build and review), not a commitment.
 | G0 | Wed 16 Dec 2026 | repository on GitHub, CI green, all issues created | #5, #6 |
 | G1 | Sun 20 Dec 2026 | Sellar MDF = IDF = 3.18339; ISA, loader, geometry, propulsion tests green | #8–#20 |
 | G2 | Wed 23 Dec 2026 | MDA converges on the grid; ceo within $\pm 3$ % | #22–#30 |
-| G3 | Sun 27 Dec 2026 | neo within $\pm 5$ % without retuning; decomposition figure | #32–#33 |
+| G3 | Sun 27 Dec 2026 | neo within $\pm 5$ % without airframe retuning (stage 2, #97); decomposition figure | #32–#33, #97 |
 | G4 | Thu 31 Dec 2026 | Q2 optimum with KKT check and multipliers; MVP reviewed | #35–#37 |
 | G5 | Sun 10 Jan 2027 | MDF vs IDF table, Pareto front, OpenMDAO comparison | #39–#44 |
 | G6 | Sun 17 Jan 2027 | report PDF, documentation online, repository public | #46–#50 |
@@ -772,7 +773,9 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
 12. Schedule: finish by the end of December with margin into January, working hard in parallel with
     the rest. 14 Dec 2026, blueprint questions. Affects: ch. 8 (gate dates).
 13. Calibration uses ceo data only; the neo is a prediction. 14 Dec 2026, this blueprint. Affects:
-    ch. 2.10, 4, 7.
+    ch. 2.10, 4, 7. Amended 18 Dec 2026 (AH, option B of `D-AH-20261218-1400-1`, #97): question 1
+    stage 2 fits one LEAP cruise-TSFC knob on the Lido neo / ceo ratios; the neo charts stay out of
+    every fit; stage 1 remains the pure prediction.
 14. Own code: the core and the disciplines are written in the project from the course physics.
     External sources enter only as input data or as checks after our own result (Sellar, OpenMDAO,
     A321); OpenMDAO is a final check and can be dropped. 15 Dec 2026, Ángel. Affects: ch. 1, 2.2,

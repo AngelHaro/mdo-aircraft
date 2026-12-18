@@ -61,7 +61,7 @@ def study():
 def out_dir(study, tmp_path_factory):
     """One run of the study for the whole session (spec *Decisions*)."""
     out = tmp_path_factory.mktemp("q1") / "new" / "folder"
-    study.main(["--out", str(out), "--only", "prediction"])
+    study.main(["--out", str(out), "--only", "prediction", "--stage", "1"])
     return out
 
 
@@ -121,7 +121,7 @@ def test_committed_prediction_reproducible(out_dir):
 def decomposition_dir(study, tmp_path_factory):
     """One run of the decomposition for the whole session."""
     out = tmp_path_factory.mktemp("q1_decomposition") / "new"
-    study.main(["--out", str(out), "--only", "decomposition"])
+    study.main(["--out", str(out), "--only", "decomposition", "--stage", "1"])
     return out
 
 
@@ -177,13 +177,17 @@ def test_committed_decomposition_reproducible(decomposition_dir):
 
 
 def test_all_outputs(study, tmp_path):
-    """The default (all) writes both halves."""
+    """The default (all, both stages) writes both halves of both stages (#97)."""
     study.main(["--out", str(tmp_path)])
     assert {path.name for path in tmp_path.iterdir()} == {
         "prediction.json",
         "payload_range.png",
         "decomposition.json",
         "decomposition.png",
+        "prediction_stage2.json",
+        "payload_range_stage2.png",
+        "decomposition_stage2.json",
+        "decomposition_stage2.png",
     }
 
 
@@ -207,5 +211,83 @@ def test_decomposition_verdict(
     """The printed verdict follows the result: met, and each failure alone."""
     result = dataclasses.replace(decomposition, **changes)
     monkeypatch.setattr(study, "decompose_gain", lambda *_: result)
-    study.main(["--out", str(tmp_path), "--only", "decomposition"])
+    study.main(["--out", str(tmp_path), "--only", "decomposition", "--stage", "1"])
     assert f"Decomposition gate: {verdict}" in capsys.readouterr().out
+
+
+COMMITTED_STAGE2 = COMMITTED.with_name("prediction_stage2.json")
+COMMITTED_DECOMPOSITION_STAGE2 = COMMITTED.with_name("decomposition_stage2.json")
+
+
+@pytest.fixture(scope="session")
+def stage2_dir(study, tmp_path_factory):
+    """One stage-2 run (prediction and decomposition) for the whole session (#97)."""
+    out = tmp_path_factory.mktemp("q1_stage2") / "new"
+    study.main(["--out", str(out), "--stage", "2"])
+    return out
+
+
+def test_stage2_outputs(stage2_dir):
+    """#97 P3: stage 2 uses the neo.yaml knob, keeps every key, and gate G3 holds on the charts."""
+    assert {path.name for path in stage2_dir.iterdir()} == {
+        "prediction_stage2.json",
+        "payload_range_stage2.png",
+        "decomposition_stage2.json",
+        "decomposition_stage2.png",
+    }
+    tree = _tree(stage2_dir / "prediction_stage2.json")
+    assert set(tree) == KEYS
+    assert set(_tree(stage2_dir / "decomposition_stage2.json")) == DECOMPOSITION_KEYS
+    assert tree["knobs"]["k_tsfc_leap"] < 1.0
+    stage1 = _tree(COMMITTED)
+    assert stage1["knobs"]["k_tsfc_leap"] == 1.0
+    assert tree["config_hash"] != stage1["config_hash"]  # neo.yaml is an input of stage 2 only
+    # The ceo is untouched by the LEAP knob: every ceo chart range equals stage 1.
+    for name, (model_nm, _airbus_nm) in tree["chart_ranges_nm"].items():
+        if name.startswith("chart_ceo"):
+            assert model_nm == pytest.approx(stage1["chart_ranges_nm"][name][0], rel=REL_PLATFORM)
+    assert tree["gate_g3_met"] is True
+    assert tree["gate_g3_failures"] == []
+    # Review R6: the model ceo K and the ceo state of the decomposition equal stage 1 too.
+    assert tree["k_app_nm"]["model_ceo"] == pytest.approx(
+        stage1["k_app_nm"]["model_ceo"], rel=REL_PLATFORM
+    )
+    ceo_1 = _tree(COMMITTED_DECOMPOSITION)["states"]["ceo"]
+    ceo_2 = _tree(stage2_dir / "decomposition_stage2.json")["states"]["ceo"]
+    assert _differences(ceo_1, ceo_2) == []
+
+
+def test_committed_stage2_reproducible(stage2_dir):
+    """#97 P3: the committed stage-2 files equal a fresh run, the commit apart."""
+    for committed_path, name in (
+        (COMMITTED_STAGE2, "prediction_stage2.json"),
+        (COMMITTED_DECOMPOSITION_STAGE2, "decomposition_stage2.json"),
+    ):
+        committed, fresh = _tree(committed_path), _tree(stage2_dir / name)
+        assert len(committed.pop("commit")) == 40, (
+            "the committed results must come from a clean tree"
+        )
+        fresh.pop("commit")
+        assert _differences(committed, fresh) == [], name
+
+
+@pytest.fixture(scope="module")
+def stage2_prediction(study):
+    """Return the stage-2 prediction, for the verdicts of altered copies (review R4)."""
+    from mdo.aircraft.calibration import load_knobs
+
+    calibration = REPO_DIR / "config" / "calibration"
+    knobs = load_knobs(calibration / "ceo.yaml", neo_path=calibration / "neo.yaml")
+    return study.predict_neo(knobs, REPO_DIR / "config" / "reference")
+
+
+@pytest.mark.parametrize(
+    ("failures", "verdict"),
+    [((), "met"), (("chart_neo_79_C",), "not met (chart_neo_79_C)")],
+)
+def test_stage2_verdict(study, tmp_path, monkeypatch, capsys, stage2_prediction, failures, verdict):
+    """#97 review R4: the printed stage-2 verdict follows gate_g3_failures."""
+    result = dataclasses.replace(stage2_prediction, gate_g3_failures=failures)
+    monkeypatch.setattr(study, "predict_neo", lambda *_: result)
+    study.main(["--out", str(tmp_path), "--only", "prediction", "--stage", "2"])
+    assert f"Gate G3 (stage 2), prediction half: {verdict}\n" in capsys.readouterr().out
