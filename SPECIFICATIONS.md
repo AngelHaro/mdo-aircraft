@@ -158,7 +158,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35); rest new |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); rest new |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | new |
 | 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
 
@@ -421,11 +421,15 @@ calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `pred
 files with `_stage2` (stage 2, knobs of `config/calibration/neo.yaml`, #97); contract and results
 in `docs/knowledge/spec/2.11-question1.md`. `python -m mdo.aircraft.question1 --fit-leap-tsfc`
 writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 in
-`docs/knowledge/spec/2.11-question2.md` (#35), built by #36.
+`docs/knowledge/spec/2.11-question2.md` (#35);
+`q2_bpr/run.py [--out DIR] [--only {optimum,bpr,sensitivities,all}]` calls
+`mdo.aircraft.question2` and writes `optimum.json` (with the G4 verdict),
+`clearance_sweep.json`, `clearance_value.png`, `bpr_sweep.json`, `bpr_trade.png` and
+`sensitivities.json` (#36).
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
-**Source and status.** Question 1, prediction half: built (#32). The rest is new. Formulation in
+**Source and status.** Question 1 (#32, #33, #97) and question 2 (#36): built. The rest is new. Formulation in
 primer Table 11.
 
 ### OpenMDAO check

@@ -538,3 +538,76 @@ def test_k_tsfc_leap_only_scales_leap():
         for k in (base, scaled)
     ]
     assert ceo[0] == ceo[1]
+
+
+def test_build_defaults_unchanged():
+    """#36 P1: without the new arguments the neo problem is the one of #29.
+
+    Range of the provisional neo at point A: 1 396 NM, recorded in ``2.10-model.md`` by #29.
+    """
+    problem = _build("neo", "A")
+    assert problem.name == "a320neo_fixed_A"
+    assert problem.design_variables == ()
+    assert problem.constraints == ()
+    assert set(problem.parameters) == {*DESIGN_VARIABLES, "thrust_toc_n"}
+    assert problem.parameters["bpr"] == 11.0
+    assert problem.parameters["thrust_toc_n"] == toc_thrust_n("leap_1a26", REFERENCE_DIR)
+    assert len(problem.disciplines) == 7
+    range_nm = solve_aircraft(problem).values["range_m"] / 1852.0
+    assert range_nm == pytest.approx(1396.0, abs=0.5)
+
+
+def test_thrust_toc_design_variable():
+    """#36 P1: the TOC thrust is the last design variable, not a parameter, and it acts."""
+    leap_n = toc_thrust_n("leap_1a26", REFERENCE_DIR)
+    bounds_n = (0.85 * leap_n, 1.25 * leap_n)
+    problem = _build("neo", "design", design_variables=["bpr"], thrust_toc_bounds_n=bounds_n)
+    assert [dv.name for dv in problem.design_variables] == ["bpr", "thrust_toc_n"]
+    thrust = problem.design_variables[-1]
+    assert (thrust.lower, thrust.upper, thrust.initial) == (*bounds_n, leap_n)
+    assert thrust.ref is None
+    assert problem.variables["thrust_toc_n"].ref == 2.5e4
+    assert "thrust_toc_n" not in problem.parameters
+    # At the LEAP thrust: the state of the parameter problem. Rated thrusts are linear in the
+    # sizing flow (#20), so +10 % TOC thrust gives +10 % static take-off thrust.
+    fixed = solve_aircraft(_build("neo", "design")).values
+    same = solve_aircraft(problem).values
+    assert same["trip_fuel_kg"] == pytest.approx(fixed["trip_fuel_kg"], rel=1e-12)
+    larger = solve_aircraft(problem, {"bpr": 11.0, "thrust_toc_n": 1.1 * leap_n}).values
+    ratio = larger["thrust_takeoff_static_n"] / same["thrust_takeoff_static_n"]
+    assert ratio == pytest.approx(1.1, rel=1e-6)
+
+
+def test_fixed_values():
+    """#36 P1: a fixed BPR gives the state of the same BPR as a design variable."""
+    problem = _build("neo", "design", fixed_values={"bpr": 9.0})
+    assert problem.design_variables == ()
+    assert problem.parameters["bpr"] == 9.0
+    free = _build("neo", "design", design_variables=["bpr"])
+    expected = solve_aircraft(free, {"bpr": 9.0}).values["trip_fuel_kg"]
+    actual = solve_aircraft(problem).values["trip_fuel_kg"]
+    assert actual == pytest.approx(expected, rel=1e-12)
+    at_11 = solve_aircraft(free).values["trip_fuel_kg"]
+    assert actual != pytest.approx(at_11, rel=1e-4)
+
+
+def test_new_argument_errors():
+    """#36 P1: negative controls of ``thrust_toc_bounds_n`` and ``fixed_values``."""
+    leap_n = toc_thrust_n("leap_1a26", REFERENCE_DIR)
+    for bounds_n, match in (
+        ((math.nan, 3e4), "must be finite"),
+        ((2e4, math.inf), "must be finite"),
+        ((0.0, 3e4), "0 < lower < upper"),
+        ((3e4, 2e4), "0 < lower < upper"),
+        ((2e4, 2e4), "0 < lower < upper"),
+        ((1.01 * leap_n, 1.2 * leap_n), "outside"),
+        ((0.8 * leap_n, 0.99 * leap_n), "outside"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            _build("neo", "A", thrust_toc_bounds_n=bounds_n)
+    with pytest.raises(ValueError, match="not in"):
+        _build("neo", "A", fixed_values={"thrust_toc_n": 2e4})
+    with pytest.raises(ValueError, match="are design variables"):
+        _build("neo", "A", design_variables=["bpr"], fixed_values={"bpr": 9.0})
+    with pytest.raises(ValueError, match="must be finite"):
+        _build("neo", "A", fixed_values={"bpr": math.inf})
