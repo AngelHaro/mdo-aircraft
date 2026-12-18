@@ -1,0 +1,14 @@
+source:
+  document: 'mdo.aircraft.question1.fit_leap_tsfc() (design: plans/97-q1-stage2-leap-tsfc.md, decisions/D-AH-20261218-1400-1-g3-gap-location.md
+    option B)'
+  commit: 49dddf9a4c3aff9f71bd51108f2e818ff17eebf2
+  read_on: 2026-12-18
+knobs:
+  k_tsfc_leap: 0.9599022994632835
+lido_ratio_residuals:
+  lido_ratio_JFK-ORD: 0.011238349683758697
+  lido_ratio_JFK-MCI: 0.002438986849969238
+  lido_ratio_JFK-DEN: -0.004623075385442932
+  lido_ratio_JFK-LAX: -0.00905426107852525
+mean_residual: 1.743993838232427e-11
+cruise_tsfc_ratio: 0.82426929330878
