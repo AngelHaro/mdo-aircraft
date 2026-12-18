@@ -1,10 +1,11 @@
-"""Question 1, neo prediction, against step spec #32 *Validation*.
+"""Question 1 against step specs #32 (neo prediction) and #33 (gain decomposition) *Validation*.
 
 Expected values are hand values of the design session (17 Dec 2026) from the Airbus AC charts and
 the Lido table, or definitions recomputed here from independent model runs. The predicted residuals
 are a measurement (``results/q1_validation/``) and are not asserted.
 """
 
+import itertools
 import math
 from pathlib import Path
 
@@ -14,7 +15,9 @@ import yaml
 from mdo.aircraft import question1 as q1
 from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.model import build_aircraft, solve_aircraft
+from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
 from mdo.aircraft.weights import CertificateWeights
+from mdo.core.problem import Problem
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "config" / "reference"
 CEO_YAML = REFERENCE_DIR.parent / "calibration" / "ceo.yaml"
@@ -212,3 +215,147 @@ def test_gate_g3_negative_controls(prediction):
     assert prediction.gate_g3_failures == q1.gate_g3_failures(
         prediction.chart_residuals, prediction.k_ratio_error_points
     )
+
+
+# --- Decomposition of the gain (#33) ---
+
+FACTOR_NAMES = ("tsfc", "nacelle_drag", "propulsion_weight")
+# Lido JFK-DEN as the A320-214 flies it (Aircraft Commerce 123, p. 34): 35 343 lb over 1 608 NM.
+DEN_PAYLOAD_KG = 35343.0 * KG_PER_LB
+DEN_RANGE_M = 1608.0 * 1852.0
+
+
+def _den_problem(variant):
+    return build_aircraft(
+        variant,
+        "fixed",
+        "design",
+        REFERENCE_DIR,
+        knobs=load_knobs(CEO_YAML),
+        design_payload_kg=DEN_PAYLOAD_KG,
+        design_range_m=DEN_RANGE_M,
+    )
+
+
+@pytest.fixture(scope="module")
+def decomposition():
+    """One decomposition for the whole module."""
+    return q1.decompose_gain(load_knobs(CEO_YAML), REFERENCE_DIR)
+
+
+@pytest.fixture(scope="module")
+def den_values():
+    """Converged outputs of both variants on JFK-DEN, solved here."""
+    return {v: solve_aircraft(_den_problem(v)).values for v in ("ceo", "neo")}
+
+
+def test_overridden_outputs(den_values):
+    problem = _den_problem("ceo")
+    propulsion = next(d for d in problem.disciplines if isinstance(d, PropulsionDiscipline))
+    inputs = {v.name: den_values["ceo"][v.name] for v in propulsion.inputs}
+    same = q1.OverriddenOutputs(propulsion, {})
+    assert (same.name, same.inputs, same.outputs) == (
+        propulsion.name,
+        propulsion.inputs,
+        propulsion.outputs,
+    )
+    plain = propulsion.evaluate(inputs)
+    assert same.evaluate(inputs) == pytest.approx(plain, rel=1e-15)
+    changed = q1.OverriddenOutputs(propulsion, {"fan_diameter_m": 2.0}).evaluate(inputs)
+    assert changed == {**plain, "fan_diameter_m": 2.0}
+    with pytest.raises(ValueError, match="fan_diameter"):
+        q1.OverriddenOutputs(propulsion, {"fan_diameter": 2.0})
+
+    # All 9 outputs swapped in the coupled model: the engine is the neo's, exactly.
+    names = [v.name for v in propulsion.outputs]
+    assert len(names) == 9
+    overrides = {name: float(den_values["neo"][name]) for name in names}
+    disciplines = [
+        q1.OverriddenOutputs(d, overrides) if d is propulsion else d for d in problem.disciplines
+    ]
+    hybrid = Problem(
+        disciplines, (), problem.objective, parameters=problem.parameters, name="all_outputs"
+    )
+    values = solve_aircraft(hybrid).values
+    assert {name: values[name] for name in names} == overrides
+
+
+def test_tsfc_only(den_values):
+    """Only the TSFC moves: same empty weight, less fuel; trip fuel by Breguet (primer eq. 2)."""
+    ceo, hybrid = (
+        q1.hybrid_state(factors, load_knobs(CEO_YAML), REFERENCE_DIR) for factors in ((), ("tsfc",))
+    )
+    assert ceo["trip_fuel_kg"] == pytest.approx(den_values["ceo"]["trip_fuel_kg"], rel=REL_MDA)
+    assert hybrid["tsfc_cruise_kg_ns"] == float(den_values["neo"]["tsfc_cruise_kg_ns"])
+    assert hybrid["tsfc_cruise_kg_ns"] < ceo["tsfc_cruise_kg_ns"]
+    assert hybrid["oew_kg"] == ceo["oew_kg"]
+    # Trip fuel / LW + 1 = exp(R/K) / F at both states, with the same F.
+    trip_fraction = [
+        math.exp(DEN_RANGE_M / s["range_parameter_m"])
+        / (1.0 + s["trip_fuel_kg"] / s["landing_weight_kg"])
+        for s in (ceo, hybrid)
+    ]
+    assert trip_fraction[1] == pytest.approx(trip_fraction[0], rel=REL_MDA)
+    assert hybrid["trip_fuel_kg"] < ceo["trip_fuel_kg"]
+    with pytest.raises(ValueError, match="drag"):
+        q1.hybrid_state(("tsfc", "drag"), load_knobs(CEO_YAML), REFERENCE_DIR)
+
+
+def test_subset_keys(decomposition, den_values):
+    assert tuple(q1.FACTORS) == FACTOR_NAMES
+    assert decomposition.mission.payload_kg == pytest.approx(DEN_PAYLOAD_KG, rel=1e-12)
+    assert decomposition.mission.range_m == pytest.approx(DEN_RANGE_M, rel=1e-12)
+    trip_kg = decomposition.trip_fuel_kg
+    subsets = {
+        "+".join(sorted(subset))
+        for size in range(4)
+        for subset in itertools.combinations(FACTOR_NAMES, size)
+    }
+    assert len(subsets) == 8
+    assert set(trip_kg) == subsets | {"ceo", "neo", "hybrid_all"}
+    assert trip_kg[""] == trip_kg["ceo"]
+    assert trip_kg["nacelle_drag+propulsion_weight+tsfc"] == trip_kg["hybrid_all"]
+    for variant in ("ceo", "neo"):
+        expected_kg = den_values[variant]["trip_fuel_kg"]
+        assert trip_kg[variant] == pytest.approx(expected_kg, rel=REL_MDA)
+    for factor in FACTOR_NAMES:
+        expected = 100.0 * (trip_kg[factor] - trip_kg["ceo"]) / trip_kg["ceo"]
+        assert decomposition.one_at_a_time_points[factor] == pytest.approx(expected, abs=1e-12)
+    # Better TSFC saves fuel; a larger nacelle and a heavier engine cost fuel.
+    assert trip_kg["tsfc"] < trip_kg["ceo"] < trip_kg["nacelle_drag"]
+    assert trip_kg["ceo"] < trip_kg["propulsion_weight"]
+
+
+def test_shapley_sums_to_total(decomposition):
+    trip_kg = decomposition.trip_fuel_kg
+    total = 100.0 * (trip_kg["neo"] / trip_kg["ceo"] - 1.0)
+    assert decomposition.total_points == pytest.approx(total, abs=1e-12)
+    assert set(decomposition.shapley_points) == set(FACTOR_NAMES)
+    terms = sum(decomposition.shapley_points.values()) + decomposition.nacelle_proportions_points
+    assert terms == pytest.approx(total, abs=1e-9)
+
+
+def test_shapley_analytic_oracle():
+    """Closed forms that follow from the axioms of Shapley (1953); no model involved."""
+    added = {"a": -14.0, "b": 1.5, "c": 0.8}
+    additive = {
+        "+".join(sorted(subset)): 100.0 + sum(added[f] for f in subset)
+        for size in range(4)
+        for subset in itertools.combinations(added, size)
+    }
+    assert q1.shapley_points(additive, tuple(added)) == pytest.approx(added, abs=1e-12)
+    x, y = -0.14, 0.015
+    product = {
+        "": 100.0,
+        "tsfc": 100.0 * (1.0 + x),
+        "weight": 100.0 * (1.0 + y),
+        "tsfc+weight": 100.0 * (1.0 + x) * (1.0 + y),
+    }
+    expected = {"tsfc": 100.0 * (x + x * y / 2.0), "weight": 100.0 * (y + x * y / 2.0)}
+    assert q1.shapley_points(product, ("tsfc", "weight")) == pytest.approx(expected, abs=1e-12)
+    # Limit case: nothing swapped changes anything -> every term 0.
+    flat = dict.fromkeys(product, 123.0)
+    assert q1.shapley_points(flat, ("tsfc", "weight")) == {"tsfc": 0.0, "weight": 0.0}
+    del product["weight"]
+    with pytest.raises(KeyError, match="weight"):
+        q1.shapley_points(product, ("tsfc", "weight"))
