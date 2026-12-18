@@ -172,3 +172,20 @@ def test_cfm56_point_standalone():
     assert outputs["thrust_max_climb_cruise_n"] == pytest.approx(toc_n, rel=1e-9)
     assert outputs["engine_weight_kg"] == pytest.approx(2454.8, rel=1e-9)
     assert toc_n == pytest.approx(25043.49, rel=1e-7)
+
+
+def test_k_tsfc_scales_tsfc_only(leap_discipline):
+    """Installed TSFC = cycle TSFC x k_tsfc (definition, round-off 1e-12); the rest is equal."""
+    base = leap_discipline.evaluate(LEAP_POINT)
+    installed = PropulsionDiscipline("leap_1a26", ENGINES_YAML, k_tsfc=1.15).evaluate(LEAP_POINT)
+    assert installed.pop("tsfc_cruise_kg_ns") == pytest.approx(
+        1.15 * base.pop("tsfc_cruise_kg_ns"), rel=1e-12
+    )
+    assert installed == base  # same evaluation, exact by construction
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+def test_k_tsfc_rejects_non_positive(bad):
+    """k_tsfc <= 0 or not finite is rejected."""
+    with pytest.raises(ValueError, match="k_tsfc must be positive"):
+        PropulsionDiscipline("leap_1a26", ENGINES_YAML, k_tsfc=bad)

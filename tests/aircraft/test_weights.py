@@ -15,6 +15,7 @@ from mdo.aircraft.geometry import AirframeIdentity, wing
 from mdo.aircraft.weights import (
     N_LIM_MAX,
     N_LIM_MIN,
+    CertificateWeights,
     WeightsDiscipline,
     WingWeightReference,
     limit_load_factor,
@@ -373,3 +374,22 @@ def test_discipline_invalid_construction_raises():
     # Controls: the same arguments with the one fault removed construct.
     WeightsDiscipline("fixed", REFERENCE_DIR, W_REST_KG, variant="neo")
     WeightsDiscipline("remodelled", REFERENCE_DIR, W_REST_KG, prop_weight_ref_kg=7000.0)
+
+
+def test_certificate_override(identity_tree):
+    """Given weights replace the certificate ones; OEW does not move; misuse is rejected."""
+    given = CertificateWeights(mtow_kg=73500.0, mlw_kg=66000.0, mzfw_kg=60915.935)
+    base = WeightsDiscipline("fixed", REFERENCE_DIR, W_REST_KG).evaluate(_point(identity_tree))
+    out = WeightsDiscipline("fixed", REFERENCE_DIR, W_REST_KG, certificate=given).evaluate(
+        _point(identity_tree)
+    )
+    assert (out["mtow_kg"], out["mlw_kg"], out["mzfw_kg"]) == (73500.0, 66000.0, 60915.935)
+    assert out["oew_kg"] == base["oew_kg"]
+    with pytest.raises(ValueError, match="only for the fixed mode"):
+        WeightsDiscipline(
+            "remodelled", REFERENCE_DIR, W_REST_KG, prop_weight_ref_kg=7000.0, certificate=given
+        )
+    for field in ("mtow_kg", "mlw_kg", "mzfw_kg"):
+        bad = dataclasses.replace(given, **{field: 0.0})
+        with pytest.raises(ValueError, match=f"certificate.{field}"):
+            WeightsDiscipline("fixed", REFERENCE_DIR, W_REST_KG, certificate=bad)

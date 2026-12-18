@@ -7,8 +7,10 @@ Derivatives are left to finite differences in the core (the chain contains a gol
 search).
 """
 
+import math
 import os
 from collections.abc import Mapping
+from dataclasses import dataclass
 
 from mdo.aircraft.geometry import EngineName
 from mdo.aircraft.propulsion.engine import (
@@ -56,6 +58,13 @@ _OUTPUTS: tuple[Variable, ...] = (
 )
 
 
+@dataclass(frozen=True)
+class InstalledCalibration(PropulsionCalibration):
+    """Engine calibration plus the installed over cycle cruise TSFC factor of the discipline."""
+
+    k_tsfc: float
+
+
 class PropulsionDiscipline(Discipline):
     """One engine: inputs BPR, TOC thrust and flight conditions; outputs TSFC, size and thrusts.
 
@@ -71,27 +80,36 @@ class PropulsionDiscipline(Discipline):
         Technology and weight factor of the engine.
     engines_path : str or os.PathLike
         Path of ``engines.yaml``.
+    k_tsfc : float
+        Installed over cycle cruise TSFC (``2.10-calibration.md``, block 2): multiplies
+        ``tsfc_cruise_kg_ns`` only.
     name : str or None
         Discipline name; default: the class name.
 
     Raises
     ------
     ValueError
-        ``engine`` is not one of :data:`mdo.aircraft.geometry.EngineName`, or the calibration
-        fails.
+        ``engine`` is not one of :data:`mdo.aircraft.geometry.EngineName`, the calibration
+        fails, or ``k_tsfc`` is not finite or not positive.
     """
 
     def __init__(
         self,
         engine: EngineName,
         engines_path: str | os.PathLike[str],
+        k_tsfc: float = 1.0,
         name: str | None = None,
     ) -> None:
         super().__init__(name)
+        if not (math.isfinite(k_tsfc) and k_tsfc > 0.0):
+            raise ValueError(f"k_tsfc must be positive and finite, got {k_tsfc!r}")
         engines = load(engines_path)
         self.engine: EngineData = EngineData.from_reference(engines, engine)
         self.sizing: SizingCondition = SizingCondition.from_reference(engines)
-        self.calibration: PropulsionCalibration = calibrate_propulsion(engines)
+        calibration = calibrate_propulsion(engines)
+        self.calibration: InstalledCalibration = InstalledCalibration(
+            **vars(calibration), k_tsfc=float(k_tsfc)
+        )
 
     @property
     def inputs(self) -> tuple[Variable, ...]:
@@ -104,7 +122,7 @@ class PropulsionDiscipline(Discipline):
         return _OUTPUTS
 
     def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
-        """Return the outputs of :func:`size_engine` at ``inputs``."""
+        """Return the outputs of :func:`size_engine` at ``inputs``, TSFC times ``k_tsfc``."""
         sized = size_engine(
             float(inputs["bpr"]),
             float(inputs["thrust_toc_n"]),
@@ -115,4 +133,6 @@ class PropulsionDiscipline(Discipline):
             self.sizing,
             self.calibration,
         )
-        return {name: getattr(sized, field) for name, field in _OUTPUT_FIELDS.items()}
+        outputs = {name: getattr(sized, field) for name, field in _OUTPUT_FIELDS.items()}
+        outputs["tsfc_cruise_kg_ns"] *= self.calibration.k_tsfc
+        return outputs
