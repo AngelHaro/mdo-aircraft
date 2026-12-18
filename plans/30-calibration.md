@@ -3,7 +3,7 @@
 Implementation: S5 · Issue: #30 · Branch: created by the queue
 Type: code
 Smoke: `.venv\Scripts\python -c "from mdo.aircraft.calibration import m_star_for_mdd, sharklet_ratio; print(m_star_for_mdd(), sharklet_ratio())"`
-Status: queued
+Status: done
 
 ## Goal
 The ceo calibration of `docs/knowledge/spec/2.10-calibration.md` (#28): a `calibrate()` that fixes
