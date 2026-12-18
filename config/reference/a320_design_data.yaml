@@ -169,8 +169,9 @@ lido_flight_plans:
   # passenger, OEW 99 000 lb (A320-214) and 101 400 lb (A320-251N). Lists in route order JFK-ORD,
   # JFK-MCI, JFK-DEN, JFK-LAX; ESAD = equivalent still-air distance. Stored for #28 (second ceo
   # target) and question 1; no model of these flight plans exists (#25).
-  # a320_251n rows are validation data for question 1 only, never a calibration target
-  # (blueprint decision 13).
+  # a320_251n rows: never a target of the ceo calibration (blueprint decision 13); since #97 they
+  # are the only data of the question-1 stage-2 knob k_tsfc_leap (config/calibration/neo.yaml),
+  # decision 13 as amended on 18 Dec 2026.
   source:
     document: "Aircraft Commerce no. 123 (2019), A320 family flight operations analysis, fuel-burn table"
     read_on: 2026-12-17
