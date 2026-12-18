@@ -103,6 +103,13 @@ N_STARTS: int = 10
 SEED: int = 0
 """Seed of the hypercube."""
 
+BEST_TIE_REL: float = 1e-9
+"""Relative trip-fuel band inside which converged starts are one optimum (see :func:`best_start`).
+
+Ten starts of one case land 1e-11 apart in trip fuel, so the lowest is chosen by the last digits
+of the platform's arithmetic; 1e-9 is a hundred times that noise and far below any physical
+difference (7 microgrammes on 7 t)."""
+
 G4_OBJECTIVE_SPREAD: float = 0.005
 """Largest max / min - 1 of the trip fuels of the starts."""
 
@@ -155,7 +162,7 @@ class Q2Run:
     """Multistart of question 2 at one clearance limit.
 
     ``starts`` in multistart order (a start whose MDA fails at the start point is skipped);
-    ``best`` the lowest trip fuel among the converged ones; ``fd_step`` the finite-difference
+    ``best`` the converged start chosen by :func:`best_start`; ``fd_step`` the finite-difference
     step of the run, as a fraction of each variable range.
     """
 
@@ -417,9 +424,40 @@ def optimise(
     return Q2Run(
         h_min_m=h_min_m,
         starts=starts,
-        best=min(converged, key=lambda point: point.trip_fuel_kg),
+        best=best_start(converged),
         fd_step=driver.step_study.chosen,
     )
+
+
+def best_start(converged: Sequence[Q2Point]) -> Q2Point:
+    """Return the best of the converged starts of one multistart.
+
+    The starts whose trip fuel is within :data:`BEST_TIE_REL` (relative) of the lowest are the
+    same optimum; among them the one with the smallest KKT residual is kept, the first on a tie.
+    Its multipliers, and so its sensitivities, are the most accurate: across the ten starts of
+    the stage-1 case the ceiling sensitivity spreads 4e-6 between starts with residuals near
+    5e-7 but 1e-7 between those below 1e-8. Picking the lowest fuel alone made the choice, and
+    the committed sensitivity, depend on the platform (CI on Linux against Windows).
+
+    Parameters
+    ----------
+    converged : Sequence[Q2Point]
+        Converged starts, in multistart order; not empty.
+
+    Returns
+    -------
+    Q2Point
+
+    Raises
+    ------
+    ValueError
+        ``converged`` is empty.
+    """
+    if not converged:
+        raise ValueError("best_start needs at least one converged start")
+    lowest_kg = min(point.trip_fuel_kg for point in converged)
+    tied = [point for point in converged if point.trip_fuel_kg <= lowest_kg * (1.0 + BEST_TIE_REL)]
+    return min(tied, key=lambda point: point.kkt_residual)
 
 
 def _analysis(problem: Problem, bpr: float, thrust_toc_n: float) -> Q2Point:

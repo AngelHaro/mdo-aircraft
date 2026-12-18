@@ -23,6 +23,7 @@ from mdo.aircraft.question2 import (
     SWEEP_BPRS,
     EnvelopeCheck,
     Q2Point,
+    best_start,
     bpr_sweep,
     clearance_sweep,
     envelope_checks,
@@ -173,7 +174,24 @@ def test_multistart_base(base):
         assert start.trip_fuel_kg == pytest.approx(7380.35, abs=0.5), i
         assert start.bpr == pytest.approx(10.790, abs=0.01), i
     assert base.best in base.starts
-    assert base.best.trip_fuel_kg == min(start.trip_fuel_kg for start in base.starts)
+    assert base.best is best_start(base.starts)
+
+
+def test_best_start_tie_break(base):
+    """Starts tied in fuel (1e-9) are one optimum: the smallest KKT residual is kept.
+
+    Not the lowest last digit of fuel, so the reported multipliers do not depend on the platform.
+    """
+    point = base.best
+    noisy = dataclasses.replace(point, trip_fuel_kg=7000.0, kkt_residual=5e-7)
+    clean = dataclasses.replace(point, trip_fuel_kg=7000.0 * (1 + 5e-10), kkt_residual=1e-9)
+    worse = dataclasses.replace(point, trip_fuel_kg=7000.0 * (1 + 1e-6), kkt_residual=1e-12)
+    assert best_start([noisy, clean, worse]) is clean  # tie: residual decides
+    assert best_start([worse, noisy]) is noisy  # a real fuel difference still decides
+    twin = dataclasses.replace(clean)
+    assert best_start([clean, twin]) is clean  # equal residuals: the first
+    with pytest.raises(ValueError, match="at least one"):
+        best_start([])
 
 
 def test_neo_reference(knobs, base):
