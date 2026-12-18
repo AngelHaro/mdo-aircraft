@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft, toc_thrust_n
 from mdo.aircraft.question1 import Mission, decomposition_mission
 from mdo.core.drivers import MDF, DriverOptions, multistart
+from mdo.core.errors import MDANotConverged
 from mdo.core.mda import GaussSeidel
 from mdo.core.problem import Problem
 from mdo.core.result import OptResult
@@ -45,6 +46,12 @@ THRUST_TOC_BOUNDS: tuple[float, float] = (0.85, 1.25)
 
 BPR_BOUNDS: tuple[float, float] = (5.7, 12.0)
 """Class-B bounds of the bypass ratio (``a320_identity.yaml`` ``class_b.bpr.bounds_nd``)."""
+
+SWEEP_BPRS: tuple[float, ...] = tuple(round(5.7 + 0.3 * i, 1) for i in range(22))
+"""Bypass ratios of the sweeps: 5.7, 6.0, ..., 12.0."""
+
+STAGE_LENGTHS_NM: tuple[float, ...] = (800.0, 2500.0)
+"""Stage lengths of the secondary study, NM."""
 
 NEO_BPR: float = 11.0
 """Bypass ratio of the LEAP-1A26 (``a320_identity.yaml`` ``class_b.bpr.neo_nd``)."""
@@ -498,6 +505,77 @@ def envelope_checks(sweep: Sequence[Q2Point]) -> tuple[EnvelopeCheck, ...]:
             )
         )
     return tuple(checks)
+
+
+def _failed_point(bpr: float, error: MDANotConverged) -> Q2Point:
+    """Record a bypass ratio whose MDA does not converge: every number nan but the BPR."""
+    return Q2Point(
+        h_min_m=math.nan,
+        bpr=bpr,
+        thrust_toc_n=math.nan,
+        trip_fuel_kg=math.nan,
+        converged=False,
+        kkt_residual=math.nan,
+        active=(),
+        sensitivities={},
+        outputs=dict.fromkeys(REPORTED_OUTPUTS, math.nan),
+        message=str(error),
+    )
+
+
+def bpr_sweep(
+    knobs: ModelKnobs,
+    fd_step: float,
+    bprs: Sequence[float] = SWEEP_BPRS,
+    mission: Mission | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> tuple[Q2Point, ...]:
+    """Return the rubber engine at each fixed bypass ratio: only its TOC thrust is optimised.
+
+    The clearance is not constrained, only reported. A bypass ratio whose MDA fails at the LEAP
+    thrust is recorded with ``converged`` False, nan numbers and the error as ``message``.
+
+    Parameters
+    ----------
+    knobs, mission, reference_dir
+        As :func:`question2_problem`.
+    fd_step : float
+        Finite-difference step, as a fraction of the thrust range.
+    bprs : Sequence[float]
+        Bypass ratios, inside :data:`BPR_BOUNDS`.
+    """
+    x0 = {"thrust_toc_n": toc_thrust_n("leap_1a26", reference_dir)}
+    points = []
+    for bpr in bprs:
+        try:
+            point = resolve(knobs, math.nan, x0, fd_step, mission, bpr, reference_dir)
+        except MDANotConverged as error:  # at x0; a failure inside the run is a result
+            point = _failed_point(bpr, error)
+        points.append(point)
+    return tuple(points)
+
+
+def fixed_thrust_sweep(
+    knobs: ModelKnobs,
+    bprs: Sequence[float] = SWEEP_BPRS,
+    mission: Mission | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> tuple[Q2Point, ...]:
+    """Return the engine with the TOC thrust of the LEAP at each bypass ratio (plain MDA).
+
+    No constraint is imposed: the outputs show which ones the engine misses. An MDA that does not
+    converge is recorded as in :func:`bpr_sweep`. Parameters as :func:`bpr_sweep`.
+    """
+    problem = question2_problem(knobs, mission=mission, reference_dir=reference_dir)
+    leap_n = toc_thrust_n("leap_1a26", reference_dir)
+    points = []
+    for bpr in bprs:
+        try:
+            point = _analysis(problem, bpr, leap_n)
+        except MDANotConverged as error:
+            point = _failed_point(bpr, error)
+        points.append(point)
+    return tuple(points)
 
 
 def gate_g4_failures(run: Q2Run, checks: Sequence[EnvelopeCheck]) -> list[str]:

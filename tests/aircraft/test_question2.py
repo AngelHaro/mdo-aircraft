@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy
 import pytest
 
+from mdo.aircraft import question2
 from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.model import toc_thrust_n
 from mdo.aircraft.question2 import (
@@ -19,10 +20,13 @@ from mdo.aircraft.question2 import (
     N_STARTS,
     Q2_CONSTRAINTS,
     REPORTED_OUTPUTS,
+    SWEEP_BPRS,
     EnvelopeCheck,
     Q2Point,
+    bpr_sweep,
     clearance_sweep,
     envelope_checks,
+    fixed_thrust_sweep,
     gate_g4_failures,
     neo_reference,
     optimise,
@@ -320,3 +324,46 @@ def test_envelope_negative_control():
     assert envelope_checks(wrong)[1].relative_error == pytest.approx(0.02, rel=1e-6)
     wrong[2] = dataclasses.replace(points[2], sensitivities={})
     assert math.isnan(envelope_checks(wrong)[1].relative_error)
+
+
+def test_bpr_sweeps(knobs, base, monkeypatch):
+    """The grid minimum is beside the optimum, and the LEAP thrust at BPR 11 is the neo."""
+    assert (len(SWEEP_BPRS), SWEEP_BPRS[0], SWEEP_BPRS[-1]) == (22, 5.7, 12.0)
+    # Both ends and the grid around the optimum; the whole grid is in test_q2_run.py.
+    bprs = (SWEEP_BPRS[0], *(b for b in SWEEP_BPRS if 10.0 < b < 11.5), SWEEP_BPRS[-1])
+    rubber = bpr_sweep(knobs, base.fd_step, bprs, reference_dir=REFERENCE_DIR)
+    assert tuple(point.bpr for point in rubber) == bprs
+    for point in rubber:
+        print(
+            f"{point.bpr:.1f} {point.thrust_toc_n / LEAP_TOC_N:.4f} {point.trip_fuel_kg:.2f} "
+            f"{point.converged} {point.kkt_residual:.1e} {point.active} {point.message}"
+        )
+    converged = [point for point in rubber if point.converged]
+    lowest = min(converged, key=lambda point: point.trip_fuel_kg)
+    assert abs(lowest.bpr - base.best.bpr) <= 0.3  # one grid step
+    # The optimum with the BPR free is no worse than any grid point (clearance inactive there).
+    assert base.best.trip_fuel_kg <= lowest.trip_fuel_kg * (1.0 + 1e-9)
+    assert all(math.isnan(point.h_min_m) and CLEARANCE not in point.active for point in rubber)
+
+    neo = neo_reference(knobs, base.fd_step, reference_dir=REFERENCE_DIR).as_built
+    (at_11,) = fixed_thrust_sweep(knobs, bprs=(11.0,), reference_dir=REFERENCE_DIR)
+    assert at_11.trip_fuel_kg == pytest.approx(neo.trip_fuel_kg, rel=1e-6)
+    low, high = fixed_thrust_sweep(knobs, bprs=(8.0, 12.0), reference_dir=REFERENCE_DIR)
+    assert low.thrust_toc_n == high.thrust_toc_n == LEAP_TOC_N
+    # Cycle physics (primer §3): more bypass, larger fan and lower TSFC at the same thrust.
+    assert high.outputs["fan_diameter_m"] > low.outputs["fan_diameter_m"]
+    assert high.outputs["tsfc_cruise_kg_ns"] < low.outputs["tsfc_cruise_kg_ns"]
+
+    # A MDA that cannot converge is recorded, and the sweep goes on.
+    monkeypatch.setattr(question2, "_MDA_MAX_ITER", 1)
+    for failed in (
+        *bpr_sweep(knobs, base.fd_step, (9.0, 10.0), reference_dir=REFERENCE_DIR),
+        *fixed_thrust_sweep(knobs, (9.0, 10.0), reference_dir=REFERENCE_DIR),
+    ):
+        assert failed.bpr in (9.0, 10.0)
+        assert not failed.converged
+        assert math.isnan(failed.trip_fuel_kg)
+        assert math.isnan(failed.thrust_toc_n)
+        assert all(math.isnan(value) for value in failed.outputs.values())
+        assert (failed.active, failed.sensitivities) == ((), {})
+        assert "converge" in failed.message
