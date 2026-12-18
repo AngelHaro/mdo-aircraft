@@ -8,16 +8,18 @@ enters the fit.
 
 from __future__ import annotations
 
+import datetime
 import functools
 import math
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
 import numpy
+import yaml
 
 from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.aero.drag import drag_divergence_mach
@@ -35,12 +37,21 @@ from mdo.aircraft.model import (
     propulsion_group_weight_kg,
     solve_aircraft,
 )
-from mdo.aircraft.performance import buffet_margin_ratio, thrust_ceiling_ratio
+from mdo.aircraft.performance import (
+    SpeedsDiscipline,
+    buffet_margin_ratio,
+    climb_gradient,
+    landing_field_length_m,
+    low_speed_drag_coefficient,
+    takeoff_field_length_m,
+    thrust_ceiling_ratio,
+)
 from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
 from mdo.aircraft.weights import CertificateWeights, WingWeightReference
+from mdo.common.atmosphere import isa
 from mdo.common.constants import G0_M_S2
 from mdo.common.data import load
-from mdo.common.units import KG_PER_T, M_PER_FL
+from mdo.common.units import KG_PER_T, M_PER_FL, M_PER_FT
 from mdo.core.discipline import Discipline
 from mdo.core.problem import Problem
 from mdo.core.variables import Value
@@ -63,6 +74,10 @@ FENCE_CHARTS: Mapping[float, str] = MappingProxyType(
 )
 """Charts of the ceo with wingtip fences, by MTOW in t."""
 
+SECOND_SEGMENT_MIN: float = 0.024  # CS 25.121(b), twin
+TAKEOFF_FIT_RUNWAYS_FT: tuple[float, ...] = (4000.0, 5000.0, 6000.0, 7000.0)
+CLIMB_LIMITED_RUNWAY_FT: float = 10000.0  # 83.7 t on the AC curve (#28 block 4b)
+LANDING_FIT_WEIGHTS_T: tuple[float, ...] = (55.0, 60.0, 62.5, 65.0, 67.4, 70.0)
 GATE_G2_TOLERANCE: float = 0.03  # SPECIFICATIONS §7, gate G2
 
 CHART_TARGETS_G2: tuple[str, ...] = (
@@ -74,6 +89,23 @@ CHART_TARGETS_G2: tuple[str, ...] = (
 )
 """Residuals under gate G2: the fit chart (78 t) and the hold-out chart (73.5 t)."""
 
+_FITTED_KNOBS = (
+    "m_star",
+    "k_cd0",
+    "k_tsfc",
+    "k_short_segments",
+    "k_takeoff",
+    "v2_factor",
+    "k_landing",
+)
+_JACOBIAN_STEP = 1e-3  # in ln(knob)
+_V2_BRACKET = (1.13, 1.37)  # CS 25.107 minimum; C_L at V2 = 1.11, end of the flap correlation
+_V2_RTOL = 1e-12
+_V2_MAX_PASSES = 50
+_VALIDATION_ALTITUDES_KFT = (2, 4, 6, 8)
+_VALIDATION_RUNWAYS_FT = (5000.0, 6000.0)
+_VALIDATION_LANDING_WEIGHTS_T = (60.0, 65.0)
+_FT_PER_KFT = 1000.0
 _FIT_CHART_MTOW_T = 78.0  # 2.10-calibration.md, Roles of the data
 _HOLD_OUT_CHART_MTOW_T = 73.5
 _M_STAR_BRACKET = (1.15, 1.40)  # step spec #30, Interfaces
@@ -432,6 +464,58 @@ def cruise_off_point(
     )
 
 
+def second_segment_gradient(
+    knobs: ModelKnobs,
+    weight_kg: float,
+    v2_factor: float,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> float:
+    """One-engine-out second-segment gradient of the ceo at a take-off weight, ISA sea level.
+
+    From the converged state at point A, speeds and propulsion are alternated at ``weight_kg``
+    until ``mach_v2`` is stationary; then ``climb_gradient`` with the drag of the take-off
+    configuration, gear up (CS 25.121(b)).
+
+    Parameters
+    ----------
+    knobs : ModelKnobs
+    weight_kg : float
+        Take-off weight.
+    v2_factor : float
+        V2 / VS1g; used instead of ``knobs.v2_factor``.
+    reference_dir : str or os.PathLike
+
+    Returns
+    -------
+    float
+        Gradient as a fraction.
+
+    Raises
+    ------
+    ValueError
+        C_L at V2 below 1.1, outside the flap-drag correlation.
+    RuntimeError
+        ``mach_v2`` not stationary after 50 passes.
+    """
+    problem, state = _converged("ceo", "A", knobs, reference_dir)
+    speeds = SpeedsDiscipline(v2_factor)
+    propulsion = _discipline(problem, PropulsionDiscipline)
+    x = {**state, "mtow_kg": weight_kg}
+    for _ in range(_V2_MAX_PASSES):
+        previous = float(x["mach_v2"])
+        x.update(speeds.evaluate(x))
+        x.update(propulsion.evaluate(x))
+        if abs(float(x["mach_v2"]) - previous) < _V2_RTOL * previous:
+            break
+    else:
+        raise RuntimeError(f"mach_v2 not stationary after {_V2_MAX_PASSES} passes")
+    cl = float(x["cl_v2"])
+    cd = low_speed_drag_coefficient(
+        cl, float(x["cd0_low_speed"]), float(x["aspect_ratio"]), gear_down=False
+    )
+    return climb_gradient(float(x["thrust_v2_n"]), weight_kg, cl / cd)
+
+
 @dataclass(frozen=True)
 class CalibrationResult:
     """Calibrated knobs and the identifiability report of ``2.10-calibration.md``."""
@@ -625,10 +709,88 @@ def gate_g2_failures(
     return tuple(name for name in CHART_TARGETS_G2 if not abs(residuals[name]) <= tolerance)
 
 
+def _tabulated(curve: Any, x_name: str, y_name: str, x: float) -> float:
+    """Value of an AC curve at one of its tabulated points (no interpolation)."""
+    for x_i, y_i in zip(getattr(curve, x_name), getattr(curve, y_name), strict=True):
+        if math.isclose(x_i, x, rel_tol=1e-9):
+            return float(y_i)
+    raise KeyError(f"{x_name} = {x!r} is not in the curve")
+
+
+def _density_ratio(altitude_kft: int) -> float:
+    density_kg_m3 = isa(altitude_kft * _FT_PER_KFT * M_PER_FT).density_kg_m3
+    return float(density_kg_m3 / isa(0.0).density_kg_m3)
+
+
+def _takeoff_weight_kg(
+    runway_ft: float, altitude_kft: int, reference_dir: str | os.PathLike[str]
+) -> float:
+    """AC take-off weight limit of the ceo (CFM56, ISA) at a runway length and altitude."""
+    field = _reference(reference_dir, "a320_airbus_ac.yaml").field_performance
+    curve = getattr(field.takeoff_isa_ceo_cfm56, f"alt_{altitude_kft}kft")
+    return _tabulated(curve, "runway_length_m", "takeoff_weight_kg", runway_ft * M_PER_FT)
+
+
+def _takeoff_k(
+    state: Mapping[str, Value],
+    runway_ft: float,
+    altitude_kft: int,
+    reference_dir: str | os.PathLike[str],
+) -> float:
+    """k_takeoff that gives the AC runway length at the AC weight (the length is linear in k)."""
+    unit_length_m = takeoff_field_length_m(
+        _takeoff_weight_kg(runway_ft, altitude_kft, reference_dir),
+        float(state["wing_area_m2"]),
+        float(state["cl_max_takeoff"]),
+        _N_ENGINES * float(state["thrust_takeoff_static_n"]),
+        1.0,
+        _density_ratio(altitude_kft),
+    )
+    return runway_ft * M_PER_FT / unit_length_m
+
+
+def _landing_k(
+    state: Mapping[str, Value],
+    weight_t: float,
+    altitude_kft: int,
+    reference_dir: str | os.PathLike[str],
+) -> float:
+    """k_landing that gives the AC landing field length at the AC weight."""
+    field = _reference(reference_dir, "a320_airbus_ac.yaml").field_performance
+    curve = getattr(field.landing_isa_ceo_cfm56, f"alt_{altitude_kft}kft")
+    weight_kg = weight_t * KG_PER_T
+    unit_length_m = landing_field_length_m(
+        weight_kg,
+        float(state["wing_area_m2"]),
+        float(state["cl_max_landing"]),
+        1.0,
+        _density_ratio(altitude_kft),
+    )
+    return _tabulated(curve, "landing_weight_kg", "field_length_m", weight_kg) / unit_length_m
+
+
+def _takeoff_weight_residual(k_datum: float, k_takeoff: float) -> float:
+    """Model over AC weight at the same runway, minus 1: the length goes with k W**2."""
+    return math.sqrt(k_datum / k_takeoff) - 1.0
+
+
+def _relative_least_squares(estimates: Sequence[float]) -> float:
+    """Return the k that minimises sum (k / k_i - 1)**2: sum(1/k_i) / sum(1/k_i**2)."""
+    return sum(1.0 / k for k in estimates) / sum(1.0 / k**2 for k in estimates)
+
+
+def _climb_limit_residual(
+    knobs: ModelKnobs, v2_factor: float, reference_dir: str | os.PathLike[str]
+) -> float:
+    """Second-segment gradient at the climb-limited AC weight minus the CS 25.121(b) minimum."""
+    weight_kg = _takeoff_weight_kg(CLIMB_LIMITED_RUNWAY_FT, 0, reference_dir)
+    return second_segment_gradient(knobs, weight_kg, v2_factor, reference_dir) - SECOND_SEGMENT_MIN
+
+
 def _fit_residuals(
     knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
 ) -> dict[str, float]:
-    """Residual of every fit target at ``knobs``."""
+    """Residual of every fit target at ``knobs`` (relative; the climb gradient one, absolute)."""
     residuals = _chart_residuals(_FIT_CHART_MTOW_T, knobs, reference_dir)
     for name, (weight_kg, altitude_m) in _edge_points(reference_dir).items():
         point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
@@ -636,21 +798,101 @@ def _fit_residuals(
     for name, (weight_kg, altitude_m, flow_kg_s) in _fuel_flow_points(reference_dir).items():
         point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
         residuals[name] = point.fuel_flow_per_engine_kg_s / flow_kg_s - 1.0
+    state = _converged("ceo", "A", knobs, reference_dir)[1]
+    for runway_ft in TAKEOFF_FIT_RUNWAYS_FT:
+        residuals[f"takeoff_sl_{runway_ft:.0f}ft"] = _takeoff_weight_residual(
+            _takeoff_k(state, runway_ft, 0, reference_dir), knobs.k_takeoff
+        )
+    residuals[f"second_segment_{CLIMB_LIMITED_RUNWAY_FT:.0f}ft"] = _climb_limit_residual(
+        knobs, knobs.v2_factor, reference_dir
+    )
+    for weight_t in LANDING_FIT_WEIGHTS_T:
+        residuals[f"landing_sl_{weight_t:g}t"] = (
+            knobs.k_landing / _landing_k(state, weight_t, 0, reference_dir) - 1.0
+        )
     return residuals
+
+
+def _lido_residuals(knobs: ModelKnobs, reference_dir: str | os.PathLike[str]) -> dict[str, float]:
+    """Model trip-fuel over Lido block-fuel difference to the first route, minus 1.
+
+    The difference between routes cancels the taxi fuel. The model flies Lido's zero-fuel weight
+    over its equivalent still-air distance.
+    """
+    design_data = _reference(reference_dir, "a320_design_data.yaml")
+    plans = design_data.lido_flight_plans
+    lido = plans.a320_214
+    lido_oew_kg = float(design_data.operating_empty_weight.a320_214.oew_kg)
+    model_oew_kg = float(_converged("ceo", "A", knobs, reference_dir)[1]["oew_kg"])
+    trip_fuel_kg = []
+    for payload_kg, distance_m in zip(lido.payload_kg, lido.esad_m, strict=True):
+        problem = build_aircraft(
+            "ceo",
+            "fixed",
+            "design",
+            reference_dir=reference_dir,
+            knobs=knobs,
+            design_payload_kg=lido_oew_kg + payload_kg - model_oew_kg,
+            design_range_m=distance_m,
+        )
+        trip_fuel_kg.append(float(solve_aircraft(problem).values["trip_fuel_kg"]))
+    return {
+        f"lido_ceo_{plans.routes[i]}": (trip_fuel_kg[i] - trip_fuel_kg[0])
+        / (lido.block_fuel_kg[i] - lido.block_fuel_kg[0])
+        - 1.0
+        for i in range(1, len(plans.routes))
+    }
 
 
 def _validation(
     knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
 ) -> dict[str, float]:
     """Residual of every datum that no knob was fitted to."""
-    return _chart_residuals(_HOLD_OUT_CHART_MTOW_T, knobs, reference_dir)
+    checks = _chart_residuals(_HOLD_OUT_CHART_MTOW_T, knobs, reference_dir)
+    checks.update(_lido_residuals(knobs, reference_dir))
+    state = _converged("ceo", "A", knobs, reference_dir)[1]
+    checks["ceiling_ceo_point_A"] = float(state["thrust_ceiling_ratio"]) - 1.0
+    available = _reference(reference_dir, "a320_design_data.yaml").fcom_cruise_m78.available_point
+    weight_kg, altitude_m = float(available.weight_kg), float(available.altitude_m)
+    point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
+    checks[f"fcom_available_{weight_kg / KG_PER_T:.0f}t_fl{_flight_level(altitude_m)}"] = (
+        point.thrust_ceiling_ratio - 1.0
+    )
+    for altitude_kft in _VALIDATION_ALTITUDES_KFT:
+        for runway_ft in _VALIDATION_RUNWAYS_FT:
+            checks[f"takeoff_{altitude_kft}kft_{runway_ft:.0f}ft"] = _takeoff_weight_residual(
+                _takeoff_k(state, runway_ft, altitude_kft, reference_dir), knobs.k_takeoff
+            )
+    for altitude_kft in _VALIDATION_ALTITUDES_KFT:
+        for weight_t in _VALIDATION_LANDING_WEIGHTS_T:
+            checks[f"landing_{altitude_kft}kft_{weight_t:g}t"] = (
+                knobs.k_landing / _landing_k(state, weight_t, altitude_kft, reference_dir) - 1.0
+            )
+    vapp_mps = _reference(reference_dir, "a320_airbus_ac.yaml").final_approach_speed.ceo.vapp_mps
+    checks["vapp_ceo"] = float(state["approach_speed_mps"]) / float(vapp_mps) - 1.0
+    return checks
+
+
+def _jacobian(
+    knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
+) -> numpy.ndarray:
+    """d(fit residual) / d ln(knob) by central differences; no block is fitted again."""
+    columns = []
+    for name in _FITTED_KNOBS:
+        sides = []
+        for sign in (1.0, -1.0):
+            value = getattr(knobs, name) * math.exp(sign * _JACOBIAN_STEP)
+            moved = _fit_residuals(replace(knobs, **{name: value}), fence_drag, reference_dir)
+            sides.append(numpy.array(list(moved.values())))
+        columns.append((sides[0] - sides[1]) / (2.0 * _JACOBIAN_STEP))
+    return numpy.column_stack(columns)
 
 
 def calibrate(reference_dir: str | os.PathLike[str] = "config/reference") -> CalibrationResult:
     """Fix the knobs on the A320ceo, block by block in the order of ``2.10-calibration.md``.
 
-    Each block uses only the knobs fixed before it. Then every residual is evaluated at the final
-    knobs. Takes a few minutes.
+    Each block uses only the knobs fixed before it. Then every fit and validation residual and the
+    sensitivity matrix are evaluated at the final knobs. Takes a few minutes.
 
     Parameters
     ----------
@@ -680,19 +922,111 @@ def calibrate(reference_dir: str | os.PathLike[str] = "config/reference") -> Cal
     knobs = replace(knobs, k_tsfc=_mean(estimates["k_tsfc"]))
     estimates["k_short_segments"] = (_fit_k_short_segments(knobs, reference_dir),)
     knobs = replace(knobs, k_short_segments=estimates["k_short_segments"][0])
+    state = _converged("ceo", "A", knobs, reference_dir)[1]
+    estimates["k_takeoff"] = tuple(
+        _takeoff_k(state, runway_ft, 0, reference_dir) for runway_ft in TAKEOFF_FIT_RUNWAYS_FT
+    )
+    knobs = replace(knobs, k_takeoff=_relative_least_squares(estimates["k_takeoff"]))
+    climb_residual = functools.partial(_climb_limit_residual, knobs, reference_dir=reference_dir)
+    estimates["v2_factor"] = (_bisect(climb_residual, *_V2_BRACKET, _KNOB_XTOL, "v2_factor"),)
+    knobs = replace(knobs, v2_factor=estimates["v2_factor"][0])
+    estimates["k_landing"] = tuple(
+        _landing_k(state, weight_t, 0, reference_dir) for weight_t in LANDING_FIT_WEIGHTS_T
+    )
+    knobs = replace(knobs, k_landing=_relative_least_squares(estimates["k_landing"]))
 
     fit_residuals = _fit_residuals(knobs, fence_drag, reference_dir)
     validation = _validation(knobs, fence_drag, reference_dir)
+    jacobian = _jacobian(knobs, fence_drag, reference_dir)
+    singular_values = tuple(float(s) for s in numpy.linalg.svd(jacobian, compute_uv=False))
     return CalibrationResult(
         knobs=knobs,
         estimates=MappingProxyType(estimates),
         fit_residuals=MappingProxyType(fit_residuals),
         validation=MappingProxyType(validation),
         sharklet_ratio=fence_drag,
-        jacobian_targets=(),
-        jacobian_knobs=(),
-        jacobian=numpy.empty((0, 0)),
-        singular_values=(),
-        condition_number=math.nan,
+        jacobian_targets=tuple(fit_residuals),
+        jacobian_knobs=_FITTED_KNOBS,
+        jacobian=jacobian,
+        singular_values=singular_values,
+        condition_number=singular_values[0] / singular_values[-1],
         gate_g2=gate_g2_failures({**fit_residuals, **validation}) == (),
     )
+
+
+def write_calibration(
+    result: CalibrationResult,
+    path: str | os.PathLike[str] = "config/calibration/ceo.yaml",
+    commit: str = "unknown",
+) -> None:
+    """Write the calibration as YAML, with its source, commit and date.
+
+    Parameters
+    ----------
+    result : CalibrationResult
+    path : str or os.PathLike
+        The file; its directory is created if missing.
+    commit : str
+        Git SHA of the tree that produced ``result``.
+    """
+    tree = {
+        "source": {
+            "document": "mdo.aircraft.calibration.calibrate() "
+            "(design: docs/knowledge/spec/2.10-calibration.md, #28)",
+            "commit": commit,
+            "read_on": datetime.date.today(),
+        },
+        "knobs": asdict(result.knobs),
+        "estimates": {name: list(values) for name, values in result.estimates.items()},
+        "sharklet_ratio": result.sharklet_ratio,
+        "fit_residuals": dict(result.fit_residuals),
+        "validation": dict(result.validation),
+        "gate_g2": result.gate_g2,
+        "sensitivity": {
+            "targets": list(result.jacobian_targets),
+            "knobs": list(result.jacobian_knobs),
+            "jacobian": result.jacobian.tolist(),
+            "singular_values": list(result.singular_values),
+            "condition_number": result.condition_number,
+        },
+    }
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as stream:
+        yaml.safe_dump(tree, stream, sort_keys=False, width=100)
+
+
+def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> ModelKnobs:
+    """Read the calibrated knobs written by :func:`write_calibration`.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+
+    Returns
+    -------
+    ModelKnobs
+
+    Raises
+    ------
+    ValueError
+        No ``knobs`` mapping, or a missing, unknown or repeated knob name.
+    """
+    text = Path(path).read_text(encoding="utf-8")
+    tree = yaml.safe_load(text)
+    if not isinstance(tree, dict) or not isinstance(tree.get("knobs"), dict):
+        raise ValueError(f"{os.fspath(path)}: no 'knobs' mapping")
+    # safe_load silently keeps the last of two equal keys: the composed nodes show both.
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    names = [
+        name.value for key, block in root.value if key.value == "knobs" for name, _ in block.value
+    ]
+    expected = {field.name for field in fields(ModelKnobs)}
+    missing, unknown = expected - set(names), set(names) - expected
+    repeated = {name for name in names if names.count(name) > 1}
+    if missing or unknown or repeated:
+        raise ValueError(
+            f"{os.fspath(path)}: knobs missing {sorted(missing)}, unknown {sorted(unknown)}, "
+            f"repeated {sorted(repeated)}"
+        )
+    return ModelKnobs(**{name: float(value) for name, value in tree["knobs"].items()})
