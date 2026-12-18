@@ -512,7 +512,9 @@ def test_written_calibration_format(result):
     assert list(tree["source"]) == ["document", "commit", "read_on"]
     assert re.fullmatch(r"[0-9a-f]{40}", tree["source"]["commit"])
     assert isinstance(tree["source"]["read_on"], datetime.date)
-    assert list(tree["knobs"]) == [field.name for field in dataclasses.fields(ModelKnobs)]
+    assert list(tree["knobs"]) == [
+        field.name for field in dataclasses.fields(ModelKnobs) if field.name not in cal.NEO_KNOBS
+    ]
     assert tree["gate_g2"] is True
     assert tree["sharklet_ratio"] == pytest.approx(result.sharklet_ratio, rel=1e-12)
     for section in ("estimates", "fit_residuals", "validation"):
@@ -565,3 +567,34 @@ def test_grid_calibrated():
     print(f"\ngrid: {len(iterations)} converged; iterations: points {histogram}")
     assert failures == [], "\n".join(failures)
     assert len(iterations) == 282
+
+
+def test_load_knobs_neo(tmp_path):
+    """#97 P1: the ceo file gives k_tsfc_leap = 1; the neo file sets it and nothing else."""
+    ceo = cal.load_knobs()
+    assert ceo.k_tsfc_leap == 1.0
+    assert "k_tsfc_leap" not in Path("config/calibration/ceo.yaml").read_text(encoding="utf-8")
+    neo = tmp_path / "neo.yaml"
+    neo.write_text("knobs:\n  k_tsfc_leap: 0.96\n", encoding="utf-8")
+    assert cal.load_knobs(neo_path=neo) == dataclasses.replace(ceo, k_tsfc_leap=0.96)
+    # The ceo writer never writes the neo knob, so its round trip still holds.
+    path = tmp_path / "ceo.yaml"
+    cal.write_calibration(_any_result(), path, commit="abc")
+    assert "k_tsfc_leap" not in path.read_text(encoding="utf-8")
+
+
+def test_load_knobs_neo_errors(tmp_path):
+    """#97 P1: the neo file must hold exactly {k_tsfc_leap: finite number > 0}."""
+    neo = tmp_path / "neo.yaml"
+    for text in (
+        "knobs:\n  k_tsfc_leap: 0.0\n",
+        "knobs:\n  k_tsfc_leap: -0.9\n",
+        "knobs:\n  k_tsfc_leap: .nan\n",
+        "knobs:\n  k_tsfc_leap: true\n",
+        "knobs:\n  k_tsfc_leap: 0.96\n  k_cd0: 1.0\n",
+        "knobs: {}\n",
+        "k_tsfc_leap: 0.96\n",
+    ):
+        neo.write_text(text, encoding="utf-8")
+        with pytest.raises(ValueError, match="must be exactly"):
+            cal.load_knobs(neo_path=neo)

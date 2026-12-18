@@ -59,6 +59,9 @@ from mdo.core.variables import Value
 ChartKey = tuple[Variant, float]
 """(variant, MTOW in t) of an Airbus payload-range chart."""
 
+# Knobs of question 1 stage 2 (#97), kept out of the ceo calibration file.
+NEO_KNOBS: tuple[str, ...] = ("k_tsfc_leap",)
+
 CHARTS: Mapping[ChartKey, str] = MappingProxyType(
     {
         ("ceo", 78.0): "ceo_sharklet.mtow_78000",
@@ -976,7 +979,7 @@ def write_calibration(
             "commit": commit,
             "read_on": datetime.date.today(),
         },
-        "knobs": asdict(result.knobs),
+        "knobs": {k: v for k, v in asdict(result.knobs).items() if k not in NEO_KNOBS},
         "estimates": {name: list(values) for name, values in result.estimates.items()},
         "sharklet_ratio": result.sharklet_ratio,
         "fit_residuals": dict(result.fit_residuals),
@@ -996,12 +999,20 @@ def write_calibration(
         yaml.safe_dump(tree, stream, sort_keys=False, width=100)
 
 
-def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> ModelKnobs:
-    """Read the calibrated knobs written by :func:`write_calibration`.
+def load_knobs(
+    path: str | os.PathLike[str] = "config/calibration/ceo.yaml",
+    neo_path: str | os.PathLike[str] | None = None,
+) -> ModelKnobs:
+    """Read the calibrated knobs of :func:`write_calibration`, and for stage 2 the neo file.
 
     Parameters
     ----------
     path : str or os.PathLike
+        The ceo calibration: every knob of :class:`ModelKnobs` but those of :data:`NEO_KNOBS`.
+    neo_path : str or os.PathLike or None
+        The neo calibration of question 1 stage 2 (#97), written by
+        :func:`mdo.aircraft.question1.write_neo_calibration`; None keeps ``k_tsfc_leap`` = 1
+        (stage 1).
 
     Returns
     -------
@@ -1011,7 +1022,8 @@ def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> 
     ------
     ValueError
         No ``knobs`` mapping, a missing, unknown or repeated knob name, or a value that is not a
-        finite number >= 0.
+        finite number >= 0; for ``neo_path``, a ``knobs`` mapping other than exactly
+        ``{k_tsfc_leap: finite number > 0}``.
     """
     text = Path(path).read_text(encoding="utf-8")
     tree = yaml.safe_load(text)
@@ -1022,7 +1034,7 @@ def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> 
     names = [
         name.value for key, block in root.value if key.value == "knobs" for name, _ in block.value
     ]
-    expected = {field.name for field in fields(ModelKnobs)}
+    expected = {field.name for field in fields(ModelKnobs)} - set(NEO_KNOBS)
     missing, unknown = expected - set(names), set(names) - expected
     repeated = {name for name in names if names.count(name) > 1}
     if missing or unknown or repeated:
@@ -1036,4 +1048,20 @@ def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> 
             raise ValueError(
                 f"{os.fspath(path)}: knob {name} must be a finite number >= 0, got {value!r}"
             )
-    return ModelKnobs(**{name: float(value) for name, value in tree["knobs"].items()})
+    knobs = ModelKnobs(**{name: float(value) for name, value in tree["knobs"].items()})
+    if neo_path is None:
+        return knobs
+    neo = yaml.safe_load(Path(neo_path).read_text(encoding="utf-8"))
+    block = neo.get("knobs") if isinstance(neo, dict) else None
+    value = (
+        block.get("k_tsfc_leap")
+        if isinstance(block, dict) and set(block) == set(NEO_KNOBS)
+        else None
+    )
+    is_number = isinstance(value, int | float) and not isinstance(value, bool)
+    if not (is_number and math.isfinite(value) and value > 0.0):
+        raise ValueError(
+            f"{os.fspath(neo_path)}: 'knobs' must be exactly {{k_tsfc_leap: finite number > 0}}, "
+            f"got {block!r}"
+        )
+    return replace(knobs, k_tsfc_leap=float(value))

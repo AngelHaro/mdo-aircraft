@@ -112,6 +112,10 @@ class ModelKnobs:
         K_L of the landing field length, m**3/N: 1 / (g0 0.107) (Scholz eq. 5.5).
     k_tsfc : float
         Installed over cycle cruise TSFC (``2.10-calibration.md``, block 2).
+    k_tsfc_leap : float
+        Extra factor on the installed cruise TSFC of the LEAP-1A26 only, on top of ``k_tsfc``:
+        1.0 is the pure prediction of question 1 (stage 1); stage 2 fits it on the Lido neo / ceo
+        fuel ratios (#97, ``config/calibration/neo.yaml``).
     """
 
     k_cd0: float = 1.0
@@ -123,6 +127,7 @@ class ModelKnobs:
     k_takeoff: float = 0.260
     k_landing: float = 0.953006
     k_tsfc: float = 1.0
+    k_tsfc_leap: float = 1.0
 
 
 _GEOMETRY_INPUTS: tuple[Variable, ...] = (
@@ -581,7 +586,11 @@ def build_aircraft(
             prop_weight_ref_kg=propulsion_group_weight_kg("cfm56_5b4", directory),
         )
     disciplines: list[Discipline] = [
-        PropulsionDiscipline(engine, directory / "engines.yaml", k_tsfc=knobs.k_tsfc),
+        PropulsionDiscipline(
+            engine,
+            directory / "engines.yaml",
+            k_tsfc=knobs.k_tsfc * (knobs.k_tsfc_leap if engine == "leap_1a26" else 1.0),
+        ),
         GeometryDiscipline(variant, directory),
         AeroDiscipline(engine, directory, m_star=knobs.m_star, k_cd0=knobs.k_cd0),
         weights_discipline,
