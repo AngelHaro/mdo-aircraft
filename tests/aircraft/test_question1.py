@@ -483,3 +483,57 @@ def test_breguet_negative_control(decomposition, trip_fraction):
     del heavy["lift_to_drag"]
     with pytest.raises(KeyError, match="lift_to_drag"):
         q1.breguet_split(ceo, heavy, DEN_MISSION, trip_fraction)
+
+
+NEO_YAML = REFERENCE_DIR.parent / "calibration" / "neo.yaml"
+# Diagnosis of decisions/D-AH-20261218-1400-1-g3-gap-location.md: f = 0.9599 from the Lido ratios.
+DIAGNOSED_K_TSFC_LEAP = 0.9599
+DIAGNOSIS_TOL = 5e-4  # the diagnosis was printed to 4 decimals (spec #97, Validation)
+
+
+@pytest.fixture(scope="module")
+def leap_fit():
+    """One stage-2 fit for the module (about 70 s)."""
+    return q1.fit_leap_tsfc(load_knobs(CEO_YAML), REFERENCE_DIR)
+
+
+def test_fit_leap_tsfc(leap_fit):
+    """#97 P2: the mean Lido residual vanishes; the value agrees with the diagnosis; ceo untouched."""
+    residuals = leap_fit.lido_ratio_residuals
+    assert sorted(residuals) == sorted(f"lido_ratio_{route}" for route in q1.LIDO_ROUTES)
+    assert abs(leap_fit.mean_residual) < 1e-8
+    assert leap_fit.mean_residual == pytest.approx(sum(residuals.values()) / 4, abs=1e-15)
+    assert leap_fit.k_tsfc_leap == pytest.approx(DIAGNOSED_K_TSFC_LEAP, abs=DIAGNOSIS_TOL)
+    # The knob multiplies the neo TSFC only: the TSFC ratio moves by exactly the knob.
+    assert leap_fit.cruise_tsfc_ratio == pytest.approx(0.85871 * leap_fit.k_tsfc_leap, rel=1e-4)
+
+
+def test_fit_leap_tsfc_not_bracketed(monkeypatch):
+    """#97 P2: a bracket that does not hold the root raises before any bisection."""
+    monkeypatch.setattr(q1, "LEAP_FIT_BRACKET", (0.98, 1.02))
+    with pytest.raises(ValueError, match="not bracketed"):
+        q1.fit_leap_tsfc(load_knobs(CEO_YAML), REFERENCE_DIR)
+
+
+def test_neo_calibration_matches(leap_fit, tmp_path):
+    """#97 P2: the committed neo.yaml is what a fresh fit writes, and load_knobs reads it."""
+    committed = yaml.safe_load(NEO_YAML.read_text(encoding="utf-8"))
+    assert list(committed) == [
+        "source",
+        "knobs",
+        "lido_ratio_residuals",
+        "mean_residual",
+        "cruise_tsfc_ratio",
+    ]
+    assert len(committed["source"]["commit"]) == 40, (
+        "the committed file must come from a clean tree"
+    )
+    assert committed["knobs"]["k_tsfc_leap"] == pytest.approx(leap_fit.k_tsfc_leap, abs=1e-9)
+    for name, value in leap_fit.lido_ratio_residuals.items():
+        assert committed["lido_ratio_residuals"][name] == pytest.approx(value, abs=1e-9)
+    assert committed["cruise_tsfc_ratio"] == pytest.approx(leap_fit.cruise_tsfc_ratio, abs=1e-9)
+    knobs = load_knobs(CEO_YAML, neo_path=NEO_YAML)
+    assert knobs.k_tsfc_leap == committed["knobs"]["k_tsfc_leap"]
+    fresh = tmp_path / "neo.yaml"
+    q1.write_neo_calibration(leap_fit, fresh, commit="abc")
+    assert load_knobs(CEO_YAML, neo_path=fresh).k_tsfc_leap == leap_fit.k_tsfc_leap
