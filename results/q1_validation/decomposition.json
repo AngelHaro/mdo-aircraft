@@ -1,0 +1,66 @@
+{
+  "breguet_points": {
+    "lift_to_drag": 1.42359982730165,
+    "tsfc": -15.535733349734905,
+    "weight": 1.1409581733066714
+  },
+  "breguet_sum_error_points": -0.10328850329007189,
+  "commit": "75a1b43af83cb0040a5ada77d58234948b29362a",
+  "config_hash": "2606bf10382c0cad5a8aa2dd2aa12c76a29d674c4eb4960cd595bf0ecf90d757",
+  "mission": {
+    "payload_kg": 16031.31513291,
+    "range_m": 2978016.0
+  },
+  "nacelle_proportions_points": 0.42450134471297796,
+  "one_at_a_time_points": {
+    "nacelle_drag": 0.879837957708629,
+    "propulsion_weight": 1.437546443082205,
+    "tsfc": -14.44583549190489
+  },
+  "shapley_points": {
+    "nacelle_drag": 0.8168410819835973,
+    "propulsion_weight": 1.3166552168845342,
+    "tsfc": -14.632369929846314
+  },
+  "states": {
+    "ceo": {
+      "cl_cruise": 0.5524963187127708,
+      "landing_weight_kg": 61526.939938334675,
+      "lift_to_drag": 17.303357472090973,
+      "oew_kg": 42935.935,
+      "range_parameter_m": 23483338.00680884,
+      "takeoff_weight_kg": 70264.01052747677,
+      "tsfc_cruise_kg_ns": 1.73788502397602e-05
+    },
+    "neo": {
+      "cl_cruise": 0.5497526323331693,
+      "landing_weight_kg": 62232.95660678585,
+      "lift_to_drag": 17.063498266450633,
+      "oew_kg": 43904.08109968154,
+      "range_parameter_m": 26968415.616461225,
+      "takeoff_weight_kg": 69915.08076608114,
+      "tsfc_cruise_kg_ns": 1.4923240223151681e-05
+    }
+  },
+  "total_log_points": -12.86788684583651,
+  "total_points": -12.0743722862652,
+  "totals_by_route_points": {
+    "JFK-DEN": -12.0743722862652,
+    "JFK-LAX": -12.68534469533641,
+    "JFK-MCI": -11.592125161709532,
+    "JFK-ORD": -11.14668528326419
+  },
+  "trip_fuel_kg": {
+    "": 8737.070589142095,
+    "ceo": 8737.070589142095,
+    "hybrid_all": 7645.0351771558635,
+    "nacelle_drag": 8813.942652577163,
+    "nacelle_drag+propulsion_weight": 8939.79747680667,
+    "nacelle_drag+propulsion_weight+tsfc": 7645.0351771558635,
+    "nacelle_drag+tsfc": 7540.5845977097415,
+    "neo": 7682.124159295294,
+    "propulsion_weight": 8862.670036625888,
+    "propulsion_weight+tsfc": 7579.195441222626,
+    "tsfc": 7474.927745023022
+  }
+}
