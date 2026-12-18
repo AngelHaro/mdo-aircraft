@@ -156,7 +156,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | new |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction built (#32), decomposition in #33; rest new |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | new |
 | 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
 
@@ -413,10 +413,14 @@ $K_{neo}$ = 15 017 NM, +21 %).
 **Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q3_remodelled/`,
 `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
+`q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}]` calls
+`mdo.aircraft.question1.predict_neo` and writes `prediction.json` and `payload_range.png` (#32;
+contract and results in `docs/knowledge/spec/2.11-question1.md`); the decomposition is #33.
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
-**Source and status.** New. Formulation in primer Table 11.
+**Source and status.** Question 1, prediction half: built (#32). The rest is new. Formulation in
+primer Table 11.
 
 ### OpenMDAO check
 **Purpose.** A final check, not a source: once our core has produced its results, the same

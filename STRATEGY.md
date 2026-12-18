@@ -81,7 +81,7 @@ Done when: gate G3. Depends on: S5. Touches: `studies/q1_validation/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | — | in progress |
+| #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | [plans/32-neo-prediction.md](plans/32-neo-prediction.md) | in progress |
 | #33 | step | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | — | open |
 
 ## S7 · Question 2 (MVP) (#34)
