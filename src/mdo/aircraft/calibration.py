@@ -32,11 +32,12 @@ from mdo.aircraft.model import (
     Variant,
     _usable_fuel_m3,
     build_aircraft,
+    propulsion_group_weight_kg,
     solve_aircraft,
 )
 from mdo.aircraft.performance import buffet_margin_ratio, thrust_ceiling_ratio
 from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
-from mdo.aircraft.weights import CertificateWeights
+from mdo.aircraft.weights import CertificateWeights, WingWeightReference
 from mdo.common.constants import G0_M_S2
 from mdo.common.data import load
 from mdo.common.units import KG_PER_T, M_PER_FL
@@ -62,10 +63,27 @@ FENCE_CHARTS: Mapping[float, str] = MappingProxyType(
 )
 """Charts of the ceo with wingtip fences, by MTOW in t."""
 
+GATE_G2_TOLERANCE: float = 0.03  # SPECIFICATIONS §7, gate G2
+
+CHART_TARGETS_G2: tuple[str, ...] = (
+    "chart_ceo_78_A",
+    "chart_ceo_78_B",
+    "chart_ceo_78_C",
+    "chart_ceo_73.5_A",
+    "chart_ceo_73.5_B",
+)
+"""Residuals under gate G2: the fit chart (78 t) and the hold-out chart (73.5 t)."""
+
+_FIT_CHART_MTOW_T = 78.0  # 2.10-calibration.md, Roles of the data
+_HOLD_OUT_CHART_MTOW_T = 73.5
 _M_STAR_BRACKET = (1.15, 1.40)  # step spec #30, Interfaces
 _M_STAR_XTOL = 1e-12
 _K_CD0_BRACKET = (0.80, 1.60)
 _KNOB_XTOL = 1e-10  # k_cd0 and v2_factor
+_K_SHORT_BRACKET = (0.0, 1.0)
+_K_SHORT_XTOL = 1e-8
+_K_SHORT_PARABOLA_STEP = 1e-4
+_GOLDEN = (math.sqrt(5.0) - 1.0) / 2.0  # golden-section ratio, Press et al., NR 3rd ed., §10.2
 _N_ENGINES = 2  # A320
 
 
@@ -513,11 +531,105 @@ def _fit_k_tsfc(
     )
 
 
+def _golden_section(
+    function: Callable[[float], float], lower: float, upper: float, xtol: float
+) -> float:
+    """Minimum of a unimodal function by golden section (Press et al., NR 3rd ed., §10.2)."""
+    x1 = upper - _GOLDEN * (upper - lower)
+    x2 = lower + _GOLDEN * (upper - lower)
+    f1, f2 = function(x1), function(x2)
+    while upper - lower > xtol:
+        if f1 < f2:
+            upper, x2, f2 = x2, x1, f1
+            x1 = upper - _GOLDEN * (upper - lower)
+            f1 = function(x1)
+        else:
+            lower, x1, f1 = x1, x2, f2
+            x2 = lower + _GOLDEN * (upper - lower)
+            f2 = function(x2)
+    return 0.5 * (lower + upper)
+
+
+def _parabolic_step(
+    function: Callable[[float], float], x: float, step: float, lower: float, upper: float
+) -> float:
+    """Vertex of the parabola through x and x +- step (Press et al., NR 3rd ed., §10.3)."""
+    if x - step < lower or x + step > upper:
+        return x  # minimum at a bound: no parabola inside the bracket
+    f_minus, f_0, f_plus = function(x - step), function(x), function(x + step)
+    return x - 0.5 * step * (f_plus - f_minus) / (f_plus - 2.0 * f_0 + f_minus)
+
+
+def _chart_residuals(
+    mtow_t: float, knobs: ModelKnobs, reference_dir: str | os.PathLike[str]
+) -> dict[str, float]:
+    """Model over chart range minus 1 at every point of the ceo chart."""
+    chart = chart_weights("ceo", mtow_t, reference_dir)
+    return {
+        f"chart_ceo_{mtow_t:g}_{point}": chart_range_m("ceo", mtow_t, point, knobs, reference_dir)
+        / range_m
+        - 1.0
+        for point, range_m in chart.range_m.items()
+    }
+
+
+def _fit_k_short_segments(knobs: ModelKnobs, reference_dir: str | os.PathLike[str]) -> float:
+    """Block 3: least squares of the relative range residuals of the fit chart on [0, 1].
+
+    Golden section resolves a minimum only to about the square root of round-off (NR §10.2). The
+    parabolic step, whose differences are far above round-off, removes that noise, so the knob is
+    the same on every platform.
+    """
+
+    def objective(k_short_segments: float) -> float:
+        trial = replace(knobs, k_short_segments=k_short_segments)
+        return sum(r**2 for r in _chart_residuals(_FIT_CHART_MTOW_T, trial, reference_dir).values())
+
+    coarse = _golden_section(objective, *_K_SHORT_BRACKET, _K_SHORT_XTOL)
+    return _parabolic_step(objective, coarse, _K_SHORT_PARABOLA_STEP, *_K_SHORT_BRACKET)
+
+
+def _w_rest_kg(reference_dir: str | os.PathLike[str]) -> float:
+    """OEW of the fit chart minus the reference wing and the CFM56 propulsion group."""
+    reference_wing = WingWeightReference.from_reference(
+        _reference(reference_dir, "a320_identity.yaml"), _reference(reference_dir, "a320ceo.yaml")
+    )
+    return (
+        chart_weights("ceo", _FIT_CHART_MTOW_T, reference_dir).oew_kg
+        - reference_wing.wing_weight_kg
+        - propulsion_group_weight_kg("cfm56_5b4", reference_dir)
+    )
+
+
+def gate_g2_failures(
+    residuals: Mapping[str, float], tolerance: float = GATE_G2_TOLERANCE
+) -> tuple[str, ...]:
+    """Gated chart targets outside the tolerance of gate G2, in the order of CHART_TARGETS_G2.
+
+    Parameters
+    ----------
+    residuals : Mapping[str, float]
+        Relative residuals by target name; other names are ignored.
+    tolerance : float
+
+    Returns
+    -------
+    tuple of str
+        Empty when the gate holds. A NaN residual is a failure.
+
+    Raises
+    ------
+    KeyError
+        A gated name missing from ``residuals``.
+    """
+    return tuple(name for name in CHART_TARGETS_G2 if not abs(residuals[name]) <= tolerance)
+
+
 def _fit_residuals(
     knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
 ) -> dict[str, float]:
     """Residual of every fit target at ``knobs``."""
-    residuals: dict[str, float] = {}
+    residuals = _chart_residuals(_FIT_CHART_MTOW_T, knobs, reference_dir)
     for name, (weight_kg, altitude_m) in _edge_points(reference_dir).items():
         point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
         residuals[name] = point.thrust_ceiling_ratio - 1.0
@@ -525,6 +637,13 @@ def _fit_residuals(
         point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
         residuals[name] = point.fuel_flow_per_engine_kg_s / flow_kg_s - 1.0
     return residuals
+
+
+def _validation(
+    knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
+) -> dict[str, float]:
+    """Residual of every datum that no knob was fitted to."""
+    return _chart_residuals(_HOLD_OUT_CHART_MTOW_T, knobs, reference_dir)
 
 
 def calibrate(reference_dir: str | os.PathLike[str] = "config/reference") -> CalibrationResult:
@@ -551,7 +670,7 @@ def calibrate(reference_dir: str | os.PathLike[str] = "config/reference") -> Cal
     """
     fence_drag = sharklet_ratio(reference_dir)
     estimates: dict[str, tuple[float, ...]] = {}
-    knobs = ModelKnobs()
+    knobs = ModelKnobs(w_rest_kg=_w_rest_kg(reference_dir), k_reserve=1.0)
 
     estimates["m_star"] = (m_star_for_mdd(reference_dir),)
     knobs = replace(knobs, m_star=estimates["m_star"][0])
@@ -559,18 +678,21 @@ def calibrate(reference_dir: str | os.PathLike[str] = "config/reference") -> Cal
     knobs = replace(knobs, k_cd0=_mean(estimates["k_cd0"]))
     estimates["k_tsfc"] = _fit_k_tsfc(knobs, fence_drag, reference_dir)
     knobs = replace(knobs, k_tsfc=_mean(estimates["k_tsfc"]))
+    estimates["k_short_segments"] = (_fit_k_short_segments(knobs, reference_dir),)
+    knobs = replace(knobs, k_short_segments=estimates["k_short_segments"][0])
 
     fit_residuals = _fit_residuals(knobs, fence_drag, reference_dir)
+    validation = _validation(knobs, fence_drag, reference_dir)
     return CalibrationResult(
         knobs=knobs,
         estimates=MappingProxyType(estimates),
         fit_residuals=MappingProxyType(fit_residuals),
-        validation=MappingProxyType({}),
+        validation=MappingProxyType(validation),
         sharklet_ratio=fence_drag,
         jacobian_targets=(),
         jacobian_knobs=(),
         jacobian=numpy.empty((0, 0)),
         singular_values=(),
         condition_number=math.nan,
-        gate_g2=False,
+        gate_g2=gate_g2_failures({**fit_residuals, **validation}) == (),
     )

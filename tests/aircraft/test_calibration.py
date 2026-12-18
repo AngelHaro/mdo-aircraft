@@ -179,3 +179,58 @@ def test_block_fuel_flow(result):
     spread = max(estimates) / min(estimates) - 1.0
     print(f"\nk_tsfc {result.knobs.k_tsfc:.6f}, estimates {estimates}, spread {spread:.2%}")
     assert spread < 0.02  # premise 3
+
+
+def test_golden_section_oracle():
+    """(x - 0.3)**2 on [0, 1]: 0.3 within 1e-8; the parabolic step is exact on a parabola."""
+
+    def parabola(x):
+        return (x - 0.3) ** 2
+
+    assert cal._golden_section(parabola, 0.0, 1.0, 1e-8) == pytest.approx(0.3, abs=1e-8)
+    # One step from 0.35: exact up to round-off in the second difference, eps x 0.06**2 / h**2.
+    assert cal._parabolic_step(parabola, 0.35, 1e-2, 0.0, 1.0) == pytest.approx(0.3, abs=1e-11)
+    assert cal._parabolic_step(parabola, 0.005, 1e-2, 0.0, 1.0) == 0.005  # at the bound: kept
+
+
+def test_block_short_segments(result):
+    """k_short_segments minimises the squared range residuals of the ceo 78 t chart."""
+    chart = cal.chart_weights("ceo", 78.0, REFERENCE_DIR)
+
+    def objective(k_short_segments):
+        knobs = dataclasses.replace(result.knobs, k_short_segments=k_short_segments)
+        return sum(
+            (cal.chart_range_m("ceo", 78.0, point, knobs, REFERENCE_DIR) / range_m - 1.0) ** 2
+            for point, range_m in chart.range_m.items()
+        )
+
+    k = result.knobs.k_short_segments
+    assert 0.0 < k < 1.0
+    best = objective(k)
+    assert objective(k - 1e-4) >= best
+    assert objective(k + 1e-4) >= best
+    assert best == pytest.approx(
+        sum(result.fit_residuals[f"chart_ceo_78_{point}"] ** 2 for point in "ABC"), rel=1e-9
+    )
+
+
+def test_w_rest_from_chart(result):
+    """The model's OEW is the OEW of the 78 t chart, 42 935.935 kg; k_reserve stays 1."""
+    v = solve_aircraft(
+        build_aircraft("ceo", reference_dir=REFERENCE_DIR, knobs=result.knobs)
+    ).values
+    assert v["oew_kg"] == pytest.approx(42935.935, abs=1e-5)
+    assert result.knobs.k_reserve == 1.0
+
+
+def test_gate_g2_negative_controls():
+    """Each altered target is named (spec *Validation*); a missing one raises."""
+    zero = dict.fromkeys(cal.CHART_TARGETS_G2, 0.0)
+    assert cal.gate_g2_failures(zero) == ()
+    assert cal.gate_g2_failures({**zero, "chart_ceo_78_C": 0.031}) == ("chart_ceo_78_C",)
+    assert cal.gate_g2_failures({**zero, "chart_ceo_73.5_A": -0.05}) == ("chart_ceo_73.5_A",)
+    assert cal.gate_g2_failures({**zero, "chart_ceo_78_A": math.nan}) == ("chart_ceo_78_A",)
+    assert cal.gate_g2_failures({**zero, "vapp_ceo": 0.5}) == ()  # reported, not gated
+    del zero["chart_ceo_73.5_B"]
+    with pytest.raises(KeyError, match="chart_ceo_73.5_B"):
+        cal.gate_g2_failures(zero)
