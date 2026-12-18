@@ -71,9 +71,10 @@ The stage-2 configuration hash covers the reference files, `ceo.yaml` and `neo.y
 - Lido plans: `a320_design_data.yaml`, `lido_flight_plans`, routes JFK-ORD/MCI/DEN/LAX for both
   variants (as used by `_lido` since #32; key sets equal, 4 = 4).
 - The ratio compares model trip fuel with Lido block fuel. Assumed: taxi + APU fuel has the same
-  neo / ceo ratio as the trip fuel. Not verified (the article gives 635–2 111 lb of taxi + APU fuel,
-  not split by variant); if it were equal for both variants the knob would be 0.954–0.937 and 79 t C
-  would leave the ±5 % band — reported in 2.11 *Stage 2* (review of #97), not fitted.
+  neo / ceo ratio as the trip fuel (0.858); the ICAO idle fuel flows give 0.875 for the engine part,
+  the APU part is equal. With that split the knob is 0.958–0.959 at the low end of the article's
+  635–2 111 lb and 0.942–0.945 at the high end if 580–710 kg of it is APU fuel (then 79 t C leaves
+  the ±5 % band) — reported in 2.11 *Stage 2* (review of #97), not fitted.
 
 ### Run
 - Command: `python studies/q1_validation/run.py` (both stages) after fitting `neo.yaml`
