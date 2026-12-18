@@ -1010,7 +1010,8 @@ def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> 
     Raises
     ------
     ValueError
-        No ``knobs`` mapping, or a missing, unknown or repeated knob name.
+        No ``knobs`` mapping, a missing, unknown or repeated knob name, or a value that is not a
+        finite number >= 0.
     """
     text = Path(path).read_text(encoding="utf-8")
     tree = yaml.safe_load(text)
@@ -1029,4 +1030,10 @@ def load_knobs(path: str | os.PathLike[str] = "config/calibration/ceo.yaml") -> 
             f"{os.fspath(path)}: knobs missing {sorted(missing)}, unknown {sorted(unknown)}, "
             f"repeated {sorted(repeated)}"
         )
+    for name, value in tree["knobs"].items():
+        is_number = isinstance(value, int | float) and not isinstance(value, bool)
+        if not (is_number and math.isfinite(value) and value >= 0.0):
+            raise ValueError(
+                f"{os.fspath(path)}: knob {name} must be a finite number >= 0, got {value!r}"
+            )
     return ModelKnobs(**{name: float(value) for name, value in tree["knobs"].items()})

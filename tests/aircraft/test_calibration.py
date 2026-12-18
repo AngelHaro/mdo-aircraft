@@ -269,6 +269,13 @@ def test_second_segment_gradient(result, ceo_state):
         cal.second_segment_gradient(knobs, 7.8e4, 1.40, REFERENCE_DIR)
 
 
+def test_second_segment_not_stationary(monkeypatch):
+    """Negative control: one pass cannot settle V2 at a weight other than the MTOW."""
+    monkeypatch.setattr(cal, "_V2_MAX_PASSES", 1)
+    with pytest.raises(RuntimeError, match="mach_v2 not stationary after 1 passes"):
+        cal.second_segment_gradient(ModelKnobs(), 8.0e4, 1.2, REFERENCE_DIR)
+
+
 def _field_curve(table, altitude_kft):
     field = load(REFERENCE_DIR / "a320_airbus_ac.yaml").field_performance
     return getattr(getattr(field, f"{table}_isa_ceo_cfm56"), f"alt_{altitude_kft}kft")
@@ -453,7 +460,7 @@ def _any_result():
 
 
 def test_load_knobs_errors(tmp_path):
-    """Round trip is exact; a missing, unknown or repeated knob, or no knobs at all, raises."""
+    """Round trip is exact; a bad knob name or value, or no knobs at all, raises."""
     path = tmp_path / "new" / "ceo.yaml"
     cal.write_calibration(_any_result(), path, commit="abc")
     assert cal.load_knobs(path) == _any_result().knobs
@@ -464,6 +471,12 @@ def test_load_knobs_errors(tmp_path):
         ("", "missing .'k_reserve'"),
         ("  k_reserve: 1.0\n  k_drag: 1.0\n", "unknown .'k_drag'"),
         ("  k_reserve: 1.0\n  k_reserve: 2.0\n", "repeated .'k_reserve'"),
+        ("  k_reserve: .nan\n", "knob k_reserve must be a finite number"),
+        ("  k_reserve: .inf\n", "knob k_reserve must be a finite number"),
+        ("  k_reserve: -1.0\n", "knob k_reserve must be a finite number"),
+        ("  k_reserve: null\n", "knob k_reserve must be a finite number"),
+        ("  k_reserve: abc\n", "knob k_reserve must be a finite number"),
+        ("  k_reserve: true\n", "knob k_reserve must be a finite number"),
     ):
         bad.write_text(text.replace("  k_reserve: 1.0\n", new), encoding="utf-8")
         with pytest.raises(ValueError, match=message):
