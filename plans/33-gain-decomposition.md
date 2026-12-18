@@ -3,7 +3,7 @@
 Implementation: S6 · Issue: #33 · Branch: created by the queue
 Type: measurement
 Smoke: `.venv\Scripts\python studies/q1_validation/run.py --out {run} --only decomposition`
-Status: queued
+Status: done
 
 ## Goal
 The second half of question 1: how much of the neo's fuel gain comes from the engine's TSFC, how
