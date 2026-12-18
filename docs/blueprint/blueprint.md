@@ -60,9 +60,11 @@ documentation, technical report).
 - **Question 1, validation:** the ceo wing is kept, only the engine is changed; the model must
   reproduce the A320neo payload–range diagram and split the fuel gain into TSFC, nacelle drag and
   weight.
-- **Question 2, optimum BPR:** at fixed airframe, the bypass ratio that maximises range is found
-  with the nacelle ground-clearance constraint; its Lagrange multiplier says how much range each
-  centimetre of landing gear is worth.
+- **Question 2, optimum BPR:** at fixed airframe and LEAP-1A26 technology, the bypass ratio and
+  the engine size (TOC thrust, a rubber engine) that minimise the trip fuel of the Lido JFK–DEN
+  mission are found under the CS-25 climb, take-off, thrust-ceiling and nacelle ground-clearance
+  constraints; the clearance multiplier says how much fuel each centimetre of landing gear is
+  worth (`docs/knowledge/spec/2.11-question2.md`, #35).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
   the A320 identity of §1.5 (same fuselage, tail, gear and airports), with MDF and IDF
   architectures and a fuel–time Pareto front.
@@ -162,7 +164,7 @@ Structures*, 57-00 Wings general (copy on pdfcoffee); [w3] Jenkinson, Simpkin an
 Jet Aircraft Design*, Data A, Table 1 (Elsevier companion site); [w4] Airbus, *A320 aircraft family
 specifications* (copy hosted by Aviation Broker); [w5] Scholz, *Aircraft Design*, ch. 7 Wing Design,
 HAW Hamburg (Jenkinson 1999 average). Question 1 moves
-nothing (analysis); question 2 moves only the BPR. The cruise bounds are narrower than the outer
+nothing (analysis); question 2 moves the BPR and the engine size (TOC thrust at fixed technology, #35). The cruise bounds are narrower than the outer
 limits of primer §7.3 (0.70–0.80, FL290–FL390): those say where a jet airliner can fly, these say
 where an A320 flies (decision 15).
 
@@ -592,7 +594,7 @@ repository goes public at G6).
 | Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
 | Gate G2 | ceo payload–range at the chart weights within $\pm 3$ %: 78 t A, B, C (fit) and 73.5 t A, B (hold-out); MDA converges on the 282-point grid of the design box with the calibrated knobs | #29, #30 |
 | Gate G3 | Stage 1 (pure prediction, no knob fitted on the neo): reported against the limits below, not met (diagnosed, `D-AH-20261218-1400-1`). Stage 2 (one LEAP cruise-TSFC knob fitted on the Lido neo / ceo ratios only, charts out of the fit): neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33, #97 |
-| Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
+| Gate G4 | Q2 base optimum ($h_{min}$ 0.457 m, JFK–DEN): 10 starts converged (KKT residual $\le$ 1e-6, feasible), multipliers agree with SLSQP's, objectives within 0.5 % and BPR within 0.01; clearance multiplier equal to the central difference of the $h_{min}$ sweep within 1 %; FPR at the optimum in [1.45, 1.65] (Guynn et al. 2013) | #36 |
 | Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
 | Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |
 
@@ -657,7 +659,7 @@ of total effort (design, build and review), not a commitment.
 | #97 | st | Question 1 stage 2: LEAP installed cruise TSFC fitted on the Lido flight plans, Airbus charts as validation | #33 | G3 | 1 |
 | | | **S7 Question 2 (MVP)** | | | |
 | #35 | dt M | Question 2 formulation: objective, design mission, fixed engine technology, $h_{min}$ sweep | #32 | G4 | 1.5 |
-| #36 | st | BPR sweep and SLSQP multistart; active constraints, clearance multiplier (range per cm); figures | #35, #11 | G4 | 3 |
+| #36 | st | Rubber-engine BPR optimum (BPR and TOC thrust, SLSQP multistart); active constraints, clearance multiplier (fuel per cm), $h_{min}$ sweep; figures | #35, #11 | G4 | 3 |
 | #37 | tk | MVP review: read Q1 and Q2 results; go or change before question 3 | #33, #36 | G4 | 1 |
 | | | **S8 Question 3: remodelled A320** | | | |
 | #39 | dt M | Question 3 formulation: final bounds, remodelled mode, $t_{bloque}\le t_{ref}$, DoE plan | #37 | G5 | 1.5 |
@@ -805,6 +807,14 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
 22. Reference YAML keys carry their unit suffix (`_nd` dimensionless); the loader converts to SI and
     renames the suffix; `mission.yaml` holds only sourced values until #24 (#14, #15). 15 Dec 2026,
     design session. Affects: ch. 2.1, 2.3.
+23. Question 2 formulation (#35): A320neo in the fixed mode with the stage-2 knobs; minimum trip
+    fuel on the Lido JFK–DEN mission (not range at point A, where the engine weight only takes
+    payload); BPR and TOC thrust as design variables (rubber engine at LEAP-1A26 technology), the
+    thrust set by absolute requirements (CS-25 climbs, ceiling at FL350, TOFL no worse than the
+    modelled neo); engine axis of the neo, $h_{min}$ 0.457 m (18 in, Guynn et al. 2013) swept
+    0.44–0.56 m; gate G4 adds the SLSQP multiplier cross-check, the envelope check of the clearance
+    multiplier and the FPR range of Guynn et al. Contract `docs/knowledge/spec/2.11-question2.md`.
+    18 Dec 2026, design session (AH: 1a–6a). Affects: ch. 1, 1.5, 2.11, 6.
 
 # Facts to re-check {-}
 | Fact | Status (checked 14 Dec 2026) | How to re-check |

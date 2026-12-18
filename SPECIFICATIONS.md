@@ -24,9 +24,11 @@ documentation, technical report).
 - **Question 1, validation:** the ceo wing is kept, only the engine is changed; the model must
   reproduce the A320neo payload–range diagram and split the fuel gain into TSFC, nacelle drag and
   weight.
-- **Question 2, optimum BPR:** at fixed airframe, the bypass ratio that maximises range is found
-  with the nacelle ground-clearance constraint; its Lagrange multiplier says how much range each
-  centimetre of landing gear is worth.
+- **Question 2, optimum BPR:** at fixed airframe and LEAP-1A26 technology, the bypass ratio and
+  the engine size (TOC thrust, a rubber engine) that minimise the trip fuel of the Lido JFK–DEN
+  mission are found under the CS-25 climb, take-off, thrust-ceiling and nacelle ground-clearance
+  constraints; the clearance multiplier says how much fuel each centimetre of landing gear is
+  worth (`docs/knowledge/spec/2.11-question2.md`, #35).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
   the A320 identity of §1.5 (same fuselage, tail, gear and airports), with MDF and IDF
   architectures and a fuel–time Pareto front.
@@ -126,7 +128,7 @@ Structures*, 57-00 Wings general (copy on pdfcoffee); [w3] Jenkinson, Simpkin an
 Jet Aircraft Design*, Data A, Table 1 (Elsevier companion site); [w4] Airbus, *A320 aircraft family
 specifications* (copy hosted by Aviation Broker); [w5] Scholz, *Aircraft Design*, ch. 7 Wing Design,
 HAW Hamburg (Jenkinson 1999 average). Question 1 moves
-nothing (analysis); question 2 moves only the BPR. The cruise bounds are narrower than the outer
+nothing (analysis); question 2 moves the BPR and the engine size (TOC thrust at fixed technology, #35). The cruise bounds are narrower than the outer
 limits of primer §7.3 (0.70–0.80, FL290–FL390): those say where a jet airliner can fly, these say
 where an A320 flies (decision 15).
 
@@ -156,7 +158,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); rest new |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35); rest new |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | new |
 | 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
 
@@ -418,7 +420,8 @@ calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `pred
 `payload_range.png`, `decomposition.json` and `decomposition.png` (stage 1, #32/#33) and the same
 files with `_stage2` (stage 2, knobs of `config/calibration/neo.yaml`, #97); contract and results
 in `docs/knowledge/spec/2.11-question1.md`. `python -m mdo.aircraft.question1 --fit-leap-tsfc`
-writes `neo.yaml`.
+writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 in
+`docs/knowledge/spec/2.11-question2.md` (#35), built by #36.
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
@@ -630,6 +633,6 @@ repository goes public at G6).
 | Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
 | Gate G2 | ceo payload–range at the chart weights within $\pm 3$ %: 78 t A, B, C (fit) and 73.5 t A, B (hold-out); MDA converges on the 282-point grid of the design box with the calibrated knobs | #29, #30 |
 | Gate G3 | Stage 1 (pure prediction, no knob fitted on the neo): reported against the limits below, not met (diagnosed, `D-AH-20261218-1400-1`). Stage 2 (one LEAP cruise-TSFC knob fitted on the Lido neo / ceo ratios only, charts out of the fit): neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33, #97 |
-| Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
+| Gate G4 | Q2 base optimum ($h_{min}$ 0.457 m, JFK–DEN): 10 starts converged (KKT residual $\le$ 1e-6, feasible), multipliers agree with SLSQP's, objectives within 0.5 % and BPR within 0.01; clearance multiplier equal to the central difference of the $h_{min}$ sweep within 1 %; FPR at the optimum in [1.45, 1.65] (Guynn et al. 2013) | #36 |
 | Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
 | Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |
