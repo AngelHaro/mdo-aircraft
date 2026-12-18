@@ -111,7 +111,7 @@ leap_1a26:
       url: https://www.easa.europa.eu/en/downloads/131424/en
       locator: "UID 20CM089, LEAP-1A26/26E1; read from the copy of the gaseous-emissions sheet shipped in pycontrails 0.66.1 (edb-gaseous-v32-engines.csv), identical in OpenAP 2.6.2 (engines.csv)"
     status: to_check
-    note: "to verify against the EASA xlsx (the shell cannot reach easa.europa.eu); the entry is superseded in issue 32 by 08P28CM155 (fuel flow +0.4 %, OPR 33.18, BPR 10.71); 20CM089 is kept because its values are quoted by a Cranfield ASME manuscript (LEAP-1A26 engine model) and an IST LPPT emissions study"
+    note: "to verify against the EASA xlsx (the shell cannot reach easa.europa.eu); 20CM089 is superseded by 01P20CM128 (same values), itself superseded by 08P28CM155 (fuel flow +0.4 %, OPR 33.18, BPR 10.71; SLS ratio 0.7606 instead of 0.7575); 20CM089 is kept because two cited studies quote it (sources in the decision record)"
     rated_thrust_kn: 120.6
     pressure_ratio_nd: 33.3
     bpr_nd: 11.1

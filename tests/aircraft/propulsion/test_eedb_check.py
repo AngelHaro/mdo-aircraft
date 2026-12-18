@@ -35,7 +35,7 @@ EEDB_RATIO = 0.75751
 MODEL_SLS_RATIO = 0.74164
 CRUISE_RATIO = 0.85871
 ANCHORED_CRUISE_RATIO = {"eedb_opr_bpr": 0.87230, "model_opr_bpr": 0.89448}
-REL_DOC = 5e-5  # the documented values are printed to 5 significant figures
+REL_DOC = 5e-5  # documented values: 4 decimals in the docs, 5 significant figures here
 
 
 @pytest.fixture(scope="module")
@@ -63,17 +63,22 @@ def _shifted(tech: CycleTechnology, delta: float) -> CycleTechnology:
     )
 
 
-def _sls_tsfc(engine: EngineData, tt4_K: float, bpr: float, opr: float, tech) -> float:
+def _sls_tsfc_kg_ns(engine: EngineData, tt4_K: float, bpr: float, opr: float, tech) -> float:
     return design_point(STATIC_MACH, 0.0, bpr, opr, tt4_K, tech, fpr_tol=FPR_TOL).tsfc_kg_Ns
 
 
-def _anchor_delta(engines, name: str, tt4_K: float, bpr: float, opr: float) -> float:
-    """Efficiency shift whose SLS take-off TSFC equals the databank one; bisection to 1e-12."""
+def _anchor_delta(
+    engines, name: str, tt4_K: float, bpr: float, opr: float, target_kg_ns: float | None = None
+) -> float:
+    """Efficiency shift whose SLS take-off TSFC equals the databank one; bisection to 1e-12.
+
+    ``target_kg_ns`` defaults to the ``icao_eedb`` block of ``name``.
+    """
     engine = EngineData.from_reference(engines, name)
-    target = _eedb_tsfc_kg_ns(engines, name)
+    target = _eedb_tsfc_kg_ns(engines, name) if target_kg_ns is None else target_kg_ns
 
     def residual(delta: float) -> float:
-        return _sls_tsfc(engine, tt4_K, bpr, opr, _shifted(engine.tech, delta)) - target
+        return _sls_tsfc_kg_ns(engine, tt4_K, bpr, opr, _shifted(engine.tech, delta)) - target
 
     lo, hi = -0.09, 0.06  # TSFC falls as the efficiencies rise; both ends feasible
     assert residual(lo) > 0.0 > residual(hi)
@@ -86,7 +91,7 @@ def _anchor_delta(engines, name: str, tt4_K: float, bpr: float, opr: float) -> f
     return 0.5 * (lo + hi)
 
 
-def _cruise_tsfc(engines, name: str, tech: CycleTechnology) -> float:
+def _cruise_tsfc_kg_ns(engines, name: str, tech: CycleTechnology) -> float:
     engine = EngineData.from_reference(engines, name)
     bpr = getattr(engines, name).bpr_nd
     return design_point(
@@ -118,7 +123,7 @@ def test_model_does_not_undercredit_leap_at_sls(engines, takeoff_increment_k):
     for name in NAMES:
         engine = EngineData.from_reference(engines, name)
         tt4_K = engine.tt4_climb_K + takeoff_increment_k
-        model[name] = _sls_tsfc(
+        model[name] = _sls_tsfc_kg_ns(
             engine, tt4_K, getattr(engines, name).bpr_nd, engine.opr, engine.tech
         )
     ratio = model["leap_1a26"] / model["cfm56_5b4"]
@@ -140,10 +145,43 @@ def test_anchoring_to_eedb_raises_cruise_ratio(engines, takeoff_increment_k, var
             else (data.bpr_nd, engine.opr)
         )
         delta = _anchor_delta(engines, name, engine.tt4_climb_K + takeoff_increment_k, bpr, opr)
-        current[name] = _cruise_tsfc(engines, name, engine.tech)
-        anchored[name] = _cruise_tsfc(engines, name, _shifted(engine.tech, delta))
+        current[name] = _cruise_tsfc_kg_ns(engines, name, engine.tech)
+        anchored[name] = _cruise_tsfc_kg_ns(engines, name, _shifted(engine.tech, delta))
     ratio_now = current["leap_1a26"] / current["cfm56_5b4"]
     ratio_anchored = anchored["leap_1a26"] / anchored["cfm56_5b4"]
     assert ratio_now == pytest.approx(CRUISE_RATIO, rel=REL_DOC)
     assert ratio_anchored == pytest.approx(ANCHORED_CRUISE_RATIO[variant], rel=REL_DOC)
     assert ratio_anchored > ratio_now
+
+
+# The other CFM56-5B4 standards of the databank (ICAO EEDB issue 32, same copy as engines.yaml):
+# UID: (rated thrust N, take-off fuel flow kg/s, pressure ratio, bypass ratio). Only the three
+# rated at 120.1 kN match the take-off thrust of engines.yaml (12 010 daN, -5B4/P, since #20); the
+# two original standards (2CM014 -5B4, 2CM018 -5B4/2) are rated at 117.9 kN.
+CFM_STANDARDS_120KN = {
+    "3CM021": (120.1e3, 1.14, 27.7, 5.9),  # CFM56-5B4/2P
+    "3CM026": (120.11e3, 1.132, 27.69, 5.9),  # CFM56-5B4/P, the one in engines.yaml
+    "01P08CM105": (120.1e3, 1.142, 27.3, 5.7),  # CFM56-5B4/3 (Tech Insertion)
+}
+
+
+@pytest.mark.parametrize("uid", sorted(CFM_STANDARDS_120KN))
+@pytest.mark.parametrize("variant", sorted(ANCHORED_CRUISE_RATIO))
+def test_verdict_holds_for_every_120kn_cfm_standard(engines, takeoff_increment_k, uid, variant):
+    """The anchored cruise ratio rises for every CFM56-5B4 standard rated like engines.yaml."""
+    thrust_n, fuel_kg_s, opr_eedb, bpr_eedb = CFM_STANDARDS_120KN[uid]
+    tsfc = {}
+    for name, target_kg_ns, eedb_opr_bpr in (
+        ("leap_1a26", None, None),
+        ("cfm56_5b4", fuel_kg_s / thrust_n, (bpr_eedb, opr_eedb)),
+    ):
+        engine = EngineData.from_reference(engines, name)
+        data = getattr(engines, name)
+        if variant == "eedb_opr_bpr":
+            bpr, opr = eedb_opr_bpr or (data.icao_eedb.bpr_nd, data.icao_eedb.pressure_ratio_nd)
+        else:
+            bpr, opr = data.bpr_nd, engine.opr
+        tt4_K = engine.tt4_climb_K + takeoff_increment_k
+        delta = _anchor_delta(engines, name, tt4_K, bpr, opr, target_kg_ns)
+        tsfc[name] = _cruise_tsfc_kg_ns(engines, name, _shifted(engine.tech, delta))
+    assert tsfc["leap_1a26"] / tsfc["cfm56_5b4"] > CRUISE_RATIO
