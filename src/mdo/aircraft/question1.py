@@ -1,13 +1,17 @@
 """Question 1: the A320neo predicted with the knobs of the A320ceo (SPECIFICATIONS §1, gate G3).
 
-Contract: ``docs/knowledge/spec/2.11-question1.md`` (#32). Only what Airbus and EASA publish for
-the neo changes (engine, weights, usable fuel, the MZFW of each neo chart); no knob is fitted here.
+Contract: ``docs/knowledge/spec/2.11-question1.md`` (#32, #33). Only what Airbus and EASA publish
+for the neo changes (engine, weights, usable fuel, the MZFW of each neo chart); no knob is fitted
+here. :func:`predict_neo` compares the neo with Airbus; :func:`decompose_gain` splits its fuel gain
+by source.
 """
 
 from __future__ import annotations
 
+import itertools
+import math
 import os
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -22,6 +26,7 @@ from mdo.aircraft.calibration import (
     chart_weights,
     load_knobs,
 )
+from mdo.aircraft.mission import MissionDiscipline
 from mdo.aircraft.model import ModelKnobs, Variant, build_aircraft, solve_aircraft
 from mdo.aircraft.performance import (
     APPROACH_FACTOR,
@@ -29,7 +34,11 @@ from mdo.aircraft.performance import (
     stall_speed_mps,
     takeoff_field_length_m,
 )
+from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
 from mdo.common.units import KG_PER_T, M_PER_FT, M_PER_NM
+from mdo.core.discipline import Discipline
+from mdo.core.problem import Problem
+from mdo.core.variables import Value, Variable
 
 NEO_CHART_POINTS: tuple[tuple[float, str], ...] = (
     (79.0, "A"),
@@ -45,6 +54,19 @@ GATE_G3_K_RATIO_POINTS: float = 3.0  # percentage points; SPECIFICATIONS §6, ga
 LIDO_ROUTES: tuple[str, ...] = ("JFK-ORD", "JFK-MCI", "JFK-DEN", "JFK-LAX")
 """Routes of the Lido flight plans; the first is the reference of the fuel differences."""
 
+FACTORS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "tsfc": ("tsfc_cruise_kg_ns",),
+        "nacelle_drag": ("fan_diameter_m",),
+        "propulsion_weight": ("engine_weight_kg", "nacelle_weight_kg", "pylon_weight_kg"),
+    }
+)
+"""Sources of the gain: the ``PropulsionDiscipline`` outputs swapped from the ceo to the neo."""
+
+DECOMPOSITION_ROUTE: str = "JFK-DEN"  # Lido route: ESAD 1 608 NM
+BREGUET_GATE_POINTS: float = 0.5  # log points; gate of step spec #33 (SPECIFICATIONS §7, G3)
+
+_CLOSURE_TOLERANCE_POINTS = 1e-9  # the Shapley split is exact: round-off only
 _K_RATIO_MTOW_T = 73.5  # the MTOW both variants have a chart at (2.10-calibration.md)
 _LIDO_PLANS: Mapping[Variant, str] = MappingProxyType({"ceo": "a320_214", "neo": "a320_251n"})
 _TAKEOFF_RUNWAYS_FT = (5000.0, 6000.0, 7000.0)  # field-limited part of the AC curve
@@ -274,4 +296,386 @@ def predict_neo(
         lido=MappingProxyType(_lido(knobs, reference_dir)),
         checks=MappingProxyType(_checks(knobs, oew_implied_kg, reference_dir)),
         gate_g3_failures=gate_g3_failures(residuals, k_ratio_error_points),
+    )
+
+
+class OverriddenOutputs(Discipline):
+    """A discipline with some of its outputs replaced by fixed values.
+
+    Same name, inputs and outputs as the wrapped discipline; its partials are left to finite
+    differences in the core.
+
+    Parameters
+    ----------
+    wrapped : Discipline
+    overrides : Mapping[str, float]
+        Value by output name, in the units of the output.
+
+    Raises
+    ------
+    ValueError
+        An override name that is not an output of ``wrapped``.
+    """
+
+    def __init__(self, wrapped: Discipline, overrides: Mapping[str, float]) -> None:
+        super().__init__(wrapped.name)
+        outputs = {variable.name for variable in wrapped.outputs}
+        unknown = sorted(set(overrides) - outputs)
+        if unknown:
+            raise ValueError(f"overrides {unknown} are not outputs of {wrapped.name!r}")
+        self.wrapped = wrapped
+        self.overrides: dict[str, float] = dict(overrides)
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Inputs of the wrapped discipline."""
+        return self.wrapped.inputs
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Outputs of the wrapped discipline."""
+        return self.wrapped.outputs
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the outputs of the wrapped discipline, with the overrides in place."""
+        return {**self.wrapped.compute(inputs), **self.overrides}
+
+
+@dataclass(frozen=True)
+class Mission:
+    """A mission of given payload and still-air distance."""
+
+    payload_kg: float
+    range_m: float
+
+
+def _route_mission(route: str, reference_dir: str | os.PathLike[str]) -> Mission:
+    """Distance and payload of the A320-214 (ceo) on a Lido route."""
+    flight_plans = _reference(reference_dir, "a320_design_data.yaml").lido_flight_plans
+    plan = getattr(flight_plans, _LIDO_PLANS["ceo"])
+    i = list(flight_plans.routes).index(route)
+    return Mission(payload_kg=float(plan.payload_kg[i]), range_m=float(plan.esad_m[i]))
+
+
+def decomposition_mission(reference_dir: str | os.PathLike[str] = "config/reference") -> Mission:
+    """Lido JFK-DEN as the A320-214 flies it, for **both** variants.
+
+    1 608 NM and 35 343 lb = 16 031.3 kg (Aircraft Commerce no. 123, 2019, p. 34). The payload is
+    the same for the two, so the gain is per mission, not per seat.
+    """
+    return _route_mission(DECOMPOSITION_ROUTE, reference_dir)
+
+
+_STATE_NAMES = (
+    "tsfc_cruise_kg_ns",
+    "lift_to_drag",
+    "range_parameter_m",
+    "oew_kg",
+    "takeoff_weight_kg",
+    "landing_weight_kg",
+    "cl_cruise",
+)
+_FUEL_NAMES = ("trip_fuel_kg", "reserve_fuel_kg")
+
+
+def _mission_problem(
+    variant: Variant, mission: Mission, knobs: ModelKnobs, reference_dir: str | os.PathLike[str]
+) -> Problem:
+    """Fixed-mode problem of the variant on ``mission``."""
+    return build_aircraft(
+        variant,
+        "fixed",
+        "design",
+        reference_dir=reference_dir,
+        knobs=knobs,
+        design_payload_kg=mission.payload_kg,
+        design_range_m=mission.range_m,
+    )
+
+
+def _solved(problem: Problem) -> dict[str, float]:
+    """Converged scalar outputs the decomposition uses, by model name."""
+    swapped = [name for names in FACTORS.values() for name in names]
+    values = solve_aircraft(problem).values
+    return {name: float(values[name]) for name in {*_STATE_NAMES, *_FUEL_NAMES, *swapped}}
+
+
+def _with_engine_outputs(problem: Problem, overrides: Mapping[str, float]) -> Problem:
+    """Copy of ``problem`` whose propulsion returns ``overrides``."""
+    return Problem(
+        [
+            OverriddenOutputs(d, overrides) if isinstance(d, PropulsionDiscipline) else d
+            for d in problem.disciplines
+        ],
+        problem.design_variables,
+        problem.objective,
+        problem.constraints,
+        problem.parameters,
+        name=f"{problem.name}_hybrid",
+    )
+
+
+def _solved_hybrid(
+    ceo_problem: Problem, neo: Mapping[str, float], factors: Collection[str]
+) -> dict[str, float]:
+    """Converged ceo with the outputs of ``factors`` taken from the solved ``neo``."""
+    overrides = {name: neo[name] for factor in factors for name in FACTORS[factor]}
+    return _solved(_with_engine_outputs(ceo_problem, overrides))
+
+
+def _subset_key(factors: Collection[str]) -> str:
+    return "+".join(sorted(factors))
+
+
+def hybrid_state(
+    factors: Collection[str],
+    knobs: ModelKnobs | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> dict[str, float]:
+    """Converged ceo on :func:`decomposition_mission` with the neo outputs of ``factors``.
+
+    Parameters
+    ----------
+    factors : Collection[str]
+        Names of :data:`FACTORS`; empty is the ceo.
+    knobs : ModelKnobs or None
+        Default: :func:`~mdo.aircraft.calibration.load_knobs`.
+    reference_dir : str or os.PathLike
+        Directory of the reference YAML files.
+
+    Returns
+    -------
+    dict[str, float]
+        The keys of ``GainDecomposition.states`` plus ``trip_fuel_kg`` and ``reserve_fuel_kg``.
+
+    Raises
+    ------
+    ValueError
+        A name not in :data:`FACTORS`.
+    MDANotConverged
+        An MDA does not converge.
+    """
+    unknown = sorted(set(factors) - set(FACTORS))
+    if unknown:
+        raise ValueError(f"factors {unknown} are not in {tuple(FACTORS)}")
+    knobs = load_knobs() if knobs is None else knobs
+    mission = decomposition_mission(reference_dir)
+    neo = _solved(_mission_problem("neo", mission, knobs, reference_dir)) if factors else {}
+    state = _solved_hybrid(_mission_problem("ceo", mission, knobs, reference_dir), neo, factors)
+    return {name: state[name] for name in (*_STATE_NAMES, *_FUEL_NAMES)}
+
+
+def shapley_points(trip_by_subset: Mapping[str, float], factors: Sequence[str]) -> dict[str, float]:
+    """Shapley value of each factor, in points of ``trip_by_subset[""]``.
+
+    100/f("") times the mean, over the ``len(factors)!`` orders, of the change of f when the factor
+    is added (L. S. Shapley, "A value for n-person games", 1953). The values sum to
+    100 (f(all) - f("")) / f("").
+
+    Parameters
+    ----------
+    trip_by_subset : Mapping[str, float]
+        f by subset, key ``"+".join(sorted subset)``; every subset of ``factors``.
+    factors : Sequence[str]
+        Factor names.
+
+    Returns
+    -------
+    dict[str, float]
+        Points by factor.
+
+    Raises
+    ------
+    KeyError
+        A subset missing from ``trip_by_subset``.
+
+    Examples
+    --------
+    >>> shapley_points({"": 100.0, "a": 90.0, "b": 110.0, "a+b": 98.0}, ("a", "b"))
+    {'a': -11.0, 'b': 9.0}
+    """
+    orders = list(itertools.permutations(factors))
+    change = dict.fromkeys(factors, 0.0)
+    for order in orders:
+        for i, factor in enumerate(order):
+            before, after = _subset_key(order[:i]), _subset_key(order[: i + 1])
+            change[factor] += trip_by_subset[after] - trip_by_subset[before]
+    return {f: 100.0 * change[f] / (len(orders) * trip_by_subset[""]) for f in factors}
+
+
+def breguet_split(
+    base: Mapping[str, float],
+    other: Mapping[str, float],
+    mission: Mission,
+    trip_fraction: float,
+) -> dict[str, float]:
+    """Breguet log split of the trip-fuel change from ``base`` to ``other``, in log points.
+
+    From R = K ln(F TOW / LW) with K = V (L/D) / (g0 TSFC) (primer eq. 2; ``2.8-mission.md``,
+    *Closed form*), trip fuel = LW (e^{R/K}/F - 1). At equal R, V and F its log change is, to first
+    order, s (dln TSFC - dln(L/D)) + dln LW, with s = (R/K) (e^{R/K}/F) / (e^{R/K}/F - 1) at
+    ``base``.
+
+    Parameters
+    ----------
+    base, other : Mapping[str, float]
+        Converged states: the keys of ``GainDecomposition.states`` plus ``trip_fuel_kg``.
+    mission : Mission
+        The mission both fly.
+    trip_fraction : float
+        F, product of the weight fractions of the short segments of the trip.
+
+    Returns
+    -------
+    dict[str, float]
+        ``"tsfc"``, ``"lift_to_drag"``, ``"weight"`` and ``"sum_error"``, their sum minus
+        100 ln(trip fuel other / base).
+
+    Raises
+    ------
+    KeyError
+        A state key missing.
+    """
+
+    def log_points(name: str) -> float:
+        return 100.0 * math.log(other[name] / base[name])
+
+    range_over_k = mission.range_m / base["range_parameter_m"]
+    weight_ratio = math.exp(range_over_k) / trip_fraction  # TOW / LW
+    sensitivity = range_over_k * weight_ratio / (weight_ratio - 1.0)
+    points = {
+        "tsfc": sensitivity * log_points("tsfc_cruise_kg_ns"),
+        "lift_to_drag": -sensitivity * log_points("lift_to_drag"),
+        "weight": log_points("landing_weight_kg"),
+    }
+    return {**points, "sum_error": sum(points.values()) - log_points("trip_fuel_kg")}
+
+
+@dataclass(frozen=True)
+class GainDecomposition:
+    """The neo's trip-fuel gain on one mission, split by source (names in ``2.11-question1.md``).
+
+    Points are percent of the ceo trip fuel, except the Breguet ones: log points, 100 dln.
+    """
+
+    mission: Mission
+    trip_fuel_kg: Mapping[str, float]  # "ceo", "neo", "hybrid_all" and "+".join(sorted subset)
+    total_points: float  # 100 (neo / ceo - 1)
+    shapley_points: Mapping[str, float]  # by factor, mean over the 6 orders
+    one_at_a_time_points: Mapping[str, float]  # each factor alone on the ceo
+    nacelle_proportions_points: float  # 100 (neo - hybrid_all) / ceo: nacelle shape of the engine
+    breguet_points: Mapping[str, float]  # "tsfc", "lift_to_drag", "weight"; linearised at the ceo
+    breguet_sum_error_points: float  # sum of breguet_points - total_log_points
+    total_log_points: float  # 100 ln(neo / ceo)
+    states: Mapping[str, Mapping[str, float]]  # "ceo", "neo": converged model outputs by name
+    totals_by_route_points: Mapping[str, float]  # total_points on each route of LIDO_ROUTES
+
+
+def _route_total_points(
+    route: str, knobs: ModelKnobs, reference_dir: str | os.PathLike[str]
+) -> float:
+    """100 (neo / ceo - 1) of the trip fuel, both at the ceo distance and payload of the route."""
+    mission = _route_mission(route, reference_dir)
+    ceo_kg, neo_kg = (
+        _solved(_mission_problem(variant, mission, knobs, reference_dir))["trip_fuel_kg"]
+        for variant in ("ceo", "neo")
+    )
+    return 100.0 * (neo_kg / ceo_kg - 1.0)
+
+
+def decomposition_gate_failures(
+    breguet_sum_error_points: float, closure_error_points: float
+) -> tuple[str, ...]:
+    """Agreements of the decomposition outside the gate of step spec #33.
+
+    Parameters
+    ----------
+    breguet_sum_error_points : float
+        Breguet terms minus the log total; limit :data:`BREGUET_GATE_POINTS`.
+    closure_error_points : float
+        Shapley terms plus nacelle proportions minus the total; limit 1e-9 (round-off).
+
+    Returns
+    -------
+    tuple of str
+        ``"breguet_sum"``, ``"closure"``; empty when the gate holds. A NaN is a failure.
+    """
+    failures = []
+    if not abs(breguet_sum_error_points) <= BREGUET_GATE_POINTS:
+        failures.append("breguet_sum")
+    if not abs(closure_error_points) <= _CLOSURE_TOLERANCE_POINTS:
+        failures.append("closure")
+    return tuple(failures)
+
+
+def decompose_gain(
+    knobs: ModelKnobs | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> GainDecomposition:
+    """Split the neo's trip-fuel gain on :func:`decomposition_mission` by source.
+
+    Every subset of :data:`FACTORS` is swapped from the ceo to the neo inside the coupled model, so
+    lift coefficient, weights and reserves respond to it.
+
+    Parameters
+    ----------
+    knobs : ModelKnobs or None
+        Default: :func:`~mdo.aircraft.calibration.load_knobs`.
+    reference_dir : str or os.PathLike
+        Directory of the reference YAML files.
+
+    Returns
+    -------
+    GainDecomposition
+
+    Raises
+    ------
+    MDANotConverged
+        An MDA does not converge; no partial result is returned.
+    """
+    knobs = load_knobs() if knobs is None else knobs
+    mission = decomposition_mission(reference_dir)
+    neo = _solved(_mission_problem("neo", mission, knobs, reference_dir))
+    ceo_problem = _mission_problem("ceo", mission, knobs, reference_dir)
+    hybrids = {
+        _subset_key(subset): _solved_hybrid(ceo_problem, neo, subset)
+        for size in range(len(FACTORS) + 1)
+        for subset in itertools.combinations(FACTORS, size)
+    }
+    ceo = hybrids[""]
+    trip_fuel_kg = {key: state["trip_fuel_kg"] for key, state in hybrids.items()}
+    trip_fuel_kg |= {
+        "ceo": ceo["trip_fuel_kg"],
+        "neo": neo["trip_fuel_kg"],
+        "hybrid_all": trip_fuel_kg[_subset_key(FACTORS)],
+    }
+    ceo_kg = ceo["trip_fuel_kg"]
+    trip_fraction = next(
+        d.fractions.trip for d in ceo_problem.disciplines if isinstance(d, MissionDiscipline)
+    )
+    breguet = breguet_split(ceo, neo, mission, trip_fraction)
+    breguet_sum_error = breguet.pop("sum_error")
+    return GainDecomposition(
+        mission=mission,
+        trip_fuel_kg=MappingProxyType(trip_fuel_kg),
+        total_points=100.0 * (trip_fuel_kg["neo"] / ceo_kg - 1.0),
+        shapley_points=MappingProxyType(shapley_points(trip_fuel_kg, tuple(FACTORS))),
+        one_at_a_time_points=MappingProxyType(
+            {factor: 100.0 * (trip_fuel_kg[factor] / ceo_kg - 1.0) for factor in FACTORS}
+        ),
+        nacelle_proportions_points=100.0
+        * (trip_fuel_kg["neo"] - trip_fuel_kg["hybrid_all"])
+        / ceo_kg,
+        breguet_points=MappingProxyType(breguet),
+        breguet_sum_error_points=breguet_sum_error,
+        total_log_points=100.0 * math.log(trip_fuel_kg["neo"] / ceo_kg),
+        states=MappingProxyType(
+            {
+                variant: MappingProxyType({name: state[name] for name in _STATE_NAMES})
+                for variant, state in (("ceo", ceo), ("neo", neo))
+            }
+        ),
+        totals_by_route_points=MappingProxyType(
+            {route: _route_total_points(route, knobs, reference_dir) for route in LIDO_ROUTES}
+        ),
     )

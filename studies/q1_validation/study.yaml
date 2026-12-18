@@ -5,3 +5,5 @@ outputs:
   directory: results/q1_validation
   prediction: prediction.json
   payload_range: payload_range.png
+  decomposition: decomposition.json
+  decomposition_figure: decomposition.png
