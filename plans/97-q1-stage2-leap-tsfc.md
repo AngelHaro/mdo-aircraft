@@ -63,14 +63,17 @@ def write_neo_calibration(fit: LeapTsfcFit, path: str | os.PathLike[str] = "conf
 `run.py`: new flag `--stage {1,2,both}` (default `both`). Stage 1 writes the files of #32/#33 with the
 knobs of `ceo.yaml` (unchanged behaviour). Stage 2 uses `load_knobs(ceo, neo_path)` and writes
 `prediction_stage2.json`, `payload_range_stage2.png`, `decomposition_stage2.json`,
-`decomposition_stage2.png` (names in `study.yaml`), printing `Gate G3 (stage 2): met|not met (...)`.
+`decomposition_stage2.png` (names in `study.yaml`), printing
+`Gate G3 (stage 2), prediction half: met|not met (...)`.
 The stage-2 configuration hash covers the reference files, `ceo.yaml` and `neo.yaml`.
 
 ### Data contracts
 - Lido plans: `a320_design_data.yaml`, `lido_flight_plans`, routes JFK-ORD/MCI/DEN/LAX for both
   variants (as used by `_lido` since #32; key sets equal, 4 = 4).
-- The ratio compares model trip fuel with Lido block fuel; taxi fuel is in both Lido blocks and
-  cancels to about 0.05 % in the ratio (neo idle fuel flow 0.091 vs 0.104 kg/s, ICAO EEDB) — accepted.
+- The ratio compares model trip fuel with Lido block fuel. Assumed: taxi + APU fuel has the same
+  neo / ceo ratio as the trip fuel. Not verified (the article gives 635–2 111 lb of taxi + APU fuel,
+  not split by variant); if it were equal for both variants the knob would be 0.954–0.937 and 79 t C
+  would leave the ±5 % band — reported in 2.11 *Stage 2* (review of #97), not fitted.
 
 ### Run
 - Command: `python studies/q1_validation/run.py` (both stages) after fitting `neo.yaml`

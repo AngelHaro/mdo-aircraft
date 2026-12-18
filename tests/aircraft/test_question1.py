@@ -537,3 +537,27 @@ def test_neo_calibration_matches(leap_fit, tmp_path):
     fresh = tmp_path / "neo.yaml"
     q1.write_neo_calibration(leap_fit, fresh, commit="abc")
     assert load_knobs(CEO_YAML, neo_path=fresh).k_tsfc_leap == leap_fit.k_tsfc_leap
+
+
+def test_fit_cli_any_directory(tmp_path, monkeypatch, capsys):
+    """#97 review R5: the fit command resolves its paths from the repository, not the cwd."""
+    stub = q1.LeapTsfcFit(
+        k_tsfc_leap=0.97,
+        lido_ratio_residuals={f"lido_ratio_{route}": 0.0 for route in q1.LIDO_ROUTES},
+        mean_residual=0.0,
+        cruise_tsfc_ratio=0.83,
+    )
+    seen = {}
+
+    def fake_fit(knobs, reference_dir):
+        seen["knobs"], seen["reference_dir"] = knobs, Path(reference_dir)
+        return stub
+
+    monkeypatch.setattr(q1, "fit_leap_tsfc", fake_fit)
+    monkeypatch.chdir(tmp_path)  # far from the repository root
+    out = tmp_path / "neo.yaml"
+    q1._main(["--fit-leap-tsfc", "--out", str(out)])
+    assert seen["knobs"] == load_knobs(CEO_YAML)
+    assert seen["reference_dir"] == REFERENCE_DIR
+    assert load_knobs(CEO_YAML, neo_path=out).k_tsfc_leap == 0.97
+    assert "k_tsfc_leap 0.9700000000" in capsys.readouterr().out

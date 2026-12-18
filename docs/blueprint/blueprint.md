@@ -773,7 +773,9 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
 12. Schedule: finish by the end of December with margin into January, working hard in parallel with
     the rest. 14 Dec 2026, blueprint questions. Affects: ch. 8 (gate dates).
 13. Calibration uses ceo data only; the neo is a prediction. 14 Dec 2026, this blueprint. Affects:
-    ch. 2.10, 4, 7.
+    ch. 2.10, 4, 7. Amended 18 Dec 2026 (AH, option B of `D-AH-20261218-1400-1`, #97): question 1
+    stage 2 fits one LEAP cruise-TSFC knob on the Lido neo / ceo ratios; the neo charts stay out of
+    every fit; stage 1 remains the pure prediction.
 14. Own code: the core and the disciplines are written in the project from the course physics.
     External sources enter only as input data or as checks after our own result (Sellar, OpenMDAO,
     A321); OpenMDAO is a final check and can be dropped. 15 Dec 2026, Ángel. Affects: ch. 1, 2.2,

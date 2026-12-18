@@ -227,7 +227,7 @@ def stage2_dir(study, tmp_path_factory):
     return out
 
 
-def test_stage2_outputs(stage2_dir, capsys):
+def test_stage2_outputs(stage2_dir):
     """#97 P3: stage 2 uses the neo.yaml knob, keeps every key, and gate G3 holds on the charts."""
     assert {path.name for path in stage2_dir.iterdir()} == {
         "prediction_stage2.json",
@@ -248,6 +248,13 @@ def test_stage2_outputs(stage2_dir, capsys):
             assert model_nm == pytest.approx(stage1["chart_ranges_nm"][name][0], rel=REL_PLATFORM)
     assert tree["gate_g3_met"] is True
     assert tree["gate_g3_failures"] == []
+    # Review R6: the model ceo K and the ceo state of the decomposition equal stage 1 too.
+    assert tree["k_app_nm"]["model_ceo"] == pytest.approx(
+        stage1["k_app_nm"]["model_ceo"], rel=REL_PLATFORM
+    )
+    ceo_1 = _tree(COMMITTED_DECOMPOSITION)["states"]["ceo"]
+    ceo_2 = _tree(stage2_dir / "decomposition_stage2.json")["states"]["ceo"]
+    assert _differences(ceo_1, ceo_2) == []
 
 
 def test_committed_stage2_reproducible(stage2_dir):
@@ -262,3 +269,25 @@ def test_committed_stage2_reproducible(stage2_dir):
         )
         fresh.pop("commit")
         assert _differences(committed, fresh) == [], name
+
+
+@pytest.fixture(scope="module")
+def stage2_prediction(study):
+    """Return the stage-2 prediction, for the verdicts of altered copies (review R4)."""
+    from mdo.aircraft.calibration import load_knobs
+
+    calibration = REPO_DIR / "config" / "calibration"
+    knobs = load_knobs(calibration / "ceo.yaml", neo_path=calibration / "neo.yaml")
+    return study.predict_neo(knobs, REPO_DIR / "config" / "reference")
+
+
+@pytest.mark.parametrize(
+    ("failures", "verdict"),
+    [((), "met"), (("chart_neo_79_C",), "not met (chart_neo_79_C)")],
+)
+def test_stage2_verdict(study, tmp_path, monkeypatch, capsys, stage2_prediction, failures, verdict):
+    """#97 review R4: the printed stage-2 verdict follows gate_g3_failures."""
+    result = dataclasses.replace(stage2_prediction, gate_g3_failures=failures)
+    monkeypatch.setattr(study, "predict_neo", lambda *_: result)
+    study.main(["--out", str(tmp_path), "--only", "prediction", "--stage", "2"])
+    assert f"Gate G3 (stage 2), prediction half: {verdict}\n" in capsys.readouterr().out

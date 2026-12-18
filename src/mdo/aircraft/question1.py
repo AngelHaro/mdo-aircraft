@@ -813,17 +813,27 @@ def write_neo_calibration(
         yaml.safe_dump(tree, stream, sort_keys=False, width=100)
 
 
+_REPO_DIR = Path(__file__).resolve().parents[3]  # src/mdo/aircraft/question1.py -> repository
+
+
 def _main(argv: Sequence[str] | None = None) -> None:
+    """``python -m mdo.aircraft.question1 --fit-leap-tsfc``: write ``neo.yaml`` (#97).
+
+    Paths default to the repository of this file, so the command works from any directory. The
+    commit gets "-dirty" if tracked files changed: the committed file needs a clean tree.
+    """
     parser = argparse.ArgumentParser(
         description="Question 1 stage 2: fit k_tsfc_leap on Lido (#97)"
     )
     parser.add_argument("--fit-leap-tsfc", action="store_true", required=True)
-    parser.add_argument("--out", type=Path, default=Path("config/calibration/neo.yaml"))
+    parser.add_argument("--out", type=Path, default=_REPO_DIR / "config/calibration/neo.yaml")
+    parser.add_argument(
+        "--calibration", type=Path, default=_REPO_DIR / "config/calibration/ceo.yaml"
+    )
+    parser.add_argument("--reference", type=Path, default=_REPO_DIR / "config/reference")
     arguments = parser.parse_args(argv)
-    commit = git_commit(
-        "."
-    )  # "-dirty" if tracked files changed: the committed file needs a clean tree
-    fit = fit_leap_tsfc(load_knobs())
+    commit = git_commit(_REPO_DIR)
+    fit = fit_leap_tsfc(load_knobs(arguments.calibration), arguments.reference)
     write_neo_calibration(fit, arguments.out, commit=commit)
     print(
         f"k_tsfc_leap {fit.k_tsfc_leap:.10f}, mean Lido residual {fit.mean_residual:.2e}, "
