@@ -1,6 +1,8 @@
 """Question 1: the A320neo predicted from the calibrated A320ceo, and its fuel gain by source.
 
-Usage: ``python studies/q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}]``.
+Usage: ``python studies/q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}]
+[--stage {1,2,both}]``. Stage 1 is the pure prediction (knobs of ``ceo.yaml``); stage 2 adds the
+LEAP knob of ``neo.yaml`` fitted on the Lido flight plans (#97) and writes ``*_stage2`` files.
 Contract: ``docs/knowledge/spec/2.11-question1.md``. Inputs and file names: ``study.yaml``.
 """
 
@@ -164,33 +166,47 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--out", type=Path, default=REPO_DIR / outputs["directory"])
     parser.add_argument("--only", choices=("prediction", "decomposition", "all"), default="all")
+    parser.add_argument("--stage", choices=("1", "2", "both"), default="both")
     arguments = parser.parse_args(argv)
 
     reference_dir = REPO_DIR / study["reference_dir"]
     calibration = REPO_DIR / study["calibration"]
+    neo_calibration = REPO_DIR / study["neo_calibration"]
     commit = git_commit(REPO_DIR)  # before anything is written
-    configuration = config_hash([*reference_dir.glob("*.yaml"), calibration], REPO_DIR)
-    knobs = load_knobs(calibration)
     out = arguments.out
+    stages = ("1", "2") if arguments.stage == "both" else (arguments.stage,)
 
-    if arguments.only in ("prediction", "all"):
-        prediction = predict_neo(knobs, reference_dir)
-        out.mkdir(parents=True, exist_ok=True)
-        tree = prediction_tree(prediction, commit, configuration)
-        _write_json(tree, out / outputs["prediction"])
-        plot_payload_range(prediction, reference_dir, out / outputs["payload_range"])
-        print(f"Gate G3, prediction half: {_verdict(prediction.gate_g3_failures)}")
-    if arguments.only in ("decomposition", "all"):
-        decomposition = decompose_gain(knobs, reference_dir)
-        out.mkdir(parents=True, exist_ok=True)
-        tree = decomposition_tree(decomposition, commit, configuration)
-        _write_json(tree, out / outputs["decomposition"])
-        plot_decomposition(decomposition, out / outputs["decomposition_figure"])
-        split = sum(decomposition.shapley_points.values())
-        closure = split + decomposition.nacelle_proportions_points - decomposition.total_points
-        error = decomposition.breguet_sum_error_points
-        failures = decomposition_gate_failures(error, closure)
-        print(f"Decomposition gate: {_verdict(failures)}; Breguet sum error {error:+.3f} points")
+    for stage in stages:
+        suffix, label = ("", "") if stage == "1" else ("_stage2", " (stage 2)")
+        inputs = [*reference_dir.glob("*.yaml"), calibration]
+        if stage == "1":
+            knobs = load_knobs(calibration)
+        else:
+            knobs = load_knobs(calibration, neo_path=neo_calibration)
+            inputs.append(neo_calibration)
+        configuration = config_hash(inputs, REPO_DIR)
+
+        if arguments.only in ("prediction", "all"):
+            prediction = predict_neo(knobs, reference_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            tree = prediction_tree(prediction, commit, configuration)
+            _write_json(tree, out / outputs[f"prediction{suffix}"])
+            plot_payload_range(prediction, reference_dir, out / outputs[f"payload_range{suffix}"])
+            print(f"Gate G3{label}, prediction half: {_verdict(prediction.gate_g3_failures)}")
+        if arguments.only in ("decomposition", "all"):
+            decomposition = decompose_gain(knobs, reference_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            tree = decomposition_tree(decomposition, commit, configuration)
+            _write_json(tree, out / outputs[f"decomposition{suffix}"])
+            plot_decomposition(decomposition, out / outputs[f"decomposition_figure{suffix}"])
+            split = sum(decomposition.shapley_points.values())
+            closure = split + decomposition.nacelle_proportions_points - decomposition.total_points
+            error = decomposition.breguet_sum_error_points
+            failures = decomposition_gate_failures(error, closure)
+            print(
+                f"Decomposition gate{label}: {_verdict(failures)}; "
+                f"Breguet sum error {error:+.3f} points"
+            )
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 Implementation: S6 · Issue: #97 · Branch: s06-97-q1-stage2-leap-tsfc (built by AH-agent in session, not by the queue)
 Type: measurement
 Smoke: None.
-Status: in progress
+Status: in review
 
 ## Goal
 Option B of `decisions/D-AH-20261218-1400-1-g3-gap-location.md` (chosen by AH, 18 Dec 2026). Question 1
