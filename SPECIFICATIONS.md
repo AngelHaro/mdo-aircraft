@@ -388,9 +388,14 @@ geometry, aerodynamics, weights, mission, speeds, performance; `solve_aircraft` 
 the remodelled mode), `mach_v2`, `fan_diameter_m`, `cl_cruise`, `lift_to_drag`, the polar and
 $C_{L,max}$ terms, the engine weights and thrusts, `oew_kg`, `mzfw_kg`, `mlw_kg`,
 `fuel_capacity_kg` and the mission fuels and weights; the TOC thrust per engine is a parameter
-(published for the CFM56, the #20 prediction for the LEAP). `calibrate(ceo) -> CalibrationResult` fits $k_{C_{D0}}$, $w_{rest}$, reserves fraction and
-$K_{to}$, $K_l$ against the ceo payload–range points, approach speed and field lengths, and reports
-residuals and parameter sensitivities. Stored in `config/calibration/ceo.yaml`.
+(published for the CFM56, the #20 prediction for the LEAP). `calibrate() -> CalibrationResult`
+(#30, `src/mdo/aircraft/calibration.py`; contract `docs/knowledge/spec/2.10-calibration.md`, #28)
+fixes one knob per datum, in order: $M^*$ (Ciornei's A320 $M_{DD}$), $k_{C_{D0}}$ (thrust-limited
+edges of the FCOM cruise table), installed-TSFC factor $k_{TSFC}$ (its fuel flows),
+`k_short_segments` (ceo 78 t payload–range chart), $K_{TO}$, `v2_factor`, $K_L$ (AC field curves);
+`k_reserve` = 1 and $w_{rest}$ from the chart OEW are fixed. Chart points are evaluated at each
+chart's own weights. It reports per-datum estimates, residuals, the sensitivity matrix and its
+condition number. Stored in `config/calibration/ceo.yaml`.
 
 **Rules.** Calibration uses ceo data only. The neo inherits the airframe parameters unchanged;
 only data that Airbus or EASA publish for the neo (weights, engine) change.
@@ -593,8 +598,8 @@ repository goes public at G6).
 |---|---|---|
 | MDA tolerance | 1e-8 relative on coupling variables | confirmed in #29 (282-point grid, ≤ 18 Gauss–Seidel iterations); tightened if derivatives are noisy |
 | FD step | from the step study, default 1e-6 of the variable range | primer §8.10 |
-| Calibration tolerance | $\pm 3$ % on ceo payload–range points | gate G2, decision 16 |
-| Validation tolerance | $\pm 5$ % on neo points, $K_{neo}/K_{ceo}$ within 21 $\pm$ 3 points | gate G3, decision 16 |
+| Calibration tolerance | $\pm 3$ % on ceo payload–range points: 78 t A, B, C (fit) and 73.5 t A, B (hold-out), at the chart weights | gate G2, decision 16, #28 |
+| Validation tolerance | $\pm 5$ % on neo points (chart weights), $K_{neo}/K_{ceo}$ within 3 points of the Airbus ratio (+20.2 % by eq. 38 at the chart weights; 21 % with the primer's OEW) | gate G3, decision 16, #28 |
 | Multistart | 10 starts (Latin hypercube) **(?)** | as in the Starship study |
 
 ### Conventions
@@ -612,8 +617,8 @@ repository goes public at G6).
 | Core change | Sellar MDF and IDF optimum $f^*=3.18339$ at $z=(1.9776, 0)$, $x=0$; finite differences vs analytic partials | `tests/core/test_sellar.py` |
 | Each discipline | standalone test against a hand calculation or published value | `tests/aircraft/` |
 | Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
-| Gate G2 | ceo payload–range A, B, C (73.5 t and 78 t variants) within $\pm 3$ %; MDA converges on a 5-level grid of the design box | #29, #30 |
-| Gate G3 | neo payload–range (73.5 t and 79 t) within $\pm 5$ % without airframe retuning; decomposition sums to the total | #32, #33 |
+| Gate G2 | ceo payload–range at the chart weights within $\pm 3$ %: 78 t A, B, C (fit) and 73.5 t A, B (hold-out); MDA converges on the 282-point grid of the design box with the calibrated knobs | #29, #30 |
+| Gate G3 | neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33 |
 | Gate G4 | Q2 optimum: KKT residual < 1e-6, multipliers with correct sign, 10 starts within 0.5 % | #36 |
 | Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
 | Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |

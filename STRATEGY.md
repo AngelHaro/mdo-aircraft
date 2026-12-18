@@ -71,7 +71,7 @@ Done when: gate G2. Depends on: S1, S4. Touches: `model.py`, `calibration.py`, `
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #28 | design (major) | Calibration design: knobs, targets, identifiability, which data are kept for validation | #25 | G2 | — | open |
+| #28 | design (major) | Calibration design: knobs, targets, identifiability, which data are kept for validation | #25 | G2 | [2.10-calibration.md](docs/knowledge/spec/2.10-calibration.md) | in review (design PR) |
 | #29 | step | Aircraft model assembly (MDA of all disciplines), ceo and neo variants; convergence on a 5-level grid | #26, #25, #10 | G2 | [plans/29-aircraft-model.md](plans/29-aircraft-model.md) | done |
 | #30 | step | Calibration routine and report; `config/calibration/ceo.yaml`; ceo within $\pm 3$ % | #28, #29 | G2 | — | open |
 
