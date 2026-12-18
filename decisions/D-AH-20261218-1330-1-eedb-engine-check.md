@@ -48,9 +48,11 @@
   manufacturer states 15 % less fuel than the CFM56
   (<https://www.cfmaeroengines.com/leap/delivering-on-promises>; Safran LEAP-1A page
   <https://www.safran-group.com/products-services/leap-1a-new-generation-engine-single-aisle-commercial-jets>).
-- **Sources of the databank values:** ICAO Aircraft Engine Emissions Databank issue 32
-  (<https://www.easa.europa.eu/en/downloads/131424/en>), read from the copy shipped in pycontrails
-  0.66.1 (`edb-gaseous-v32-engines.csv`), identical in OpenAP 2.6.2 (`engines.csv`). The LEAP values
+- **Sources of the databank values:** ICAO Aircraft Engine Emissions Databank issue 32B
+  (<https://www.easa.europa.eu/en/downloads/131424/en>, `edb-emissions-databank_v32B__web_.xlsx`,
+  sheet *Gaseous Emissions and Smoke*), read in the built-in browser on 2026-12-18 (AH-agent); all
+  six CFM56-5B4 and seven LEAP-1A26 rows equal the v32 copies shipped in pycontrails 0.66.1 and
+  OpenAP 2.6.2, which were used first. The LEAP values
   are also quoted by a Cranfield ASME accepted manuscript, Table 2 (take-off 861, climb 710)
   (<https://dspace.lib.cranfield.ac.uk/server/api/core/bitstreams/5e838c06-ee2e-4712-9cc0-4773a1600848/content>),
   and by the IST LPPT emissions repository README
@@ -58,8 +60,7 @@
   20CM089 is superseded by 01P20CM128 (same values), itself superseded by 08P28CM155 (fuel flow
   0.8648 kg/s, +0.4 %; OPR 33.18; BPR 10.71); with 08P28CM155 the SLS ratio is 0.7606 and the
   verdict is unchanged.
-- **Open:** (a) `status: to_check` until AH confirms the values in the EASA xlsx (the agent shell
-  cannot reach easa.europa.eu). (b) The neo OEW gap (model 43.9 t, charts 45.0–45.2 t, Aircraft
+- **Open:** the neo OEW gap (model 43.9 t, charts 45.0–45.2 t, Aircraft
   Commerce +1.2 t over the ceo) is not addressed here.
 - **Reproduce the G3 numbers of item 3:** with `k = load_knobs()`, build the neo with
   `replace(k, k_tsfc=k.k_tsfc * f)` for f = 0.8723 / 0.8587 = 1.0158 and 0.8945 / 0.8587 = 1.0417,

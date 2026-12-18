@@ -1,4 +1,4 @@
-"""Independent check of the two cycles against the ICAO Engine Emissions Databank (issue 32).
+"""Independent check of the two cycles against the ICAO Engine Emissions Databank (issue 32B).
 
 Decision D-AH-20261218-1330-1-eedb-engine-check: the hypothesis of #33 ("the LEAP TSFC of the
 model is too high") is tested against official sea-level static (SLS) data of both engines. No
@@ -113,7 +113,7 @@ def test_eedb_blocks_loaded(engines):
     assert leap.rated_thrust_n == pytest.approx(120.6e3)
     assert (cfm.fuel_flow_takeoff_kg_s, leap.fuel_flow_takeoff_kg_s) == (1.132, 0.861)
     assert (cfm.fuel_flow_climb_out_kg_s, leap.fuel_flow_climb_out_kg_s) == (0.935, 0.710)
-    assert cfm.source.status == leap.source.status == "to_check"
+    assert cfm.source.status == leap.source.status == "verified"
 
 
 def test_model_does_not_undercredit_leap_at_sls(engines, takeoff_increment_k):
@@ -154,7 +154,7 @@ def test_anchoring_to_eedb_raises_cruise_ratio(engines, takeoff_increment_k, var
     assert ratio_anchored > ratio_now
 
 
-# The other CFM56-5B4 standards of the databank (ICAO EEDB issue 32, same copy as engines.yaml):
+# The other CFM56-5B4 standards of the databank (ICAO EEDB issue 32B, EASA xlsx, read 2026-12-18):
 # UID: (rated thrust N, take-off fuel flow kg/s, pressure ratio, bypass ratio). Only the three
 # rated at 120.1 kN match the take-off thrust of engines.yaml (12 010 daN, -5B4/P, since #20); the
 # two original standards (2CM014 -5B4, 2CM018 -5B4/2) are rated at 117.9 kN.
