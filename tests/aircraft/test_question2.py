@@ -20,6 +20,9 @@ from mdo.aircraft.question2 import (
     Q2_CONSTRAINTS,
     REPORTED_OUTPUTS,
     EnvelopeCheck,
+    Q2Point,
+    clearance_sweep,
+    envelope_checks,
     gate_g4_failures,
     neo_reference,
     optimise,
@@ -229,3 +232,91 @@ def test_gate_negative_controls(base):
         "envelope_points",
         "fpr_oracle",
     ]
+
+
+TOFL = "takeoff_field_length_m:upper"
+
+
+@pytest.fixture(scope="module")
+def sweep(knobs, base):
+    """Return the clearance sweep of the study, shared by the module."""
+    return clearance_sweep(knobs, base, reference_dir=REFERENCE_DIR)
+
+
+def test_clearance_sweep_prototype(base, sweep):
+    """Prototype table of 2.11-question2.md, and the limit case of an inactive clearance."""
+    assert [point.h_min_m for point in sweep] == [round(0.44 + 0.01 * i, 2) for i in range(13)]
+    for point in sweep:
+        print(
+            f"{point.h_min_m:.2f} {point.bpr:.4f} {point.thrust_toc_n / LEAP_TOC_N:.4f} "
+            f"{point.trip_fuel_kg:.3f} {point.kkt_residual:.1e} {point.active} "
+            f"{point.sensitivities.get(CLEARANCE)}"
+        )
+        assert point.converged
+        # Premise 2 (active from 0.51 m, inactive up to 0.50 m) is report-only.
+        print("  premise 2:", (CLEARANCE in point.active) == (point.h_min_m > 0.505))
+        if CLEARANCE not in point.active:
+            assert point.trip_fuel_kg == pytest.approx(base.best.trip_fuel_kg, rel=1e-6)
+    by_limit = {point.h_min_m: point for point in sweep}
+    at_52, at_56 = by_limit[0.52], by_limit[0.56]
+    assert at_52.bpr == pytest.approx(10.192, abs=0.01)
+    assert at_52.trip_fuel_kg == pytest.approx(7405.39, abs=0.5)
+    assert set(at_52.active) == {TOFL, CLEARANCE}
+    assert at_52.sensitivities[CLEARANCE] == pytest.approx(1659.0, abs=10.0)
+    assert at_56.bpr == pytest.approx(8.895, abs=0.01)
+    assert at_56.trip_fuel_kg == pytest.approx(7481.66, abs=0.5)
+    assert at_56.sensitivities[CLEARANCE] == pytest.approx(2163.0, abs=10.0)
+
+
+def test_envelope_checks(base, sweep):
+    """Envelope theorem on the real sweep (1 %, at least 3 points), and gate G4 met."""
+    checks = envelope_checks(sweep)
+    for check in checks:
+        print(check)
+        assert abs(check.relative_error) <= 0.01
+    assert len(checks) >= 3
+    assert gate_g4_failures(base, checks) == []
+
+
+def _synthetic_sweep(limits_m, active=(TOFL, CLEARANCE)):
+    """Optima of f*(h) = 7000 + 1000 h + 5000 h**2 kg: slope 1000 + 10000 h kg/m."""
+    return [
+        Q2Point(
+            h_min_m=h,
+            bpr=10.0,
+            thrust_toc_n=2.2e4,
+            trip_fuel_kg=7000.0 + 1000.0 * h + 5000.0 * h**2,
+            converged=True,
+            kkt_residual=0.0,
+            active=active,
+            sensitivities={CLEARANCE: 1000.0 + 10000.0 * h},
+            outputs={},
+            message="",
+        )
+        for h in limits_m
+    ]
+
+
+def test_envelope_negative_control():
+    """The central difference of a parabola is exact; altered sweeps are refused or fail."""
+    limits_m = (0.50, 0.51, 0.52, 0.53, 0.54)
+    points = _synthetic_sweep(limits_m)
+    checks = envelope_checks(points[::-1])  # any order
+    assert [check.h_min_m for check in checks] == [0.51, 0.52, 0.53]
+    assert checks[1].multiplier_kg_per_m == pytest.approx(6200.0, rel=1e-12)
+    assert checks[1].difference_kg_per_m == pytest.approx(6200.0, rel=1e-9)  # round-off of f
+    assert all(abs(check.relative_error) < 1e-9 for check in checks)
+
+    # One neighbour with another active set: the points beside it and itself are not checked.
+    changed = list(points)
+    changed[1] = dataclasses.replace(points[1], active=(CLEARANCE,))
+    assert [check.h_min_m for check in envelope_checks(changed)] == [0.53]
+    # Clearance inactive everywhere, or neighbours 0.02 m away: nothing to check.
+    assert envelope_checks(_synthetic_sweep(limits_m, active=(CEILING,))) == ()
+    assert envelope_checks(points[::2]) == ()
+    # A multiplier 2 % off is seen; a point without multipliers gives nan.
+    wrong = list(points)
+    wrong[2] = dataclasses.replace(points[2], sensitivities={CLEARANCE: 1.02 * 6200.0})
+    assert envelope_checks(wrong)[1].relative_error == pytest.approx(0.02, rel=1e-6)
+    wrong[2] = dataclasses.replace(points[2], sensitivities={})
+    assert math.isnan(envelope_checks(wrong)[1].relative_error)

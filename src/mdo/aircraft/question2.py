@@ -23,6 +23,23 @@ from mdo.core.result import OptResult
 H_MIN_BASE_M: float = 0.457
 """Base nacelle ground clearance, 18 in: Guynn et al. 2013 (AIAA 2013-4330) p. 11."""
 
+H_MIN_SWEEP_M: tuple[float, ...] = (
+    0.44,
+    0.45,
+    0.46,
+    0.47,
+    0.48,
+    0.49,
+    0.50,
+    0.51,
+    0.52,
+    0.53,
+    0.54,
+    0.55,
+    0.56,
+)
+"""Clearance limits of the sweep, m (2.11-question2.md, *Nacelle ground clearance*)."""
+
 THRUST_TOC_BOUNDS: tuple[float, float] = (0.85, 1.25)
 """Bounds of the TOC thrust, as fractions of ``toc_thrust_n("leap_1a26")``."""
 
@@ -90,6 +107,11 @@ ENVELOPE_MIN_POINTS: int = 3
 FPR_ORACLE: tuple[float, float] = (1.45, 1.65)
 """FPR range of the fuel optimum of a direct-drive fan: Guynn et al. 2013 p. 10, 1.5-1.6."""
 
+CLEARANCE_LABEL: str = "nacelle_clearance_m:lower"
+"""Row label of the clearance constraint in ``active`` and ``sensitivities``."""
+
+_SWEEP_STEP_M = 0.01  # distance between neighbours of the clearance sweep
+_SWEEP_STEP_TOL_M = 1e-12  # round-off of the decimal limits
 _MULTIPLIERS_DIFFER = "multipliers differ from SLSQP"  # in OptResult.message, mdo.core.drivers
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _MDA_MAX_ITER = 100
@@ -422,6 +444,60 @@ def neo_reference(
         as_built=_analysis(free, NEO_BPR, leap_n),
         required=point_from_result(result, problem, H_MIN_BASE_M),
     )
+
+
+def clearance_sweep(
+    knobs: ModelKnobs,
+    base: Q2Run,
+    h_values: Sequence[float] = H_MIN_SWEEP_M,
+    mission: Mission | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> tuple[Q2Point, ...]:
+    """Return the optimum at each clearance limit (m), from the best point and step of ``base``."""
+    x0 = {"bpr": base.best.bpr, "thrust_toc_n": base.best.thrust_toc_n}
+    return tuple(
+        resolve(knobs, h_min_m, x0, base.fd_step, mission, reference_dir=reference_dir)
+        for h_min_m in h_values
+    )
+
+
+def envelope_checks(sweep: Sequence[Q2Point]) -> tuple[EnvelopeCheck, ...]:
+    """Compare the clearance multiplier with the slope of the optimum trip fuel.
+
+    Envelope theorem (primer §8, df*/dc = -lambda). A point of the sweep, sorted by ``h_min_m``,
+    is checked only if the clearance is active there, its two neighbours are 0.01 m away and the
+    three share the same ``active`` tuple: across a change of active set the slope has a kink.
+
+    Parameters
+    ----------
+    sweep : Sequence[Q2Point]
+        Optima of :func:`clearance_sweep`, in any order.
+
+    Returns
+    -------
+    tuple[EnvelopeCheck, ...]
+        By increasing ``h_min_m``. A point without its multiplier (MDA failure) gives nan, which
+        fails the gate.
+    """
+    points = sorted(sweep, key=lambda point: point.h_min_m)
+    checks = []
+    for before, point, after in zip(points, points[1:], points[2:], strict=False):
+        gaps_m = (point.h_min_m - before.h_min_m, after.h_min_m - point.h_min_m)
+        neighbours = all(abs(gap - _SWEEP_STEP_M) <= _SWEEP_STEP_TOL_M for gap in gaps_m)
+        same_active_set = before.active == point.active == after.active
+        if not (neighbours and same_active_set and CLEARANCE_LABEL in point.active):
+            continue
+        multiplier = point.sensitivities.get(CLEARANCE_LABEL, math.nan)
+        difference = (after.trip_fuel_kg - before.trip_fuel_kg) / (2.0 * _SWEEP_STEP_M)
+        checks.append(
+            EnvelopeCheck(
+                h_min_m=point.h_min_m,
+                multiplier_kg_per_m=multiplier,
+                difference_kg_per_m=difference,
+                relative_error=multiplier / difference - 1.0 if difference else math.inf,
+            )
+        )
+    return tuple(checks)
 
 
 def gate_g4_failures(run: Q2Run, checks: Sequence[EnvelopeCheck]) -> list[str]:
