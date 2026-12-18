@@ -1,0 +1,525 @@
+{
+  "commit": "834c05be61f16e3414da987d5c80cee50fbad91e",
+  "config_hash": "1d84bfdfb6f8c237eefcd02f531a7a61ec2250b0fe02d55c7d3b50d9a980c297",
+  "envelope_checks": [
+    {
+      "difference_kg_per_m": 1658.9777532855805,
+      "h_min_m": 0.52,
+      "multiplier_kg_per_m": 1658.5301068763072,
+      "relative_error": -0.0002698326776153781
+    },
+    {
+      "difference_kg_per_m": 1780.7853571826854,
+      "h_min_m": 0.53,
+      "multiplier_kg_per_m": 1780.3181399300659,
+      "relative_error": -0.0002623658436627929
+    },
+    {
+      "difference_kg_per_m": 1905.325102846109,
+      "h_min_m": 0.54,
+      "multiplier_kg_per_m": 1904.836599574856,
+      "relative_error": -0.0002563884087409818
+    },
+    {
+      "difference_kg_per_m": 2032.7173188579764,
+      "h_min_m": 0.55,
+      "multiplier_kg_per_m": 2032.2083332423592,
+      "relative_error": -0.00025039665421999757
+    }
+  ],
+  "points": [
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.44,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.45,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.46,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.47,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.48,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.49,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "thrust_ceiling_ratio:lower"
+      ],
+      "bpr": 10.790111264440402,
+      "converged": true,
+      "h_min_m": 0.5,
+      "kkt_residual": 5.698315484227445e-08,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.171260529984657,
+        "fan_diameter_m": 1.9254893310765253,
+        "fpr_cruise": 1.5679183721885117,
+        "fuel_volume_ratio": 0.5154721535146813,
+        "gradient_approach_climb": 0.05548395480867234,
+        "gradient_landing_climb": 0.14739502814733385,
+        "gradient_second_segment": 0.02509037513181292,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9080538034372264,
+        "lift_to_drag": 17.053867217910906,
+        "nacelle_clearance_m": 0.5015555570364008,
+        "oew_kg": 43859.69912516284,
+        "propulsion_weight_kg": 6741.879045983513,
+        "takeoff_field_length_m": 2005.0141665547037,
+        "takeoff_weight_kg": 69491.23207914946,
+        "thrust_ceiling_ratio": 0.9999999999388943,
+        "thrust_max_climb_cruise_n": 22148.167253145635,
+        "thrust_takeoff_static_n": 120851.24792891527,
+        "tsfc_cruise_kg_ns": 1.4358715611644581e-05
+      },
+      "sensitivities": {
+        "thrust_ceiling_ratio:lower": 1246.54125389678
+      },
+      "thrust_toc_n": 22103.73110559902,
+      "trip_fuel_kg": 7380.351924043171
+    },
+    {
+      "active": [
+        "takeoff_field_length_m:upper",
+        "nacelle_clearance_m:lower"
+      ],
+      "bpr": 10.534417819718808,
+      "converged": true,
+      "h_min_m": 0.51,
+      "kkt_residual": 2.2551405187698492e-17,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.1724467130318417,
+        "fan_diameter_m": 1.9126200000000027,
+        "fpr_cruise": 1.5824787987912052,
+        "fuel_volume_ratio": 0.5160546528911715,
+        "gradient_approach_climb": 0.05574586354600543,
+        "gradient_landing_climb": 0.14789676871145038,
+        "gradient_second_segment": 0.025317315288379064,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9068936458395027,
+        "lift_to_drag": 17.061970667474487,
+        "nacelle_clearance_m": 0.5099999999999985,
+        "oew_kg": 43778.54519566311,
+        "propulsion_weight_kg": 6660.72511648378,
+        "takeoff_field_length_m": 2008.5954914515378,
+        "takeoff_weight_kg": 69420.9266908499,
+        "thrust_ceiling_ratio": 1.007001067867474,
+        "thrust_max_climb_cruise_n": 22271.150468586042,
+        "thrust_takeoff_static_n": 120635.77020586784,
+        "tsfc_cruise_kg_ns": 1.440151274978027e-05
+      },
+      "sensitivities": {
+        "nacelle_clearance_m:lower": 1539.3585346990992,
+        "takeoff_field_length_m:upper": -1.006391841964349
+      },
+      "thrust_toc_n": 22228.972782603934,
+      "trip_fuel_kg": 7389.401315427909
+    },
+    {
+      "active": [
+        "takeoff_field_length_m:upper",
+        "nacelle_clearance_m:lower"
+      ],
+      "bpr": 10.191641892220954,
+      "converged": true,
+      "h_min_m": 0.52,
+      "kkt_residual": 3.2959746043559335e-17,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.1736789424269323,
+        "fan_diameter_m": 1.8973800000000445,
+        "fpr_cruise": 1.6031987214451555,
+        "fuel_volume_ratio": 0.5171015468500176,
+        "gradient_approach_climb": 0.05642869893552327,
+        "gradient_landing_climb": 0.14923645882024283,
+        "gradient_second_segment": 0.025908734028789335,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9055943549075857,
+        "lift_to_drag": 17.07189413781306,
+        "nacelle_clearance_m": 0.5199999999999709,
+        "oew_kg": 43686.16363463532,
+        "propulsion_weight_kg": 6568.343555455994,
+        "takeoff_field_length_m": 2008.59549144985,
+        "takeoff_weight_kg": 69348.0426137734,
+        "thrust_ceiling_ratio": 1.0187196710844608,
+        "thrust_max_climb_cruise_n": 22494.90802384607,
+        "thrust_takeoff_static_n": 120635.77020596921,
+        "tsfc_cruise_kg_ns": 1.4461710675392945e-05
+      },
+      "sensitivities": {
+        "nacelle_clearance_m:lower": 1658.5301068763072,
+        "takeoff_field_length_m:upper": -1.0337089912985846
+      },
+      "thrust_toc_n": 22455.80041494809,
+      "trip_fuel_kg": 7405.388738094545
+    },
+    {
+      "active": [
+        "takeoff_field_length_m:upper",
+        "nacelle_clearance_m:lower"
+      ],
+      "bpr": 9.8564545639409,
+      "converged": true,
+      "h_min_m": 0.53,
+      "kkt_residual": 2.7755575615628914e-17,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.1748519677560454,
+        "fan_diameter_m": 1.8821399999988144,
+        "fpr_cruise": 1.6249207212658319,
+        "fuel_volume_ratio": 0.5182303911498974,
+        "gradient_approach_climb": 0.05711024514479515,
+        "gradient_landing_climb": 0.1505737475499113,
+        "gradient_second_segment": 0.02649903517585621,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9043307240022148,
+        "lift_to_drag": 17.081883871212064,
+        "nacelle_clearance_m": 0.5300000000007781,
+        "oew_kg": 43595.89967576053,
+        "propulsion_weight_kg": 6478.079596581197,
+        "takeoff_field_length_m": 2008.5954914452545,
+        "takeoff_weight_kg": 69278.80239224511,
+        "thrust_ceiling_ratio": 1.0305124683193119,
+        "thrust_max_climb_cruise_n": 22720.641183229618,
+        "thrust_takeoff_static_n": 120635.77020624523,
+        "tsfc_cruise_kg_ns": 1.4523935306873319e-05
+      },
+      "sensitivities": {
+        "nacelle_clearance_m:lower": 1780.3181399300659,
+        "takeoff_field_length_m:upper": -1.0614112743595132
+      },
+      "thrust_toc_n": 22684.711512747628,
+      "trip_fuel_kg": 7422.580870493621
+    },
+    {
+      "active": [
+        "takeoff_field_length_m:upper",
+        "nacelle_clearance_m:lower"
+      ],
+      "bpr": 9.528758066177888,
+      "converged": true,
+      "h_min_m": 0.54,
+      "kkt_residual": 7.28583859910259e-17,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.1759647522493069,
+        "fan_diameter_m": 1.86689999998041,
+        "fpr_cruise": 1.6477068830415367,
+        "fuel_volume_ratio": 0.519442981631232,
+        "gradient_approach_climb": 0.057790418658117626,
+        "gradient_landing_climb": 0.1519084680674732,
+        "gradient_second_segment": 0.027088146418220452,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9031029421015319,
+        "lift_to_drag": 17.091943052297253,
+        "nacelle_clearance_m": 0.5400000000128544,
+        "oew_kg": 43507.759531800206,
+        "propulsion_weight_kg": 6389.939452620876,
+        "takeoff_field_length_m": 2008.595491484736,
+        "takeoff_weight_kg": 69213.24568498298,
+        "thrust_ceiling_ratio": 1.0423766823593594,
+        "thrust_max_climb_cruise_n": 22948.328810149545,
+        "thrust_takeoff_static_n": 120635.77020387398,
+        "tsfc_cruise_kg_ns": 1.4588242026372823e-05
+      },
+      "sensitivities": {
+        "nacelle_clearance_m:lower": 1904.836599574856,
+        "takeoff_field_length_m:upper": -1.0895149797897057
+      },
+      "thrust_toc_n": 22915.686660017014,
+      "trip_fuel_kg": 7441.004445238199
+    },
+    {
+      "active": [
+        "takeoff_field_length_m:upper",
+        "nacelle_clearance_m:lower"
+      ],
+      "bpr": 9.208454236595863,
+      "converged": true,
+      "h_min_m": 0.55,
+      "kkt_residual": 1.3877787807814457e-17,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.177016239636806,
+        "fan_diameter_m": 1.8516599999999996,
+        "fpr_cruise": 1.6716240349072546,
+        "fuel_volume_ratio": 0.5207411925493464,
+        "gradient_approach_climb": 0.05846913578104923,
+        "gradient_landing_climb": 0.1532404531845133,
+        "gradient_second_segment": 0.02767599528975133,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9019112085310911,
+        "lift_to_drag": 17.102074803614922,
+        "nacelle_clearance_m": 0.5500000000000003,
+        "oew_kg": 43421.749840479075,
+        "propulsion_weight_kg": 6303.929761299749,
+        "takeoff_field_length_m": 2008.595491451588,
+        "takeoff_weight_kg": 69151.41403607717,
+        "thrust_ceiling_ratio": 1.0543093658153202,
+        "thrust_max_climb_cruise_n": 23177.947924530225,
+        "thrust_takeoff_static_n": 120635.77020586484,
+        "tsfc_cruise_kg_ns": 1.4654688101942795e-05
+      },
+      "sensitivities": {
+        "nacelle_clearance_m:lower": 2032.2083332423592,
+        "takeoff_field_length_m:upper": -1.1180363531795978
+      },
+      "thrust_toc_n": 23148.704540158218,
+      "trip_fuel_kg": 7460.687372550543
+    },
+    {
+      "active": [
+        "takeoff_field_length_m:upper",
+        "nacelle_clearance_m:lower"
+      ],
+      "bpr": 8.895444559739293,
+      "converged": true,
+      "h_min_m": 0.56,
+      "kkt_residual": 4.5102810375396984e-17,
+      "message": "Optimization terminated successfully",
+      "outputs": {
+        "approach_speed_mps": 71.10589195191157,
+        "buffet_margin_ratio": 1.1780053534157122,
+        "fan_diameter_m": 1.8364200000000002,
+        "fpr_cruise": 1.6967441207268532,
+        "fuel_volume_ratio": 0.5221269799675742,
+        "gradient_approach_climb": 0.05914631264424722,
+        "gradient_landing_climb": 0.1545695353645837,
+        "gradient_second_segment": 0.02826250917287057,
+        "landing_field_length_m": 1549.0223887543088,
+        "landing_weight_ratio": 0.9007557334311039,
+        "lift_to_drag": 17.112282182229624,
+        "nacelle_clearance_m": 0.56,
+        "oew_kg": 43337.87768460427,
+        "propulsion_weight_kg": 6220.057605424938,
+        "takeoff_field_length_m": 2008.5954914515803,
+        "takeoff_weight_kg": 69093.35095830286,
+        "thrust_ceiling_ratio": 1.0663073960319696,
+        "thrust_max_climb_cruise_n": 23409.473657621133,
+        "thrust_takeoff_static_n": 120635.7702058653,
+        "tsfc_cruise_kg_ns": 1.4723332760506092e-05
+      },
+      "sensitivities": {
+        "nacelle_clearance_m:lower": 2162.554294236652,
+        "takeoff_field_length_m:upper": -1.1469899478914702
+      },
+      "thrust_toc_n": 23383.741885692823,
+      "trip_fuel_kg": 7481.6587916153585
+    }
+  ]
+}
