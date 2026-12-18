@@ -1,0 +1,7 @@
+# Question 1 (SPECIFICATIONS §2.11): inputs and outputs of run.py. Paths from the repository root.
+reference_dir: config/reference
+calibration: config/calibration/ceo.yaml
+outputs:
+  directory: results/q1_validation
+  prediction: prediction.json
+  payload_range: payload_range.png
