@@ -5,6 +5,7 @@ Reference numbers are those of the design-session prototype (18 Dec 2026, throw-
 gives; conversions and verdicts are checked against hand values.
 """
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -15,8 +16,13 @@ from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.model import toc_thrust_n
 from mdo.aircraft.question2 import (
     H_MIN_BASE_M,
+    N_STARTS,
     Q2_CONSTRAINTS,
     REPORTED_OUTPUTS,
+    EnvelopeCheck,
+    gate_g4_failures,
+    neo_reference,
+    optimise,
     point_from_result,
     question2_problem,
     resolve,
@@ -139,3 +145,87 @@ def test_sensitivity_conversion(knobs):
     assert failed.sensitivities == {}
     assert failed.active == (CLEARANCE,)
     assert not failed.converged
+
+
+@pytest.fixture(scope="module")
+def base(knobs):
+    """Multistart of the base problem, shared by the module."""
+    return optimise(knobs, reference_dir=REFERENCE_DIR)
+
+
+def test_multistart_base(base):
+    """Ten starts converge to the prototype optimum (premise 1), whatever the start."""
+    assert len(base.starts) == N_STARTS == 10
+    assert base.h_min_m == H_MIN_BASE_M
+    assert 1e-7 <= base.fd_step <= 1e-4  # plateau seen in the design session
+    for i, start in enumerate(base.starts):
+        print(f"start {i}: {start.bpr:.6f} {start.trip_fuel_kg:.6f} {start.kkt_residual:.1e}")
+        assert start.converged, i
+        assert start.active == (CEILING,), i
+        assert start.trip_fuel_kg == pytest.approx(7380.35, abs=0.5), i
+        assert start.bpr == pytest.approx(10.790, abs=0.01), i
+    assert base.best in base.starts
+    assert base.best.trip_fuel_kg == min(start.trip_fuel_kg for start in base.starts)
+
+
+def test_neo_reference(knobs, base):
+    """Both neo points of the prototype (2.11-question2.md, table; spec P2)."""
+    neo = neo_reference(knobs, base.fd_step, reference_dir=REFERENCE_DIR)
+    assert neo.as_built.bpr == neo.required.bpr == 11.0
+    assert neo.as_built.thrust_toc_n == LEAP_TOC_N
+    assert neo.as_built.trip_fuel_kg == pytest.approx(7370.05, abs=0.5)
+    assert neo.as_built.outputs["thrust_ceiling_ratio"] == pytest.approx(0.9916, abs=0.0005)
+    assert math.isnan(neo.as_built.h_min_m)
+    assert math.isnan(neo.as_built.kkt_residual)
+    assert (neo.as_built.active, neo.as_built.sensitivities) == ((), {})
+    assert neo.required.converged
+    assert neo.required.h_min_m == H_MIN_BASE_M
+    assert neo.required.trip_fuel_kg == pytest.approx(7380.68, abs=0.5)
+    assert neo.required.thrust_toc_n / LEAP_TOC_N == pytest.approx(1.0099, abs=0.0005)
+    assert neo.required.active == (CEILING,)
+
+
+def _check(h_min_m, relative_error=0.0003):
+    return EnvelopeCheck(h_min_m, 1700.0 * (1.0 + relative_error), 1700.0, relative_error)
+
+
+def test_gate_negative_controls(base):
+    """Every failure name of gate G4 fires on its altered input, and only that one."""
+    checks = [_check(0.52), _check(0.53), _check(0.54)]
+    assert gate_g4_failures(base, checks) == []
+
+    def altered(i, **changes):
+        starts = list(base.starts)
+        starts[i] = dataclasses.replace(starts[i], **changes)
+        return dataclasses.replace(base, starts=tuple(starts))
+
+    differ = "Optimization terminated successfully; multipliers differ from SLSQP by 1.000e-02"
+    start = base.starts[3]
+    best = base.best
+    low_fpr, high_fpr = (
+        dataclasses.replace(best, outputs={**best.outputs, "fpr_cruise": fpr})
+        for fpr in (1.40, 1.70)
+    )
+    cases = [
+        (altered(2, converged=False), checks, "start_2_not_converged"),
+        (altered(9, message=differ), checks, "start_9_multipliers_differ"),
+        (dataclasses.replace(base, starts=base.starts[:9]), checks, "starts_missing"),
+        (altered(3, trip_fuel_kg=1.01 * start.trip_fuel_kg), checks, "objective_spread"),
+        (altered(3, bpr=start.bpr + 0.02), checks, "bpr_spread"),
+        (base, [checks[0], _check(0.53, 0.02), checks[2]], "envelope_0.53"),
+        (base, [checks[0], _check(0.53, -0.02), checks[2]], "envelope_0.53"),
+        (base, [checks[0], _check(0.53, math.nan), checks[2]], "envelope_0.53"),
+        (base, checks[:2], "envelope_points"),
+        (dataclasses.replace(base, best=high_fpr), checks, "fpr_oracle"),
+        (dataclasses.replace(base, best=low_fpr), checks, "fpr_oracle"),
+    ]
+    for run, run_checks, name in cases:
+        assert gate_g4_failures(run, run_checks) == [name]
+    # Several failures at once keep the documented order.
+    worst = dataclasses.replace(altered(0, converged=False, message=differ), best=high_fpr)
+    assert gate_g4_failures(worst, []) == [
+        "start_0_not_converged",
+        "start_0_multipliers_differ",
+        "envelope_points",
+        "fpr_oracle",
+    ]

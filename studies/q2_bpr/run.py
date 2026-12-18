@@ -15,11 +15,14 @@ from typing import Any
 import yaml
 
 from mdo.aircraft.calibration import load_knobs
-from mdo.aircraft.model import ModelKnobs, toc_thrust_n
+from mdo.aircraft.model import ModelKnobs
 from mdo.aircraft.question1 import decomposition_mission
 from mdo.aircraft.question2 import (
-    H_MIN_BASE_M,
-    resolve,
+    EnvelopeCheck,
+    Q2Run,
+    gate_g4_failures,
+    neo_reference,
+    optimise,
     takeoff_field_length_limit_m,
 )
 from mdo.common.provenance import config_hash, git_commit
@@ -47,15 +50,27 @@ def _write_json(tree: Mapping[str, Any], path: Path) -> None:
         stream.write("\n")
 
 
-def optimum_tree(knobs: ModelKnobs, reference_dir: Path) -> dict[str, Any]:
+def optimum_tree(
+    base: Q2Run, checks: Sequence[EnvelopeCheck], knobs: ModelKnobs, reference_dir: Path
+) -> dict[str, Any]:
     """Return the content of ``optimum.json``, provenance apart."""
-    x0 = {"bpr": 11.0, "thrust_toc_n": toc_thrust_n("leap_1a26", reference_dir)}
+    neo = neo_reference(knobs, base.fd_step, reference_dir=reference_dir)
+    failures = gate_g4_failures(base, checks)
     return {
         "knobs": knobs,
         "mission": decomposition_mission(reference_dir),
         "takeoff_field_length_limit_m": takeoff_field_length_limit_m(knobs, reference_dir),
-        "h_min_m": H_MIN_BASE_M,
-        "best": resolve(knobs, H_MIN_BASE_M, x0, 1e-6, reference_dir=reference_dir),
+        "h_min_m": base.h_min_m,
+        "fd_step": base.fd_step,
+        "starts": base.starts,
+        "best": base.best,
+        "neo_as_built": neo.as_built,
+        "neo_required": neo.required,
+        "gain_vs_neo_required_points": 100.0
+        * (base.best.trip_fuel_kg / neo.required.trip_fuel_kg - 1.0),
+        "clearance_at_best_m": base.best.outputs["nacelle_clearance_m"],
+        "gate_g4_failures": failures,
+        "gate_g4_met": not failures,
     }
 
 
@@ -78,7 +93,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     out = arguments.out
     out.mkdir(parents=True, exist_ok=True)
 
-    _write_json(provenance | optimum_tree(knobs, reference_dir), out / outputs["optimum"])
+    base = optimise(knobs, reference_dir=reference_dir)
+    tree = optimum_tree(base, (), knobs, reference_dir)
+    _write_json(provenance | tree, out / outputs["optimum"])
 
 
 if __name__ == "__main__":

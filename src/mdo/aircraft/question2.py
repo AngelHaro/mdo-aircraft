@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import math
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft, toc_thrust_n
 from mdo.aircraft.question1 import Mission, decomposition_mission
-from mdo.core.drivers import MDF, DriverOptions
+from mdo.core.drivers import MDF, DriverOptions, multistart
 from mdo.core.mda import GaussSeidel
 from mdo.core.problem import Problem
 from mdo.core.result import OptResult
@@ -28,6 +28,9 @@ THRUST_TOC_BOUNDS: tuple[float, float] = (0.85, 1.25)
 
 BPR_BOUNDS: tuple[float, float] = (5.7, 12.0)
 """Class-B bounds of the bypass ratio (``a320_identity.yaml`` ``class_b.bpr.bounds_nd``)."""
+
+NEO_BPR: float = 11.0
+"""Bypass ratio of the LEAP-1A26 (``a320_identity.yaml`` ``class_b.bpr.neo_nd``)."""
 
 Q2_CONSTRAINTS: tuple[str, ...] = (
     "second_segment",
@@ -66,6 +69,28 @@ REPORTED_OUTPUTS: tuple[str, ...] = (
 )
 """Discipline outputs kept in every :class:`Q2Point`, SI."""
 
+N_STARTS: int = 10
+"""Latin-hypercube starts of the base problem (gate G4)."""
+
+SEED: int = 0
+"""Seed of the hypercube."""
+
+G4_OBJECTIVE_SPREAD: float = 0.005
+"""Largest max / min - 1 of the trip fuels of the starts."""
+
+G4_BPR_SPREAD: float = 0.01
+"""Largest max - min of the bypass ratios of the starts."""
+
+ENVELOPE_TOL: float = 0.01
+"""Largest |multiplier / central difference - 1| of an :class:`EnvelopeCheck`."""
+
+ENVELOPE_MIN_POINTS: int = 3
+"""Fewest envelope checks gate G4 accepts."""
+
+FPR_ORACLE: tuple[float, float] = (1.45, 1.65)
+"""FPR range of the fuel optimum of a direct-drive fan: Guynn et al. 2013 p. 10, 1.5-1.6."""
+
+_MULTIPLIERS_DIFFER = "multipliers differ from SLSQP"  # in OptResult.message, mdo.core.drivers
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _MDA_MAX_ITER = 100
 
@@ -90,6 +115,48 @@ class Q2Point:
     sensitivities: Mapping[str, float]
     outputs: Mapping[str, float]
     message: str
+
+
+@dataclass(frozen=True)
+class Q2Run:
+    """Multistart of question 2 at one clearance limit.
+
+    ``starts`` in multistart order (a start whose MDA fails at the start point is skipped);
+    ``best`` the lowest trip fuel among the converged ones; ``fd_step`` the finite-difference
+    step of the run, as a fraction of each variable range.
+    """
+
+    h_min_m: float
+    starts: tuple[Q2Point, ...]
+    best: Q2Point
+    fd_step: float
+
+
+@dataclass(frozen=True)
+class NeoReference:
+    """The modelled A320neo at BPR 11.0.
+
+    ``as_built``: the TOC thrust of the LEAP-1A26, plain MDA. ``required``: the thrust optimised
+    under :data:`Q2_CONSTRAINTS` at :data:`H_MIN_BASE_M`.
+    """
+
+    as_built: Q2Point
+    required: Q2Point
+
+
+@dataclass(frozen=True)
+class EnvelopeCheck:
+    """Clearance multiplier against the slope of the optimum trip fuel (envelope theorem).
+
+    ``multiplier_kg_per_m`` is the sensitivity of ``nacelle_clearance_m:lower`` at ``h_min_m``;
+    ``difference_kg_per_m`` the central difference over the two neighbours of the sweep;
+    ``relative_error`` their ratio minus 1.
+    """
+
+    h_min_m: float
+    multiplier_kg_per_m: float
+    difference_kg_per_m: float
+    relative_error: float
 
 
 def takeoff_field_length_limit_m(
@@ -267,3 +334,124 @@ def resolve(
     problem = question2_problem(knobs, h_min_m, mission, bpr, reference_dir)
     result = _driver(problem, DriverOptions(fd_step=fd_step)).run(x0)
     return point_from_result(result, problem, h_min_m if bpr is None else math.nan)
+
+
+def optimise(
+    knobs: ModelKnobs,
+    h_min_m: float = H_MIN_BASE_M,
+    mission: Mission | None = None,
+    n_starts: int = N_STARTS,
+    seed: int = SEED,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> Q2Run:
+    """Multistart of :func:`question2_problem` with the step of the finite-difference study.
+
+    Parameters
+    ----------
+    knobs, h_min_m, mission, reference_dir
+        As :func:`question2_problem`.
+    n_starts, seed : int
+        Latin-hypercube starts over the design box, and its seed.
+
+    Returns
+    -------
+    Q2Run
+
+    Raises
+    ------
+    ValueError
+        No start converged.
+    """
+    problem = question2_problem(knobs, h_min_m, mission, reference_dir=reference_dir)
+    driver = _driver(problem, DriverOptions())
+    results = multistart(driver, n_starts, seed)
+    starts = tuple(point_from_result(result, problem, h_min_m) for result in results)
+    converged = [point for point in starts if point.converged]
+    if not converged:
+        raise ValueError(f"no start of {n_starts} converged at h_min_m = {h_min_m}")
+    assert driver.step_study is not None  # multistart runs the study first
+    return Q2Run(
+        h_min_m=h_min_m,
+        starts=starts,
+        best=min(converged, key=lambda point: point.trip_fuel_kg),
+        fd_step=driver.step_study.chosen,
+    )
+
+
+def _analysis(problem: Problem, bpr: float, thrust_toc_n: float) -> Q2Point:
+    """Plain MDA of a question-2 problem with both design variables free."""
+    x = {"bpr": bpr, "thrust_toc_n": thrust_toc_n}
+    values = solve_aircraft(problem, x, tol=_MDA_TOL, max_iter=_MDA_MAX_ITER).values
+    return Q2Point(
+        h_min_m=math.nan,
+        bpr=bpr,
+        thrust_toc_n=thrust_toc_n,
+        trip_fuel_kg=float(values["trip_fuel_kg"]),
+        converged=True,
+        kkt_residual=math.nan,
+        active=(),
+        sensitivities={},
+        outputs={name: float(values[name]) for name in REPORTED_OUTPUTS},
+        message="",
+    )
+
+
+def neo_reference(
+    knobs: ModelKnobs,
+    fd_step: float,
+    mission: Mission | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> NeoReference:
+    """Return the modelled A320neo as built and with the thrust the requirements ask for.
+
+    ``required`` keeps the clearance constraint at :data:`H_MIN_BASE_M`, unlike the fixed-BPR
+    problems of :func:`question2_problem`.
+
+    Parameters
+    ----------
+    knobs, mission, reference_dir
+        As :func:`question2_problem`.
+    fd_step : float
+        Finite-difference step of the thrust optimisation, as a fraction of its range.
+    """
+    leap_n = toc_thrust_n("leap_1a26", reference_dir)
+    free = question2_problem(knobs, H_MIN_BASE_M, mission, reference_dir=reference_dir)
+    problem = _problem(knobs, mission, reference_dir, NEO_BPR, H_MIN_BASE_M)
+    result = _driver(problem, DriverOptions(fd_step=fd_step)).run({"thrust_toc_n": leap_n})
+    return NeoReference(
+        as_built=_analysis(free, NEO_BPR, leap_n),
+        required=point_from_result(result, problem, H_MIN_BASE_M),
+    )
+
+
+def gate_g4_failures(run: Q2Run, checks: Sequence[EnvelopeCheck]) -> list[str]:
+    """Return what keeps ``run`` and the envelope checks from meeting gate G4; empty when met.
+
+    Names, in order: ``start_<i>_not_converged`` and ``start_<i>_multipliers_differ`` per start
+    (``i`` is the position in ``run.starts``), ``starts_missing``, ``objective_spread``,
+    ``bpr_spread``, ``envelope_<h_min_m>`` per check, ``envelope_points`` and ``fpr_oracle``
+    (2.11-question2.md, *Gate G4*). A value that is not finite fails its criterion.
+    """
+    failures: list[str] = []
+    for i, start in enumerate(run.starts):
+        if not start.converged:
+            failures.append(f"start_{i}_not_converged")
+        if _MULTIPLIERS_DIFFER in start.message:
+            failures.append(f"start_{i}_multipliers_differ")
+    if len(run.starts) < N_STARTS:
+        failures.append("starts_missing")
+    fuels_kg = [start.trip_fuel_kg for start in run.starts]
+    bprs = [start.bpr for start in run.starts]
+    # Written as "not within" so that a nan fails.
+    if not max(fuels_kg) / min(fuels_kg) - 1.0 <= G4_OBJECTIVE_SPREAD:
+        failures.append("objective_spread")
+    if not max(bprs) - min(bprs) <= G4_BPR_SPREAD:
+        failures.append("bpr_spread")
+    for check in checks:
+        if not abs(check.relative_error) <= ENVELOPE_TOL:
+            failures.append(f"envelope_{check.h_min_m:.2f}")
+    if len(checks) < ENVELOPE_MIN_POINTS:
+        failures.append("envelope_points")
+    if not FPR_ORACLE[0] <= run.best.outputs["fpr_cruise"] <= FPR_ORACLE[1]:
+        failures.append("fpr_oracle")
+    return failures
