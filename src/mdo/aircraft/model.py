@@ -7,7 +7,8 @@ weights; questions 1-2) and for the **remodelled** A320 (wing weight and MZFW fo
 MTOW from the design mission; question 3). :func:`solve_aircraft` runs its MDA.
 :class:`DesignBox` and :func:`grid_levels` give the 5-level grid of gate G2.
 
-The calibration knobs of :class:`ModelKnobs` are provisional until #30.
+The defaults of :class:`ModelKnobs` are provisional; the calibrated knobs are read by
+:func:`mdo.aircraft.calibration.load_knobs`.
 """
 
 from __future__ import annotations
@@ -46,7 +47,7 @@ from mdo.aircraft.propulsion.engine import (
     calibrate_propulsion,
     size_engine,
 )
-from mdo.aircraft.weights import WeightsDiscipline
+from mdo.aircraft.weights import CertificateWeights, WeightsDiscipline
 from mdo.common.data import load
 from mdo.core.discipline import Discipline
 from mdo.core.mda import GaussSeidel, MDAResult, Newton
@@ -84,7 +85,10 @@ _HELPER_MACH_V2 = 0.22
 
 @dataclass(frozen=True)
 class ModelKnobs:
-    """Calibration knobs. Defaults are PROVISIONAL until #30 writes config/calibration/ceo.yaml.
+    """Calibration knobs. The defaults are the PROVISIONAL values of #29.
+
+    The calibrated values are in ``config/calibration/ceo.yaml``, read by
+    :func:`mdo.aircraft.calibration.load_knobs`.
 
     Parameters
     ----------
@@ -99,13 +103,15 @@ class ModelKnobs:
     k_reserve : float
         Factor on the reserve fuel (#25).
     k_short_segments : float
-        Factor on the fuel of the short segments (#25); Roskam fractions unscaled until #30.
+        Factor on the fuel of the short segments (#25); default: Roskam fractions unscaled.
     v2_factor : float
-        V2 / VS1g; the CS 25.107 minimum until #30 (#26).
+        V2 / VS1g; default: the CS 25.107 minimum (#26).
     k_takeoff : float
         K_TO of the take-off field length, m**3/N (AAF tema 7, N_e = 2).
     k_landing : float
         K_L of the landing field length, m**3/N: 1 / (g0 0.107) (Scholz eq. 5.5).
+    k_tsfc : float
+        Installed over cycle cruise TSFC (``2.10-calibration.md``, block 2).
     """
 
     k_cd0: float = 1.0
@@ -116,6 +122,7 @@ class ModelKnobs:
     v2_factor: float = 1.13
     k_takeoff: float = 0.260
     k_landing: float = 0.953006
+    k_tsfc: float = 1.0
 
 
 _GEOMETRY_INPUTS: tuple[Variable, ...] = (
@@ -480,6 +487,7 @@ def build_aircraft(
     design_range_m: float | None = None,
     constraint_names: Sequence[str] = (),
     constraint_limits: Mapping[str, Limit] | None = None,
+    weights: CertificateWeights | None = None,
 ) -> Problem:
     """Build the coupled problem of the variant in the given mode and mission point.
 
@@ -508,6 +516,8 @@ def build_aircraft(
         Keys of :data:`mdo.aircraft.constraints.CONSTRAINT_SPECS`.
     constraint_limits : Mapping[str, float or (float, float)] or None
         Limits by key, as :func:`mdo.aircraft.constraints.constraints` takes them.
+    weights : CertificateWeights or None
+        Fixed mode only: MTOW, MLW and MZFW that replace the variant's ``weights_max``.
 
     Returns
     -------
@@ -519,7 +529,8 @@ def build_aircraft(
     ValueError
         Unknown variant, mode or point; remodelled mode with ``point != "design"``; point
         ``"design"`` without ``design_payload_kg`` and ``design_range_m``, or either given at
-        another point; a design variable not in ``DESIGN_VARIABLES`` or repeated.
+        another point; a design variable not in ``DESIGN_VARIABLES`` or repeated; ``weights`` in
+        the remodelled mode.
     """
     engine = _check_variant(variant)
     if mode not in get_args(ModelMode):
@@ -528,6 +539,8 @@ def build_aircraft(
         raise ValueError(f"point must be one of {get_args(MissionPoint)}, got {point!r}")
     if mode == "remodelled" and point != "design":
         raise ValueError(f"the remodelled mode needs point 'design', got {point!r}")
+    if mode == "remodelled" and weights is not None:
+        raise ValueError("weights is only for the fixed mode")
     if point == "design":
         if design_payload_kg is None or design_range_m is None:
             raise ValueError("point 'design' needs design_payload_kg and design_range_m")
@@ -553,19 +566,25 @@ def build_aircraft(
     }
 
     if mode == "fixed":
-        weights = WeightsDiscipline("fixed", directory, w_rest_kg=knobs.w_rest_kg, variant=variant)
+        weights_discipline = WeightsDiscipline(
+            "fixed",
+            directory,
+            w_rest_kg=knobs.w_rest_kg,
+            variant=variant,
+            certificate=weights,
+        )
     else:
-        weights = WeightsDiscipline(
+        weights_discipline = WeightsDiscipline(
             "remodelled",
             directory,
             w_rest_kg=knobs.w_rest_kg,
             prop_weight_ref_kg=propulsion_group_weight_kg("cfm56_5b4", directory),
         )
     disciplines: list[Discipline] = [
-        PropulsionDiscipline(engine, directory / "engines.yaml"),
+        PropulsionDiscipline(engine, directory / "engines.yaml", k_tsfc=knobs.k_tsfc),
         GeometryDiscipline(variant, directory),
         AeroDiscipline(engine, directory, m_star=knobs.m_star, k_cd0=knobs.k_cd0),
-        weights,
+        weights_discipline,
         MissionDiscipline(
             point,
             directory,

@@ -259,7 +259,9 @@ class WeightsBreakdown:
 
 
 @dataclass(frozen=True)
-class _CertificateWeights:
+class CertificateWeights:
+    """MTOW, MLW and MZFW of the fixed mode, in kg."""
+
     mtow_kg: float
     mlw_kg: float
     mzfw_kg: float
@@ -294,7 +296,8 @@ class WeightsDiscipline(Discipline):
     ``oew_kg``, ``mzfw_kg``, ``mlw_kg`` and, in the fixed mode only, ``mtow_kg``.
 
     - **fixed**: the wing is the A320 reference wing whatever the wing inputs (accepted and
-      ignored); MZFW, MLW and MTOW are ``weights_max`` of the variant file.
+      ignored); MZFW, MLW and MTOW are ``weights_max`` of the variant file, or
+      ``certificate`` when given.
     - **remodelled**: wing and MZFW from :func:`remodelled_wing`; MLW = MZFW + (ceo MLW - ceo MZFW);
       no MTOW (it comes from the mission). ``variant`` is ignored.
 
@@ -313,6 +316,9 @@ class WeightsDiscipline(Discipline):
         Certificate weights of the fixed mode.
     prop_weight_ref_kg : float or None
         Propulsion group of the ceo (both engines); required in the remodelled mode.
+    certificate : CertificateWeights or None
+        Fixed mode only: weights that replace ``weights_max`` of the variant file (a chart drawn
+        at another weight variant, ``2.10-calibration.md``).
     name : str or None
         Discipline name; default: the class name.
 
@@ -320,7 +326,8 @@ class WeightsDiscipline(Discipline):
     ------
     ValueError
         Unknown mode or variant, non-positive ``w_rest_kg``, remodelled mode without
-        ``prop_weight_ref_kg``.
+        ``prop_weight_ref_kg``, ``certificate`` in the remodelled mode or with a non-positive
+        weight.
     """
 
     def __init__(
@@ -330,6 +337,7 @@ class WeightsDiscipline(Discipline):
         w_rest_kg: float,
         variant: Variant = "ceo",
         prop_weight_ref_kg: float | None = None,
+        certificate: CertificateWeights | None = None,
         name: str | None = None,
     ) -> None:
         super().__init__(name)
@@ -342,6 +350,12 @@ class WeightsDiscipline(Discipline):
             if prop_weight_ref_kg is None:
                 raise ValueError("the remodelled mode needs prop_weight_ref_kg")
             _require_positive("prop_weight_ref_kg", prop_weight_ref_kg)
+            if certificate is not None:
+                raise ValueError("certificate is only for the fixed mode")
+        if certificate is not None:
+            _require_positive("certificate.mtow_kg", certificate.mtow_kg)
+            _require_positive("certificate.mlw_kg", certificate.mlw_kg)
+            _require_positive("certificate.mzfw_kg", certificate.mzfw_kg)
         directory = Path(reference_dir)
         identity = load(directory / "a320_identity.yaml")
         ceo = load(directory / "a320ceo.yaml")
@@ -354,10 +368,13 @@ class WeightsDiscipline(Discipline):
         self.identity: AirframeIdentity = AirframeIdentity.from_reference(identity)
         self.reference: WingWeightReference = WingWeightReference.from_reference(identity, ceo)
         self.mlw_margin_kg: float = float(ceo.weights_max.mlw_kg - ceo.weights_max.mzfw_kg)
-        self.certificate: _CertificateWeights | None = None
+        self.certificate: CertificateWeights | None = None
         if mode == "fixed":
-            weights = (ceo if variant == "ceo" else load(directory / "a320neo.yaml")).weights_max
-            self.certificate = _CertificateWeights(
+            weights = certificate
+            if weights is None:
+                variant_file = ceo if variant == "ceo" else load(directory / "a320neo.yaml")
+                weights = variant_file.weights_max
+            self.certificate = CertificateWeights(
                 mtow_kg=float(weights.mtow_kg),
                 mlw_kg=float(weights.mlw_kg),
                 mzfw_kg=float(weights.mzfw_kg),

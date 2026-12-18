@@ -37,7 +37,7 @@ from mdo.aircraft.model import (
     solve_aircraft,
     toc_thrust_n,
 )
-from mdo.aircraft.weights import WingWeightReference
+from mdo.aircraft.weights import CertificateWeights, WingWeightReference
 from mdo.common.data import load
 from mdo.common.units import M_PER_IN, N_PER_LBF
 from mdo.core.errors import MDANotConverged
@@ -505,3 +505,13 @@ def test_newton_and_more_rejections():
         propulsion_group_weight_kg("cfm56_7b", REFERENCE_DIR)
     with pytest.raises(ValueError, match="is not one of"):
         DesignBox.from_reference(_identity()).bounds("span_m")
+
+
+def test_build_with_chart_weights():
+    """``weights`` reaches the mission (TOW and ZFW of point A); rejected when remodelled."""
+    chart = CertificateWeights(mtow_kg=73500.0, mlw_kg=66000.0, mzfw_kg=60915.935)
+    v = solve_aircraft(build_aircraft("ceo", reference_dir=REFERENCE_DIR, weights=chart)).values
+    assert v["takeoff_weight_kg"] == 73500.0
+    assert v["payload_kg"] + v["oew_kg"] == pytest.approx(60915.935, rel=1e-12)
+    with pytest.raises(ValueError, match="only for the fixed mode"):
+        _build("neo", "design", mode="remodelled", weights=chart)
