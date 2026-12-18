@@ -61,7 +61,7 @@
     "takeoff_neo_sl_7000ft": -0.0021915163501685653,
     "vapp_neo": 0.043381787149451734
   },
-  "commit": "4cf25d88f038f39eb1475238a81ab152439d877c",
+  "commit": "50a77fc09f482658d6b161297e54b5795e25adcf",
   "config_hash": "4cdf26212852add318a19716e18bea517a92475b29e48358724f52db242fe2ab",
   "gate_g3_failures": [
     "chart_neo_79_A",
@@ -82,6 +82,7 @@
     "k_short_segments": 0.13871919104984387,
     "k_takeoff": 0.20599536360788484,
     "k_tsfc": 1.1449357388508434,
+    "k_tsfc_leap": 1.0,
     "m_star": 1.244953124651056,
     "v2_factor": 1.2129725601617245,
     "w_rest_kg": 29685.393606234473
