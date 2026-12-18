@@ -3,7 +3,7 @@
 Implementation: S6 · Issue: #32 · Branch: created by the queue
 Type: measurement
 Smoke: `.venv\Scripts\python studies/q1_validation/run.py --out {run} --only prediction`
-Status: queued
+Status: done
 
 ## Goal
 The first half of question 1 (SPECIFICATIONS §1, §2.10 *Rules*): the A320neo predicted from the
