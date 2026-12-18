@@ -1,4 +1,4 @@
-"""Study of question 1, prediction half (step spec #32, P3)."""
+"""Study of question 1 (step specs #32 and #33, P3)."""
 
 import importlib.util
 import json
@@ -26,6 +26,24 @@ KEYS = {
     "gate_g3_failures",
     "gate_g3_met",
 }
+
+COMMITTED_DECOMPOSITION = COMMITTED.with_name("decomposition.json")
+DECOMPOSITION_KEYS = {
+    "commit",
+    "config_hash",
+    "mission",
+    "trip_fuel_kg",
+    "total_points",
+    "shapley_points",
+    "one_at_a_time_points",
+    "nacelle_proportions_points",
+    "breguet_points",
+    "breguet_sum_error_points",
+    "total_log_points",
+    "states",
+    "totals_by_route_points",
+}
+ABS_POINTS = 1e-5  # small differences of trip fuels converged to 1e-8, in points
 
 
 @pytest.fixture(scope="session")
@@ -68,15 +86,6 @@ def test_prediction_outputs(out_dir):
     assert struct.unpack(">I", png[start : start + 4])[0] == round(150 / 0.0254)
 
 
-@pytest.mark.parametrize("arguments", [["--only", "decomposition"], []])
-def test_decomposition_not_yet(study, tmp_path, arguments):
-    """The decomposition belongs to #33; the default (all) includes it. Nothing is written."""
-    out = tmp_path / "out"
-    with pytest.raises(NotImplementedError, match="#33"):
-        study.main(["--out", str(out), *arguments])
-    assert not out.exists()
-
-
 def _differences(expected, actual, path=""):
     """Paths where two JSON trees differ (floats beyond REL_PLATFORM)."""
     if isinstance(expected, dict) and isinstance(actual, dict):
@@ -105,3 +114,73 @@ def test_committed_prediction_reproducible(out_dir):
     assert _differences(committed, {**fresh, "oew_model_kg": moved}) == ["/oew_model_kg"]
     assert _differences(committed, {**fresh, "config_hash": "0" * 64}) == ["/config_hash"]
     assert _differences(committed, {**fresh, "extra": 1.0}) == [": keys"]
+
+
+@pytest.fixture(scope="session")
+def decomposition_dir(study, tmp_path_factory):
+    """One run of the decomposition for the whole session."""
+    out = tmp_path_factory.mktemp("q1_decomposition") / "new"
+    study.main(["--out", str(out), "--only", "decomposition"])
+    return out
+
+
+def test_decomposition_outputs(decomposition_dir):
+    assert {path.name for path in decomposition_dir.iterdir()} == {
+        "decomposition.json",
+        "decomposition.png",
+    }
+    tree = _tree(decomposition_dir / "decomposition.json")
+    assert set(tree) == DECOMPOSITION_KEYS
+    assert tree["commit"]
+    assert len(tree["config_hash"]) == 64
+    assert len(tree["trip_fuel_kg"]) == 11
+    terms = sum(tree["shapley_points"].values()) + tree["nacelle_proportions_points"]
+    assert terms == pytest.approx(tree["total_points"], abs=1e-9)
+    # The route of the decomposition is one of the Lido routes, solved again on its own.
+    routes = tree["totals_by_route_points"]
+    assert set(routes) == {"JFK-ORD", "JFK-MCI", "JFK-DEN", "JFK-LAX"}
+    assert routes["JFK-DEN"] == pytest.approx(tree["total_points"], abs=ABS_POINTS)
+
+    png = (decomposition_dir / "decomposition.png").read_bytes()
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    start = png.index(b"pHYs") + 4  # 150 dpi, as in test_prediction_outputs
+    assert struct.unpack(">I", png[start : start + 4])[0] == round(150 / 0.0254)
+
+
+def _points_apart(tree):
+    """Split a decomposition into its values in points (compared in points) and the rest."""
+    points, rest = {}, {}
+    for name, value in tree.items():
+        if not name.endswith("_points"):
+            rest[name] = value
+        elif isinstance(value, dict):
+            points |= {f"{name}/{key}": number for key, number in value.items()}
+        else:
+            points[name] = value
+    return points, rest
+
+
+def test_committed_decomposition_reproducible(decomposition_dir):
+    """The committed file equals a fresh run, the commit apart."""
+    committed = _tree(COMMITTED_DECOMPOSITION)
+    fresh = _tree(decomposition_dir / "decomposition.json")
+    assert len(committed.pop("commit")) == 40, "the results must come from a clean tree"
+    fresh.pop("commit")
+    committed_points, committed_rest = _points_apart(committed)
+    fresh_points, fresh_rest = _points_apart(fresh)
+    assert _differences(committed_rest, fresh_rest) == []
+    assert fresh_points == pytest.approx(committed_points, abs=ABS_POINTS)
+    # Negative control: a term moved by 1e-4 points is seen.
+    moved = {**fresh_points, "total_points": fresh_points["total_points"] + 1e-4}
+    assert moved != pytest.approx(committed_points, abs=ABS_POINTS)
+
+
+def test_all_outputs(study, tmp_path):
+    """The default (all) writes both halves."""
+    study.main(["--out", str(tmp_path)])
+    assert {path.name for path in tmp_path.iterdir()} == {
+        "prediction.json",
+        "payload_range.png",
+        "decomposition.json",
+        "decomposition.png",
+    }

@@ -568,6 +568,19 @@ class GainDecomposition:
     breguet_sum_error_points: float  # sum of breguet_points - total_log_points
     total_log_points: float  # 100 ln(neo / ceo)
     states: Mapping[str, Mapping[str, float]]  # "ceo", "neo": converged model outputs by name
+    totals_by_route_points: Mapping[str, float]  # total_points on each route of LIDO_ROUTES
+
+
+def _route_total_points(
+    route: str, knobs: ModelKnobs, reference_dir: str | os.PathLike[str]
+) -> float:
+    """100 (neo / ceo - 1) of the trip fuel, both at the ceo distance and payload of the route."""
+    mission = _route_mission(route, reference_dir)
+    ceo_kg, neo_kg = (
+        _solved(_mission_problem(variant, mission, knobs, reference_dir))["trip_fuel_kg"]
+        for variant in ("ceo", "neo")
+    )
+    return 100.0 * (neo_kg / ceo_kg - 1.0)
 
 
 def decomposition_gate_failures(
@@ -661,5 +674,8 @@ def decompose_gain(
                 variant: MappingProxyType({name: state[name] for name in _STATE_NAMES})
                 for variant, state in (("ceo", ceo), ("neo", neo))
             }
+        ),
+        totals_by_route_points=MappingProxyType(
+            {route: _route_total_points(route, knobs, reference_dir) for route in LIDO_ROUTES}
         ),
     )
