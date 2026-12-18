@@ -106,7 +106,7 @@ G4_BPR_SPREAD: float = 0.01
 """Largest max - min of the bypass ratios of the starts."""
 
 ENVELOPE_TOL: float = 0.01
-"""Largest |multiplier / central difference - 1| of an :class:`EnvelopeCheck`."""
+"""Largest absolute value of ``relative_error`` of an :class:`EnvelopeCheck`."""
 
 ENVELOPE_MIN_POINTS: int = 3
 """Fewest envelope checks gate G4 accepts."""
