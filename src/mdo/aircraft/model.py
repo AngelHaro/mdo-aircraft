@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import functools
 import itertools
+import math
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -481,6 +482,33 @@ def _reference_values(reference_dir: str) -> tuple[Any, dict[str, float], Design
     return identity, a320, DesignBox.from_reference(identity)
 
 
+def _checked_thrust_bounds(bounds_n: tuple[float, float], initial_n: float) -> tuple[float, float]:
+    """Return the TOC thrust bounds (N) as floats, or raise ``ValueError``."""
+    lower, upper = (float(value) for value in bounds_n)
+    if not (math.isfinite(lower) and math.isfinite(upper)):
+        raise ValueError(f"thrust_toc_bounds_n must be finite, got {bounds_n!r}")
+    if not 0.0 < lower < upper:
+        raise ValueError(f"thrust_toc_bounds_n needs 0 < lower < upper, got {bounds_n!r}")
+    if not lower <= initial_n <= upper:
+        raise ValueError(f"the initial TOC thrust {initial_n} N is outside {bounds_n!r}")
+    return lower, upper
+
+
+def _checked_fixed_values(values: Mapping[str, float], chosen: Sequence[str]) -> dict[str, float]:
+    """Return the fixed class-B values as floats, or raise ``ValueError``."""
+    unknown = [name for name in values if name not in DESIGN_VARIABLES]
+    if unknown:
+        raise ValueError(f"fixed_values {unknown} are not in {DESIGN_VARIABLES}")
+    both = [name for name in values if name in chosen]
+    if both:
+        raise ValueError(f"fixed_values {both} are design variables")
+    fixed = {name: float(value) for name, value in values.items()}
+    not_finite = [name for name, value in fixed.items() if not math.isfinite(value)]
+    if not_finite:
+        raise ValueError(f"fixed_values {not_finite} must be finite")
+    return fixed
+
+
 def build_aircraft(
     variant: Variant,
     mode: ModelMode = "fixed",
@@ -493,6 +521,8 @@ def build_aircraft(
     constraint_names: Sequence[str] = (),
     constraint_limits: Mapping[str, Limit] | None = None,
     weights: CertificateWeights | None = None,
+    thrust_toc_bounds_n: tuple[float, float] | None = None,
+    fixed_values: Mapping[str, float] | None = None,
 ) -> Problem:
     """Build the coupled problem of the variant in the given mode and mission point.
 
@@ -500,7 +530,8 @@ def build_aircraft(
     performance. Fixed mode: certificate weights of the variant (``mtow_kg`` from weights).
     Remodelled mode: wing weight and MZFW follow the wing, ``mtow_kg`` comes from the design
     mission. Every design variable not chosen is a parameter at its A320 value (BPR of the
-    variant, identity wing, ``reference_cruise``); ``thrust_toc_n`` = :func:`toc_thrust_n`.
+    variant, identity wing, ``reference_cruise``) or at its value in ``fixed_values``;
+    ``thrust_toc_n`` = :func:`toc_thrust_n`, or a design variable with ``thrust_toc_bounds_n``.
 
     Parameters
     ----------
@@ -523,6 +554,13 @@ def build_aircraft(
         Limits by key, as :func:`mdo.aircraft.constraints.constraints` takes them.
     weights : CertificateWeights or None
         Fixed mode only: MTOW, MLW and MZFW that replace the variant's ``weights_max``.
+    thrust_toc_bounds_n : (float, float) or None
+        Lower and upper bound of the TOC thrust per engine, N. When given, ``thrust_toc_n`` is
+        not a parameter but the last design variable, with initial value
+        ``toc_thrust_n(engine)`` and the ``ref`` of its Variable (question 2, rubber engine).
+    fixed_values : Mapping[str, float] or None
+        Values (SI) of names of ``DESIGN_VARIABLES`` that are not design variables, replacing
+        their A320 value.
 
     Returns
     -------
@@ -535,7 +573,9 @@ def build_aircraft(
         Unknown variant, mode or point; remodelled mode with ``point != "design"``; point
         ``"design"`` without ``design_payload_kg`` and ``design_range_m``, or either given at
         another point; a design variable not in ``DESIGN_VARIABLES`` or repeated; ``weights`` in
-        the remodelled mode.
+        the remodelled mode; ``thrust_toc_bounds_n`` not finite, with lower <= 0 or
+        lower >= upper, or without the initial thrust inside; a ``fixed_values`` key that is not
+        in ``DESIGN_VARIABLES`` or is a design variable, or a value that is not finite.
     """
     engine = _check_variant(variant)
     if mode not in get_args(ModelMode):
@@ -608,7 +648,10 @@ def build_aircraft(
     parameters: dict[str, Value] = {
         name: a320_values[name] for name in DESIGN_VARIABLES if name not in chosen
     }
-    parameters["thrust_toc_n"] = toc_thrust_n(engine, directory)
+    parameters.update(_checked_fixed_values(fixed_values or {}, chosen))
+    thrust_toc_n = toc_thrust_n(engine, directory)
+    if thrust_toc_bounds_n is None:
+        parameters["thrust_toc_n"] = thrust_toc_n
     if point == "design":
         assert design_payload_kg is not None and design_range_m is not None  # checked above
         parameters["design_payload_kg"] = float(design_payload_kg)
@@ -616,6 +659,9 @@ def build_aircraft(
     variables = [
         DesignVariable(name, *box.bounds(name), initial=a320_values[name]) for name in chosen
     ]
+    if thrust_toc_bounds_n is not None:
+        bounds_n = _checked_thrust_bounds(thrust_toc_bounds_n, thrust_toc_n)
+        variables.append(DesignVariable("thrust_toc_n", *bounds_n, initial=thrust_toc_n))
     if point == "design":
         objective = Objective("trip_fuel_kg", ref=1.5e4)
     else:
