@@ -61,8 +61,8 @@ Done when: each discipline passes its standalone test. Depends on: S2, S3. Touch
 | #22 | step | Aerodynamics: build-up, Oswald, Torenbeek $M_{DD}$, wave drag, polar, $C_{L,max}$ per configuration; primer Table 4 ranges | #16, #20 | G2 | [plans/22-aerodynamics.md](plans/22-aerodynamics.md) | done |
 | #23 | step | Weights: OEW split, Torenbeek wing weight at MZFW, propulsion group, fixed and remodelled modes | #16, #20 | G2 | [plans/23-weights.md](plans/23-weights.md) | done |
 | #24 | task | Read from the Airbus AC (built-in browser): payload–range assumptions (reserves) and take-off and landing field curves | #15 | G2 | — | done |
-| #25 | step | Mission: Roskam fractions, Breguet cruise, reserves, payload–range A/B/C, $K$, block time | #22, #23, #24 | G2 | [plans/25-mission.md](plans/25-mission.md) | in review (PR #85) |
-| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet | #25, #73 | G2 | [plans/26-performance-constraints.md](plans/26-performance-constraints.md) | in progress |
+| #25 | step | Mission: Roskam fractions, Breguet cruise, reserves, payload–range A/B/C, $K$, block time | #22, #23, #24 | G2 | [plans/25-mission.md](plans/25-mission.md) | done |
+| #26 | step | Performance and constraint set: climb gradients, field lengths, approach speed, ceilings, span, clearance, fuel volume, buffet | #25, #73 | G2 | [plans/26-performance-constraints.md](plans/26-performance-constraints.md) | done |
 | #73 | step | Buffet onset: Bérard–Isikveren transfer of the A320 FCOM curve, `cl_buffet` output of the aerodynamic discipline | #22 | G2 | [plans/73-buffet-onset.md](plans/73-buffet-onset.md) | done |
 
 ## S5 · Aircraft model and ceo calibration (#27)
@@ -72,7 +72,7 @@ Done when: gate G2. Depends on: S1, S4. Touches: `model.py`, `calibration.py`, `
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #28 | design (major) | Calibration design: knobs, targets, identifiability, which data are kept for validation | #25 | G2 | — | open |
-| #29 | step | Aircraft model assembly (MDA of all disciplines), ceo and neo variants; convergence on a 5-level grid | #26, #25, #10 | G2 | [plans/29-aircraft-model.md](plans/29-aircraft-model.md) | in review (PR #87) |
+| #29 | step | Aircraft model assembly (MDA of all disciplines), ceo and neo variants; convergence on a 5-level grid | #26, #25, #10 | G2 | [plans/29-aircraft-model.md](plans/29-aircraft-model.md) | done |
 | #30 | step | Calibration routine and report; `config/calibration/ceo.yaml`; ceo within $\pm 3$ % | #28, #29 | G2 | — | open |
 
 ## S6 · Question 1 (#31)
