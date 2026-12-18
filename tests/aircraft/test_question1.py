@@ -498,7 +498,7 @@ def leap_fit():
 
 
 def test_fit_leap_tsfc(leap_fit):
-    """#97 P2: the mean Lido residual vanishes; the value agrees with the diagnosis; ceo untouched."""
+    """#97 P2: the mean Lido residual vanishes and the value agrees with the diagnosis."""
     residuals = leap_fit.lido_ratio_residuals
     assert sorted(residuals) == sorted(f"lido_ratio_{route}" for route in q1.LIDO_ROUTES)
     assert abs(leap_fit.mean_residual) < 1e-8
