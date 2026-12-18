@@ -12,9 +12,13 @@ import math
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
+
+import numpy
 
 from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft, toc_thrust_n
 from mdo.aircraft.question1 import Mission, decomposition_mission
+from mdo.common.data import load
 from mdo.core.drivers import MDF, DriverOptions, multistart
 from mdo.core.errors import MDANotConverged
 from mdo.core.mda import GaussSeidel
@@ -198,6 +202,17 @@ def takeoff_field_length_limit_m(
     """
     neo = build_aircraft("neo", "fixed", "A", reference_dir=reference_dir, knobs=knobs)
     return float(solve_aircraft(neo).values["takeoff_field_length_m"])
+
+
+def neo_clearance_m(reference_dir: str | os.PathLike[str] = "config/reference") -> float:
+    """Nacelle ground clearance of the real A320neo, m: mean over the CG range at MRW.
+
+    Airbus AC §2-3-0 (``a320_airbus_ac.yaml`` ``nacelle_ground_clearance.neo_leap_1a``); the
+    modelled neo clears more (2.11-question2.md, *Model offset*).
+    """
+    airbus_ac = load(Path(reference_dir) / "a320_airbus_ac.yaml")
+    neo = airbus_ac.nacelle_ground_clearance.neo_leap_1a
+    return (float(neo.mrw_fwd_cg_m) + float(neo.mrw_aft_cg_m)) / 2.0
 
 
 def _problem(
@@ -472,8 +487,9 @@ def envelope_checks(sweep: Sequence[Q2Point]) -> tuple[EnvelopeCheck, ...]:
     """Compare the clearance multiplier with the slope of the optimum trip fuel.
 
     Envelope theorem (primer §8, df*/dc = -lambda). A point of the sweep, sorted by ``h_min_m``,
-    is checked only if the clearance is active there, its two neighbours are 0.01 m away and the
-    three share the same ``active`` tuple: across a change of active set the slope has a kink.
+    is checked only if the clearance is active there, its two neighbours are 0.01 m away, the
+    three converged (the theorem holds at optima) and the three share the same ``active`` tuple:
+    across a change of active set the slope has a kink.
 
     Parameters
     ----------
@@ -483,16 +499,18 @@ def envelope_checks(sweep: Sequence[Q2Point]) -> tuple[EnvelopeCheck, ...]:
     Returns
     -------
     tuple[EnvelopeCheck, ...]
-        By increasing ``h_min_m``. A point without its multiplier (MDA failure) gives nan, which
-        fails the gate.
+        By increasing ``h_min_m``. Too few of them fail the gate (``envelope_points``), and so
+        does a point without its multiplier, whose error is nan.
     """
     points = sorted(sweep, key=lambda point: point.h_min_m)
     checks = []
     for before, point, after in zip(points, points[1:], points[2:], strict=False):
         gaps_m = (point.h_min_m - before.h_min_m, after.h_min_m - point.h_min_m)
         neighbours = all(abs(gap - _SWEEP_STEP_M) <= _SWEEP_STEP_TOL_M for gap in gaps_m)
+        converged = before.converged and point.converged and after.converged
         same_active_set = before.active == point.active == after.active
-        if not (neighbours and same_active_set and CLEARANCE_LABEL in point.active):
+        comparable = neighbours and converged and same_active_set
+        if not (comparable and CLEARANCE_LABEL in point.active):
             continue
         multiplier = point.sensitivities.get(CLEARANCE_LABEL, math.nan)
         difference = (after.trip_fuel_kg - before.trip_fuel_kg) / (2.0 * _SWEEP_STEP_M)
@@ -596,10 +614,10 @@ def gate_g4_failures(run: Q2Run, checks: Sequence[EnvelopeCheck]) -> list[str]:
         failures.append("starts_missing")
     fuels_kg = [start.trip_fuel_kg for start in run.starts]
     bprs = [start.bpr for start in run.starts]
-    # Written as "not within" so that a nan fails.
-    if not max(fuels_kg) / min(fuels_kg) - 1.0 <= G4_OBJECTIVE_SPREAD:
+    # numpy propagates a nan of any start (max and min can skip it); "not within" makes it fail.
+    if not numpy.max(fuels_kg) / numpy.min(fuels_kg) - 1.0 <= G4_OBJECTIVE_SPREAD:
         failures.append("objective_spread")
-    if not max(bprs) - min(bprs) <= G4_BPR_SPREAD:
+    if not numpy.max(bprs) - numpy.min(bprs) <= G4_BPR_SPREAD:
         failures.append("bpr_spread")
     for check in checks:
         if not abs(check.relative_error) <= ENVELOPE_TOL:

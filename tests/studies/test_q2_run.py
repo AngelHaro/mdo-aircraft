@@ -1,5 +1,6 @@
 """Study of question 2 (step spec #36)."""
 
+import dataclasses
 import importlib.util
 import json
 import math
@@ -264,3 +265,15 @@ def test_committed_reproducible(all_dir):
     assert moved("active", ["bpr:ub"]) == ["/best/active/0"]
     assert _differences(tree, {**tree, "config_hash": "0" * 64}) == ["/config_hash"]
     assert _differences(tree, {**tree, "extra": 1.0}) == [": keys"]
+
+
+def test_unconverged_sweep_point(study, base_run):
+    """Review R1: the clearance value skips a sweep point that did not converge."""
+    bad, good = (
+        dataclasses.replace(
+            base_run.best, h_min_m=h_min_m, converged=ok, sensitivities={CLEARANCE: kg_per_m}
+        )
+        for h_min_m, ok, kg_per_m in ((0.51, False, 9999.0), (0.52, True, 1500.0))
+    )
+    assert study.clearance_value([bad, good])["clearance_kg_per_cm"] == pytest.approx(15.0)
+    assert study.clearance_value([bad])["clearance_kg_per_cm"] is None

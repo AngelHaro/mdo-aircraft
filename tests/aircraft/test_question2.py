@@ -28,6 +28,7 @@ from mdo.aircraft.question2 import (
     envelope_checks,
     fixed_thrust_sweep,
     gate_g4_failures,
+    neo_clearance_m,
     neo_reference,
     optimise,
     point_from_result,
@@ -367,3 +368,31 @@ def test_bpr_sweeps(knobs, base, monkeypatch):
         assert all(math.isnan(value) for value in failed.outputs.values())
         assert (failed.active, failed.sensitivities) == ((), {})
         assert "converge" in failed.message
+
+
+def test_envelope_needs_converged_points(base):
+    """Review R1: a sweep point that did not converge supports no check, so the gate fails."""
+    points = _synthetic_sweep((0.50, 0.51, 0.52, 0.53, 0.54))
+    assert gate_g4_failures(base, envelope_checks(points)) == []
+    one_failed = list(points)
+    one_failed[1] = dataclasses.replace(points[1], converged=False)  # itself and its neighbours
+    checks = envelope_checks(one_failed)
+    assert [check.h_min_m for check in checks] == [0.53]
+    assert gate_g4_failures(base, checks) == ["envelope_points"]
+    all_failed = [dataclasses.replace(point, converged=False) for point in points]
+    assert envelope_checks(all_failed) == ()
+
+
+@pytest.mark.parametrize("i", [0, 5, 9])
+def test_gate_nan_in_any_start(base, i):
+    """Review R2: a nan fails both spreads whatever the start that has it."""
+    starts = list(base.starts)
+    starts[i] = dataclasses.replace(starts[i], trip_fuel_kg=math.nan, bpr=math.nan)
+    run = dataclasses.replace(base, starts=tuple(starts))
+    checks = [_check(0.52), _check(0.53), _check(0.54)]
+    assert gate_g4_failures(run, checks) == ["objective_spread", "bpr_spread"]
+
+
+def test_neo_clearance():
+    """Review R5: 0.465 m, the middle of the 0.46-0.47 m of Airbus AC §2-3-0 at MRW."""
+    assert neo_clearance_m(REFERENCE_DIR) == pytest.approx(0.465, abs=1e-12)

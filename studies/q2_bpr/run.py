@@ -16,7 +16,6 @@ import yaml
 from matplotlib.figure import Figure
 
 from mdo.aircraft.calibration import load_knobs
-from mdo.aircraft.geometry import installation_from_reference
 from mdo.aircraft.model import ModelKnobs
 from mdo.aircraft.question1 import Mission, decomposition_mission
 from mdo.aircraft.question2 import (
@@ -32,11 +31,11 @@ from mdo.aircraft.question2 import (
     envelope_checks,
     fixed_thrust_sweep,
     gate_g4_failures,
+    neo_clearance_m,
     neo_reference,
     optimise,
     takeoff_field_length_limit_m,
 )
-from mdo.common.data import load
 from mdo.common.provenance import config_hash, git_commit
 from mdo.common.units import M_PER_NM
 
@@ -70,9 +69,11 @@ def _write_json(tree: Mapping[str, Any], path: Path) -> None:
 def clearance_value(sweep: Sequence[Q2Point]) -> dict[str, float | None]:
     """Trip fuel per cm of clearance at the first limit of the sweep where it is active.
 
-    In kg/cm and in % of the trip fuel per cm; null when no point of the sweep has it active.
+    In kg/cm and in % of the trip fuel per cm; null when no converged point has it active.
     """
-    active = [point for point in sweep if CLEARANCE_LABEL in point.sensitivities]
+    active = [
+        point for point in sweep if point.converged and CLEARANCE_LABEL in point.sensitivities
+    ]
     if not active:
         return {"clearance_kg_per_cm": None, "clearance_points_per_cm": None}
     first = min(active, key=lambda point: point.h_min_m)
@@ -113,15 +114,20 @@ def optimum_tree(
 
 
 def plot_clearance_value(sweep: Sequence[Q2Point], path: Path) -> None:
-    """Optimum bypass ratio and trip fuel per cm of clearance against the limit."""
+    """Optimum bypass ratio and trip fuel per cm of clearance against the limit.
+
+    A point that did not converge is a gap in both lines, not a clearance worth nothing.
+    """
     figure = Figure(figsize=CLEARANCE_FIGURE_SIZE_IN, layout="constrained")
     left = figure.subplots()
     right = left.twinx()
     h_min_m = [point.h_min_m for point in sweep]
-    (bpr,) = left.plot(
-        h_min_m, [point.bpr for point in sweep], "o-", color="tab:blue", label="Optimum BPR"
-    )
-    kg_per_cm = [point.sensitivities.get(CLEARANCE_LABEL, 0.0) / CM_PER_M for point in sweep]
+    bprs = [point.bpr if point.converged else math.nan for point in sweep]
+    (bpr,) = left.plot(h_min_m, bprs, "o-", color="tab:blue", label="Optimum BPR")
+    kg_per_cm = [
+        point.sensitivities.get(CLEARANCE_LABEL, 0.0) / CM_PER_M if point.converged else math.nan
+        for point in sweep
+    ]
     (value,) = right.plot(
         h_min_m, kg_per_cm, "s--", color="tab:orange", label="Trip fuel per cm of clearance"
     )
@@ -136,20 +142,12 @@ def plot_clearance_value(sweep: Sequence[Q2Point], path: Path) -> None:
     figure.savefig(path, dpi=FIGURE_DPI)
 
 
-def _neo_clearance_m(reference_dir: Path) -> float:
-    """Nacelle ground clearance of the A320neo at MRW (Airbus AC §2-3), m."""
-    airbus_ac = load(reference_dir / "a320_airbus_ac.yaml")
-    engines = load(reference_dir / "engines.yaml")
-    installation = installation_from_reference(airbus_ac, engines, "leap_1a26")
-    return installation.axis_height_m - engines.leap_1a26.nacelle.max_width_m / 2.0
-
-
 def plot_bpr_trade(
     rubber: Sequence[Q2Point],
     fixed_thrust: Sequence[Q2Point],
     best: Q2Point,
     neo: NeoReference,
-    neo_clearance_m: float,
+    real_clearance_m: float,
     path: Path,
 ) -> None:
     """Trip fuel of both sweeps with the optimum and the neo; nacelle clearance of the rubber one.
@@ -188,7 +186,10 @@ def plot_bpr_trade(
         H_MIN_BASE_M, color="black", linestyle="--", label=f"Minimum {H_MIN_BASE_M:.3f} m (18 in)"
     )
     bottom.axhline(
-        neo_clearance_m, color="tab:orange", linestyle=":", label=f"A320neo {neo_clearance_m:.3f} m"
+        real_clearance_m,
+        color="tab:orange",
+        linestyle=":",
+        label=f"A320neo {real_clearance_m:.3f} m",
     )
     bottom.set(xlabel="Bypass ratio", ylabel="Nacelle ground clearance (m)")
     for axes in (top, bottom):
@@ -254,9 +255,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         fixed_thrust = fixed_thrust_sweep(knobs, reference_dir=reference_dir)
         tree = {"rubber": rubber, "fixed_thrust": fixed_thrust}
         _write_json(provenance | tree, out / outputs["bpr_sweep"])
-        neo_clearance_m = _neo_clearance_m(reference_dir)
+        real_clearance_m = neo_clearance_m(reference_dir)
         figure = out / outputs["bpr_figure"]
-        plot_bpr_trade(rubber, fixed_thrust, base.best, neo, neo_clearance_m, figure)
+        plot_bpr_trade(rubber, fixed_thrust, base.best, neo, real_clearance_m, figure)
     if arguments.only in ("sensitivities", "all"):
         tree = sensitivities_tree(knobs, load_knobs(calibration), reference_dir)
         _write_json(provenance | tree, out / outputs["sensitivities"])
