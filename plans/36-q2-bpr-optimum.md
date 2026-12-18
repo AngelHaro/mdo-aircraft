@@ -3,7 +3,7 @@
 Implementation: S7 · Issue: #36 · Branch: created by the queue
 Type: measurement
 Smoke: python studies/q2_bpr/run.py --out {run} --only optimum
-Status: queued
+Status: done
 
 ## Goal
 Question 2 as fixed by design step #35 (`docs/knowledge/spec/2.11-question2.md`): the A320neo with
