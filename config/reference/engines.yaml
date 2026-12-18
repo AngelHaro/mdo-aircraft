@@ -43,6 +43,21 @@ cfm56_5b4:
       status: verified
       note: "printed to 0.1 m"
       highlight_diameter_m: 1.6
+  icao_eedb:
+    # Sea-level static, uninstalled certification data (ICAO Annex 16 Vol II LTO modes: take-off
+    # 100 %, climb-out 85 % of rated thrust). Used only as an independent check of the cycle
+    # (decision D-AH-20261218-1330-1-eedb-engine-check); no model input reads this block.
+    source:
+      document: ICAO Aircraft Engine Emissions Databank, issue 32B (EASA), edb-emissions-databank_v32B__web_.xlsx
+      read_on: 2026-12-18
+      url: https://www.easa.europa.eu/en/downloads/131424/en
+      locator: "sheet Gaseous Emissions and Smoke, UID 3CM026, CFM56-5B4/P; read from the EASA file (811 058 bytes) on 2026-12-18; the v32 copies in pycontrails 0.66.1 and OpenAP 2.6.2 give the same values"
+    status: verified
+    rated_thrust_kn: 120.11
+    pressure_ratio_nd: 27.69
+    bpr_nd: 5.9
+    fuel_flow_takeoff_kg_s: 1.132
+    fuel_flow_climb_out_kg_s: 0.935
   cycle:
     source:
       document: Primer (docs/primer/primer.tex), Table 3
@@ -85,6 +100,22 @@ leap_1a26:
     status: verified
     weight_kg: 2990.0
     note: "basic engine incl. accessories, oil and fuel; not homogenised (#19); G01; G02+ is 3,008 kg"
+  icao_eedb:
+    # Sea-level static, uninstalled certification data (ICAO Annex 16 Vol II LTO modes: take-off
+    # 100 %, climb-out 85 % of rated thrust). Used only as an independent check of the cycle
+    # (decision D-AH-20261218-1330-1-eedb-engine-check); no model input reads this block.
+    source:
+      document: ICAO Aircraft Engine Emissions Databank, issue 32B (EASA), edb-emissions-databank_v32B__web_.xlsx
+      read_on: 2026-12-18
+      url: https://www.easa.europa.eu/en/downloads/131424/en
+      locator: "sheet Gaseous Emissions and Smoke, UID 20CM089, LEAP-1A26/26E1; read from the EASA file (811 058 bytes) on 2026-12-18; the v32 copies in pycontrails 0.66.1 and OpenAP 2.6.2 give the same values"
+    status: verified
+    note: "20CM089 is superseded by 01P20CM128 (same values), itself superseded by 08P28CM155 (fuel flow +0.4 %, OPR 33.18, BPR 10.71; SLS ratio 0.7606 instead of 0.7575); 20CM089 is kept because two cited studies quote it (sources in the decision record)"
+    rated_thrust_kn: 120.6
+    pressure_ratio_nd: 33.3
+    bpr_nd: 11.1
+    fuel_flow_takeoff_kg_s: 0.861
+    fuel_flow_climb_out_kg_s: 0.71
   cycle:
     source:
       document: Primer (docs/primer/primer.tex), Table 3, "+2 points" column
