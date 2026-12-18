@@ -1,5 +1,6 @@
 """Study of question 1 (step specs #32 and #33, P3)."""
 
+import dataclasses
 import importlib.util
 import json
 import math
@@ -184,3 +185,27 @@ def test_all_outputs(study, tmp_path):
         "decomposition.json",
         "decomposition.png",
     }
+
+
+@pytest.fixture(scope="module")
+def decomposition(study):
+    """Return the decomposition itself, for the verdicts of altered copies."""
+    return study.decompose_gain()
+
+
+@pytest.mark.parametrize(
+    ("changes", "verdict"),
+    [
+        ({}, "met; Breguet sum error -0.103 points"),
+        ({"breguet_sum_error_points": 0.51}, "not met (breguet_sum); Breguet sum error +0.510"),
+        ({"nacelle_proportions_points": 0.0}, "not met (closure); Breguet sum error -0.103"),
+    ],
+)
+def test_decomposition_verdict(
+    study, tmp_path, monkeypatch, capsys, decomposition, changes, verdict
+):
+    """The printed verdict follows the result: met, and each failure alone."""
+    result = dataclasses.replace(decomposition, **changes)
+    monkeypatch.setattr(study, "decompose_gain", lambda *_: result)
+    study.main(["--out", str(tmp_path), "--only", "decomposition"])
+    assert f"Decomposition gate: {verdict}" in capsys.readouterr().out
