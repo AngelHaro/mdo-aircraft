@@ -8,15 +8,25 @@ enters the fit.
 
 from __future__ import annotations
 
+import functools
+import math
 import os
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
+import numpy
+
+from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.aero.drag import drag_divergence_mach
-from mdo.aircraft.mission import fuel_capacity_kg, range_parameter_from_points
+from mdo.aircraft.mission import (
+    cruise_lift_coefficient,
+    fuel_capacity_kg,
+    range_parameter_from_points,
+    true_airspeed_mps,
+)
 from mdo.aircraft.model import (
     ModelKnobs,
     Variant,
@@ -24,9 +34,15 @@ from mdo.aircraft.model import (
     build_aircraft,
     solve_aircraft,
 )
+from mdo.aircraft.performance import buffet_margin_ratio, thrust_ceiling_ratio
+from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
 from mdo.aircraft.weights import CertificateWeights
+from mdo.common.constants import G0_M_S2
 from mdo.common.data import load
-from mdo.common.units import KG_PER_T
+from mdo.common.units import KG_PER_T, M_PER_FL
+from mdo.core.discipline import Discipline
+from mdo.core.problem import Problem
+from mdo.core.variables import Value
 
 ChartKey = tuple[Variant, float]
 """(variant, MTOW in t) of an Airbus payload-range chart."""
@@ -48,6 +64,57 @@ FENCE_CHARTS: Mapping[float, str] = MappingProxyType(
 
 _M_STAR_BRACKET = (1.15, 1.40)  # step spec #30, Interfaces
 _M_STAR_XTOL = 1e-12
+_K_CD0_BRACKET = (0.80, 1.60)
+_KNOB_XTOL = 1e-10  # k_cd0 and v2_factor
+_N_ENGINES = 2  # A320
+
+
+@functools.lru_cache(maxsize=64)
+def _load(path: str) -> Any:
+    """Load a reference file once per resolved path (the trees are frozen)."""
+    return load(path)
+
+
+def _reference(reference_dir: str | os.PathLike[str], name: str) -> Any:
+    return _load(str((Path(reference_dir) / name).resolve()))
+
+
+@functools.lru_cache(maxsize=32)
+def _converged_cached(
+    variant: Variant,
+    point: Literal["A", "B", "C"],
+    knobs: ModelKnobs,
+    weights: CertificateWeights | None,
+    reference_dir: str,
+) -> tuple[Problem, Mapping[str, Value]]:
+    problem = build_aircraft(
+        variant, "fixed", point, reference_dir=reference_dir, knobs=knobs, weights=weights
+    )
+    return problem, MappingProxyType(dict(solve_aircraft(problem).values))
+
+
+def _converged(
+    variant: Variant,
+    point: Literal["A", "B", "C"],
+    knobs: ModelKnobs,
+    reference_dir: str | os.PathLike[str],
+    weights: CertificateWeights | None = None,
+) -> tuple[Problem, Mapping[str, Value]]:
+    """Fixed-mode problem and its converged state; the last 32 are kept.
+
+    One state serves every off-point evaluation at the same knobs (most of the cost of a state is
+    reading the reference files).
+    """
+    return _converged_cached(variant, point, knobs, weights, str(Path(reference_dir).resolve()))
+
+
+def _discipline(problem: Problem, kind: type[Discipline]) -> Discipline:
+    """Return the discipline of type ``kind`` of the problem."""
+    return next(d for d in problem.disciplines if isinstance(d, kind))
+
+
+def _mean(values: Sequence[float]) -> float:
+    return sum(values) / len(values)
 
 
 def _bisect(
@@ -133,7 +200,7 @@ def chart_weights(
             raise KeyError(f"unknown chart {(variant, mtow_t)!r}; known: {tuple(CHARTS)}")
         chart_path = CHARTS[(variant, mtow_t)]
     directory = Path(reference_dir)
-    airbus_ac = load(directory / "a320_airbus_ac.yaml")
+    airbus_ac = _reference(directory, "a320_airbus_ac.yaml")
     chart = _chart(airbus_ac, chart_path)
     points = {name: getattr(chart, name) for name in ("A", "B", "C") if hasattr(chart, name)}
     payload_kg = {name: float(point.payload_kg) for name, point in points.items()}
@@ -187,14 +254,11 @@ def chart_range_m(
         The MDA does not converge.
     """
     chart = chart_weights(variant, mtow_t, reference_dir)
-    certificate = load(Path(reference_dir) / f"a320{variant}.yaml").weights_max
+    certificate = _reference(reference_dir, f"a320{variant}.yaml").weights_max
     weights = CertificateWeights(
         mtow_kg=chart.mtow_kg, mlw_kg=float(certificate.mlw_kg), mzfw_kg=chart.mzfw_kg
     )
-    problem = build_aircraft(
-        variant, "fixed", point, reference_dir=reference_dir, knobs=knobs, weights=weights
-    )
-    return float(solve_aircraft(problem).values["range_m"])
+    return float(_converged(variant, point, knobs, reference_dir, weights)[1]["range_m"])
 
 
 def chart_apparent_k_m(chart: ChartWeights, range_a_m: float, range_b_m: float) -> float:
@@ -239,7 +303,7 @@ def sharklet_ratio(reference_dir: str | os.PathLike[str] = "config/reference") -
             for chart in (sharklet, fence)
         )
         ratios.append(k_sharklet / k_fence)
-    return sum(ratios) / len(ratios)
+    return _mean(ratios)
 
 
 def m_star_for_mdd(reference_dir: str | os.PathLike[str] = "config/reference") -> float:
@@ -261,9 +325,8 @@ def m_star_for_mdd(reference_dir: str | os.PathLike[str] = "config/reference") -
     ValueError
         No root in [1.15, 1.40].
     """
-    directory = Path(reference_dir)
-    wing = load(directory / "a320_identity.yaml").wing
-    datum = load(directory / "a320_design_data.yaml").drag_divergence
+    wing = _reference(reference_dir, "a320_identity.yaml").wing
+    datum = _reference(reference_dir, "a320_design_data.yaml").drag_divergence
 
     def residual(m_star: float) -> float:
         mach_dd = drag_divergence_mach(
@@ -272,3 +335,242 @@ def m_star_for_mdd(reference_dir: str | os.PathLike[str] = "config/reference") -
         return mach_dd - float(datum.mach_nd)
 
     return _bisect(residual, *_M_STAR_BRACKET, _M_STAR_XTOL, "m_star")
+
+
+@dataclass(frozen=True)
+class OffPoint:
+    """Model state at a cruise point other than the mission ones."""
+
+    weight_kg: float
+    altitude_m: float
+    mach: float
+    cl: float
+    lift_to_drag: float  # model (sharklet) L/D
+    tsfc_kg_ns: float  # installed (k_tsfc applied)
+    thrust_ceiling_ratio: float  # with L/D / drag_factor
+    buffet_margin_ratio: float
+    fuel_flow_per_engine_kg_s: float  # W g0 TSFC drag_factor / (2 L/D)
+
+
+def cruise_off_point(
+    knobs: ModelKnobs,
+    weight_kg: float,
+    altitude_m: float,
+    mach: float = 0.78,
+    drag_factor: float = 1.0,
+    variant: Variant = "ceo",
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> OffPoint:
+    """Cruise state at a weight and altitude (``2.10-calibration.md``, *Off-point evaluation*).
+
+    Geometry, fan and ``mach_v2`` come from the converged fixed-mode state at point A (certificate
+    weights); the propulsion and aerodynamic disciplines of that problem are evaluated again at
+    (``mach``, ``altitude_m``) and the C_L of the weight.
+
+    Parameters
+    ----------
+    knobs : ModelKnobs
+    weight_kg, altitude_m, mach : float
+        Cruise point, ISA.
+    drag_factor : float
+        Drag of the aircraft of the datum over the model's (r_s for the fence aircraft).
+    variant : {"ceo", "neo"}
+    reference_dir : str or os.PathLike
+
+    Returns
+    -------
+    OffPoint
+
+    Raises
+    ------
+    MDANotConverged
+        The state at point A does not converge.
+    """
+    problem, state = _converged(variant, "A", knobs, reference_dir)
+    cl = cruise_lift_coefficient(weight_kg, mach, altitude_m, float(state["wing_area_m2"]))
+    x = {**state, "mach_cruise": mach, "altitude_cruise_m": altitude_m, "cl_cruise": cl}
+    engine = _discipline(problem, PropulsionDiscipline).evaluate(x)
+    aero = _discipline(problem, AeroDiscipline).evaluate(x)
+    lift_to_drag = float(aero["lift_to_drag"])
+    tsfc_kg_ns = float(engine["tsfc_cruise_kg_ns"])
+    return OffPoint(
+        weight_kg=weight_kg,
+        altitude_m=altitude_m,
+        mach=mach,
+        cl=cl,
+        lift_to_drag=lift_to_drag,
+        tsfc_kg_ns=tsfc_kg_ns,
+        thrust_ceiling_ratio=thrust_ceiling_ratio(
+            _N_ENGINES * float(engine["thrust_max_climb_cruise_n"]),
+            weight_kg,
+            lift_to_drag / drag_factor,
+            true_airspeed_mps(mach, altitude_m),
+        ),
+        buffet_margin_ratio=buffet_margin_ratio(float(aero["cl_buffet"]), cl),
+        # Level cruise, thrust = drag = W g0 / E shared by the engines (AAF tema 6).
+        fuel_flow_per_engine_kg_s=(
+            weight_kg * G0_M_S2 * tsfc_kg_ns * drag_factor / (_N_ENGINES * lift_to_drag)
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class CalibrationResult:
+    """Calibrated knobs and the identifiability report of ``2.10-calibration.md``."""
+
+    knobs: ModelKnobs
+    estimates: Mapping[str, tuple[float, ...]]  # per-datum estimates, by knob name
+    fit_residuals: Mapping[str, float]  # relative, by target name
+    validation: Mapping[str, float]  # relative, by check name
+    sharklet_ratio: float
+    jacobian_targets: tuple[str, ...]
+    jacobian_knobs: tuple[str, ...]
+    jacobian: numpy.ndarray  # d(target residual) / d ln(knob)
+    singular_values: tuple[float, ...]
+    condition_number: float
+    gate_g2: bool  # every gated chart residual within GATE_G2_TOLERANCE
+
+
+def _flight_level(altitude_m: float) -> int:
+    return round(altitude_m / M_PER_FL)
+
+
+def _edge_points(reference_dir: str | os.PathLike[str]) -> dict[str, tuple[float, float]]:
+    """(midpoint weight kg, altitude m) of each thrust-limited edge of the FCOM table."""
+    fcom = _reference(reference_dir, "a320_design_data.yaml").fcom_cruise_m78
+    edges = fcom.thrust_limited_edges
+    return {
+        f"fcom_edge_fl{_flight_level(altitude_m)}": (0.5 * (last_kg + missing_kg), altitude_m)
+        for altitude_m, last_kg, missing_kg in zip(
+            edges.altitude_m, edges.last_weight_kg, edges.first_missing_weight_kg, strict=True
+        )
+    }
+
+
+def _fuel_flow_points(
+    reference_dir: str | os.PathLike[str],
+) -> dict[str, tuple[float, float, float]]:
+    """(weight kg, altitude m, fuel flow per engine kg/s) of the FCOM table."""
+    p = _reference(reference_dir, "a320_design_data.yaml").fcom_cruise_m78.fuel_flow_points
+    return {
+        f"fcom_ff_{weight_kg / KG_PER_T:.0f}t_fl{_flight_level(altitude_m)}": (
+            weight_kg,
+            altitude_m,
+            flow_kg_s,
+        )
+        for weight_kg, altitude_m, flow_kg_s in zip(
+            p.weight_kg, p.altitude_m, p.fuel_flow_per_engine_kg_s, strict=True
+        )
+    }
+
+
+def _fcom_off_point(
+    knobs: ModelKnobs,
+    weight_kg: float,
+    altitude_m: float,
+    fence_drag: float,
+    reference_dir: str | os.PathLike[str],
+) -> OffPoint:
+    """Off-point of the ceo at the Mach number of the FCOM table, with the fence drag."""
+    mach = float(_reference(reference_dir, "a320_design_data.yaml").fcom_cruise_m78.mach_nd)
+    return cruise_off_point(
+        knobs, weight_kg, altitude_m, mach, drag_factor=fence_drag, reference_dir=reference_dir
+    )
+
+
+def _fit_k_cd0(
+    knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
+) -> tuple[float, ...]:
+    """Block 1: k_cd0 that puts the thrust ceiling at each edge of the FCOM table."""
+
+    def ceiling_residual(k_cd0: float, weight_kg: float, altitude_m: float) -> float:
+        trial = replace(knobs, k_cd0=k_cd0)
+        point = _fcom_off_point(trial, weight_kg, altitude_m, fence_drag, reference_dir)
+        return point.thrust_ceiling_ratio - 1.0
+
+    return tuple(
+        _bisect(
+            functools.partial(ceiling_residual, weight_kg=weight_kg, altitude_m=altitude_m),
+            *_K_CD0_BRACKET,
+            _KNOB_XTOL,
+            f"k_cd0 ({name})",
+        )
+        for name, (weight_kg, altitude_m) in _edge_points(reference_dir).items()
+    )
+
+
+def _fit_k_tsfc(
+    knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
+) -> tuple[float, ...]:
+    """Block 2: FCOM over model (k_tsfc = 1) fuel flow at each point of the table."""
+    cycle = replace(knobs, k_tsfc=1.0)
+    return tuple(
+        flow_kg_s
+        / _fcom_off_point(
+            cycle, weight_kg, altitude_m, fence_drag, reference_dir
+        ).fuel_flow_per_engine_kg_s
+        for weight_kg, altitude_m, flow_kg_s in _fuel_flow_points(reference_dir).values()
+    )
+
+
+def _fit_residuals(
+    knobs: ModelKnobs, fence_drag: float, reference_dir: str | os.PathLike[str]
+) -> dict[str, float]:
+    """Residual of every fit target at ``knobs``."""
+    residuals: dict[str, float] = {}
+    for name, (weight_kg, altitude_m) in _edge_points(reference_dir).items():
+        point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
+        residuals[name] = point.thrust_ceiling_ratio - 1.0
+    for name, (weight_kg, altitude_m, flow_kg_s) in _fuel_flow_points(reference_dir).items():
+        point = _fcom_off_point(knobs, weight_kg, altitude_m, fence_drag, reference_dir)
+        residuals[name] = point.fuel_flow_per_engine_kg_s / flow_kg_s - 1.0
+    return residuals
+
+
+def calibrate(reference_dir: str | os.PathLike[str] = "config/reference") -> CalibrationResult:
+    """Fix the knobs on the A320ceo, block by block in the order of ``2.10-calibration.md``.
+
+    Each block uses only the knobs fixed before it. Then every residual is evaluated at the final
+    knobs. Takes a few minutes.
+
+    Parameters
+    ----------
+    reference_dir : str or os.PathLike
+        Directory of the reference YAML files.
+
+    Returns
+    -------
+    CalibrationResult
+
+    Raises
+    ------
+    ValueError
+        The root of a block is outside its bracket.
+    MDANotConverged
+        A fixed-mode MDA does not converge.
+    """
+    fence_drag = sharklet_ratio(reference_dir)
+    estimates: dict[str, tuple[float, ...]] = {}
+    knobs = ModelKnobs()
+
+    estimates["m_star"] = (m_star_for_mdd(reference_dir),)
+    knobs = replace(knobs, m_star=estimates["m_star"][0])
+    estimates["k_cd0"] = _fit_k_cd0(knobs, fence_drag, reference_dir)
+    knobs = replace(knobs, k_cd0=_mean(estimates["k_cd0"]))
+    estimates["k_tsfc"] = _fit_k_tsfc(knobs, fence_drag, reference_dir)
+    knobs = replace(knobs, k_tsfc=_mean(estimates["k_tsfc"]))
+
+    fit_residuals = _fit_residuals(knobs, fence_drag, reference_dir)
+    return CalibrationResult(
+        knobs=knobs,
+        estimates=MappingProxyType(estimates),
+        fit_residuals=MappingProxyType(fit_residuals),
+        validation=MappingProxyType({}),
+        sharklet_ratio=fence_drag,
+        jacobian_targets=(),
+        jacobian_knobs=(),
+        jacobian=numpy.empty((0, 0)),
+        singular_values=(),
+        condition_number=math.nan,
+        gate_g2=False,
+    )

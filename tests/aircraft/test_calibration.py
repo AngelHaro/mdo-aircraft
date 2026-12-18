@@ -4,6 +4,7 @@ Expected values are hand values of the design session (17 Dec 2026) from the Air
 definitions recomputed here from the model outputs and ``config/reference``.
 """
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -11,11 +12,19 @@ import pytest
 
 from mdo.aircraft import calibration as cal
 from mdo.aircraft.aero.drag import drag_divergence_mach
-from mdo.aircraft.model import ModelKnobs
+from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft
+from mdo.common.constants import G0_M_S2
 from mdo.common.data import load
 from mdo.common.units import M_PER_NM
 
 REFERENCE_DIR = Path(__file__).resolve().parents[2] / "config" / "reference"
+FL350_M, FL370_M, FL390_M = (fl * 30.48 for fl in (350, 370, 390))
+
+
+@pytest.fixture(scope="module")
+def result():
+    """One calibration for the whole module: it takes minutes (spec *Decisions*)."""
+    return cal.calibrate(REFERENCE_DIR)
 
 
 @pytest.mark.parametrize(
@@ -92,3 +101,81 @@ def test_chart_range_runs():
     assert math.isfinite(base) and base > 0.0
     lighter = cal.chart_range_m("ceo", 78.0, "A", ModelKnobs(k_short_segments=0.5), REFERENCE_DIR)
     assert lighter > base
+
+
+def test_off_point_matches_mda():
+    """Limit case: at the mission's own TOC weight and cruise point, the MDA outputs (1e-9)."""
+    knobs = ModelKnobs(k_cd0=1.1, m_star=1.245, k_tsfc=1.14)
+    v = solve_aircraft(build_aircraft("ceo", reference_dir=REFERENCE_DIR, knobs=knobs)).values
+    point = cal.cruise_off_point(knobs, v["toc_weight_kg"], FL350_M, reference_dir=REFERENCE_DIR)
+    assert point.cl == pytest.approx(v["cl_cruise"], rel=1e-9)
+    assert point.lift_to_drag == pytest.approx(v["lift_to_drag"], rel=1e-9)
+    assert point.tsfc_kg_ns == pytest.approx(v["tsfc_cruise_kg_ns"], rel=1e-9)
+    assert point.thrust_ceiling_ratio == pytest.approx(v["thrust_ceiling_ratio"], rel=1e-9)
+    assert point.buffet_margin_ratio == pytest.approx(v["buffet_margin_ratio"], rel=1e-9)
+
+
+def test_off_point_fuel_flow_formula():
+    """FF per engine = W g0 TSFC f / (2 E): the drag factor scales it and lowers the ceiling."""
+    knobs = ModelKnobs()
+    clean, fence = (
+        cal.cruise_off_point(
+            knobs, 7.0e4, FL370_M, 0.78, drag_factor=factor, reference_dir=REFERENCE_DIR
+        )
+        for factor in (1.0, 1.05)
+    )
+    expected = 7.0e4 * G0_M_S2 * fence.tsfc_kg_ns * 1.05 / (2.0 * fence.lift_to_drag)
+    assert fence.fuel_flow_per_engine_kg_s == pytest.approx(expected, rel=1e-12)
+    assert fence.lift_to_drag == clean.lift_to_drag  # the model's own L/D, not the fence one
+    assert fence.thrust_ceiling_ratio < clean.thrust_ceiling_ratio
+
+
+def test_off_point_edges_thrust_limited(result):
+    """Premise 1: 1.3 g buffet does not limit the first missing weights of the FCOM table."""
+    for weight_kg, altitude_m in ((6.4e4, FL390_M), (7.2e4, FL370_M)):
+        point = cal.cruise_off_point(
+            result.knobs, weight_kg, altitude_m, reference_dir=REFERENCE_DIR
+        )
+        print(f"\nbuffet margin ratio at {weight_kg:.0f} kg: {point.buffet_margin_ratio:.4f}")
+        assert point.buffet_margin_ratio > 1.0
+
+
+def _fcom(knobs, weight_kg, altitude_m, r_s):
+    return cal.cruise_off_point(
+        knobs, weight_kg, altitude_m, 0.78, drag_factor=r_s, reference_dir=REFERENCE_DIR
+    )
+
+
+def test_block_edges(result):
+    """Each k_cd0 estimate puts the 300 ft/min ceiling at its edge (63 t FL390, 71 t FL370)."""
+    estimates = result.estimates["k_cd0"]
+    for k_cd0, weight_kg, altitude_m in zip(
+        estimates, (6.3e4, 7.1e4), (FL390_M, FL370_M), strict=True
+    ):
+        knobs = dataclasses.replace(result.knobs, k_cd0=k_cd0)
+        ratio = _fcom(knobs, weight_kg, altitude_m, result.sharklet_ratio).thrust_ceiling_ratio
+        assert ratio == pytest.approx(1.0, abs=1e-8)  # k_cd0 is resolved to 1e-10
+    assert min(estimates) < result.knobs.k_cd0 < max(estimates)
+    assert result.knobs.k_cd0 == pytest.approx(sum(estimates) / 2.0, rel=1e-12)
+    spread = max(estimates) / min(estimates) - 1.0
+    print(f"\nk_cd0 {result.knobs.k_cd0:.6f}, estimates {estimates}, spread {spread:.2%}")
+    assert spread < 0.05  # premise 3
+
+
+def test_block_fuel_flow(result):
+    """Each k_tsfc estimate gives its FCOM flow: 1400, 1298, 1153 kg/h per engine (1e-10)."""
+    estimates = result.estimates["k_tsfc"]
+    for k_tsfc, weight_kg, altitude_m, flow_kg_h in zip(
+        estimates,
+        (7.6e4, 7.0e4, 6.2e4),
+        (FL350_M, FL370_M, FL390_M),
+        (1400.0, 1298.0, 1153.0),
+        strict=True,
+    ):
+        knobs = dataclasses.replace(result.knobs, k_tsfc=k_tsfc)
+        point = _fcom(knobs, weight_kg, altitude_m, result.sharklet_ratio)
+        assert point.fuel_flow_per_engine_kg_s * 3600.0 == pytest.approx(flow_kg_h, rel=1e-10)
+    assert result.knobs.k_tsfc == pytest.approx(sum(estimates) / 3.0, rel=1e-12)
+    spread = max(estimates) / min(estimates) - 1.0
+    print(f"\nk_tsfc {result.knobs.k_tsfc:.6f}, estimates {estimates}, spread {spread:.2%}")
+    assert spread < 0.02  # premise 3
