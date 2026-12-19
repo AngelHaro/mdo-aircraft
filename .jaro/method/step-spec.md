@@ -73,6 +73,7 @@ runs (spec_check flags a missing field). Otherwise: "None." -->
 - Gate: <threshold, with its margin and uncertainty; for a sum, median or count: `affected:` <the rows the change can touch> and the best value reachable if the change were perfect on them; in a cost-optimisation step, by default: 0 valid rows lost, ≤ k rows worse, better on `affected` — an absolute threshold needs its reason from the data> · Noise band: <for a count measured against a wall-clock limit: which cases are inside the noise (e.g. valid rows in [12, 18) s) and whether they are re-run or counted apart> | None. · if not met: PR with the failure breakdown, no tuning to reach it
 - Generalisation: <dev-set vs the rest, when work was tuned on a subset; `if violated:` (opposite signs) continue | report-only | block> | None.
 - Excluded from the gate: <terms, conditions or subsets a test or the gate leaves out (e.g. the O term of SM1); their distribution is reported anyway> | None.
+- Baseline: <the best earlier result of the same artifact (the committed run of the current version) at <commit>; compared per case besides the gate's reference> | None — <why there is no earlier result>
 
 ## Files
 <!-- Touches = create + modify. Anything outside needs a justification in the PR. -->
@@ -118,6 +119,7 @@ anything here as NOTE, never IMPROVEMENT. -->
 hand-computed example, with the source (book/paper + equation or table) and the tolerance.
 "None." for purely structural steps. -->
 - <case>: expected <value> ± <tol> — source: <reference>
+- <value another step produces>: from #<N>: `<file>#<key>` (cited by contract, never copied as a number)
 <!-- At least one independent oracle, with where it comes from (a published value with book/paper
 and table or example, a limit case, an analytic solution); "none" is a decision for Ángel, taken in
 the preflight. Derivative checks follow numerical-tests §10: scaled steps, a plateau or an

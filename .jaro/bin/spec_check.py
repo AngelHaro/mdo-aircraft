@@ -199,6 +199,7 @@ MEASUREMENT_FIELDS = (
     ("Comparable subsets", r"Comparable subsets?"),
     ("Gate", r"Gate"),
     ("Generalisation", r"Generali[sz]ation"),
+    ("Baseline", r"Baseline"),  # 1.5 (A2): the best earlier result of the same artifact
 )
 REFERENCE_HINT = re.compile(r"(?i)/reference/|reference (?:run|results)|results\.csv")
 
@@ -475,6 +476,32 @@ def runs_if_problems(body: str) -> list[dict]:
     return []
 
 
+BLOCKER_SECTIONS = ("Interfaces", "Out of scope", "Validation")
+BLOCKER_SECTION_CHARS = 2000
+
+
+def queue_blockers(body: str, view=None, queued=None) -> list[dict]:
+    """1.5 (A3): what the blockers in the same queue promise this step: their *Interfaces*, *Out of
+    scope* and *Validation*, cut to a size the spec reviewer reads at once. A spec reviewed against
+    the base alone misses what a blocker of the queue changes before this step runs."""
+    out = []
+    for n in parse_issue_fields(body).get("blocked_by", []):
+        if queued is not None and n not in queued:
+            continue
+        try:
+            b = view(n) if view else {}
+        except Exception:  # noqa: BLE001, S112 - unknown blocker: nothing to add
+            continue
+        secs = sections(spec_part(b.get("body", "")))
+        out.append({
+            "issue": n,
+            "title": b.get("title", ""),
+            **{k.lower().replace(" ", "_"): (secs.get(k) or "").strip()[:BLOCKER_SECTION_CHARS]
+               for k in BLOCKER_SECTIONS},
+        })  # fmt: skip
+    return out
+
+
 def check(text: str, body: str, root: Path, base: str, blocked_state=None) -> dict:
     secs = sections(text)
     problems = []
@@ -542,6 +569,13 @@ def main(argv: list[str] | None = None) -> int:
         body = gh.issue_view(a.issue)["body"]
         text = spec_part(body)
         res = check(text, body, root, a.base, lambda n: gh.issue_view(n)["state"])
+        try:
+            queued = {int(i["number"]) for i in gh.issue_list(label="queued")}
+            blockers = queue_blockers(body, gh.issue_view, queued)
+            if blockers:
+                res["queue_blockers"] = blockers
+        except Exception:  # noqa: BLE001, S110 - GitHub down: the other checks still count
+            pass
         try:  # 1.4 (Y4): reports and follow-ups are filed by milestone
             if gh.step_milestone(a.issue)[0] == "no milestone":
                 res["problems"].append({

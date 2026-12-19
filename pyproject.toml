@@ -91,5 +91,6 @@ indent-style = "space"
 # pytest: the package is collected for doctests (docstring Examples run)
 # ---------------------------------------------------------------------
 [tool.pytest.ini_options]
+markers = ["slow: repeats a study or a full run; left out of each plan step's checks"]
 testpaths = ["tests", "src"]
 addopts = "-ra --doctest-modules"

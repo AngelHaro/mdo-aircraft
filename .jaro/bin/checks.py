@@ -172,6 +172,40 @@ def command_output(cmd: str, root: Path, max_lines: int, timeout: float = 600) -
     return text if res.returncode == 0 else f"{text}\n(exit {res.returncode})".strip()
 
 
+SLOW_MARKER = re.compile(
+    r"(?s)markers.{0,600}?\bslow\b|addinivalue_line\(\s*[\"']markers[\"']\s*,\s*[\"']slow"
+)
+DURATION = re.compile(r"^\s*([\d.]+)s\s+call\s+(\S+::\S+)")
+
+
+def slow_registered(root: Path) -> bool:
+    """1.5 (C2): the project registers the pytest marker `slow` (only then is it filtered out)."""
+    for name in ("pyproject.toml", "pytest.ini", "setup.cfg", "tox.ini", "conftest.py",
+                 "tests/conftest.py"):  # fmt: skip
+        f = root / name
+        if f.is_file() and SLOW_MARKER.search(
+            f.read_text(encoding="utf-8", errors="replace")
+        ):
+            return True
+    return False
+
+
+def with_slow_filter(cmd: str, root: Path) -> str:
+    toks = cmd.split()
+    marks = any(
+        t == "-m" and toks[i + 1 : i + 2] != ["pytest"] for i, t in enumerate(toks)
+    )
+    if "pytest" not in cmd or marks or not slow_registered(root):
+        return cmd
+    return cmd + ' -m "not slow"'
+
+
+def with_durations(cmd: str) -> str:
+    return (
+        cmd if "pytest" not in cmd or "--durations" in cmd else cmd + " --durations=15"
+    )
+
+
 def run_shell(cmd: str, root: Path, max_lines: int) -> dict:
     res = subprocess.run(
         cmd,
@@ -203,6 +237,11 @@ def run_shell(cmd: str, root: Path, max_lines: int) -> dict:
             failed_ids.append(m.group(2))
     if failed_ids:
         result["failed_ids"] = list(dict.fromkeys(failed_ids))
+    slowest = [
+        (float(m.group(1)), m.group(2)) for ln in out if (m := DURATION.match(ln))
+    ]
+    if slowest:
+        result["slowest"] = [{"test": t, "s": s} for s, t in slowest]
     if res.returncode != 0:
         keep = [
             ln
@@ -265,8 +304,8 @@ def run_checks(
     report: dict = {"mode": "full" if full else "targeted"}
 
     if full:
-        test_cmd = (cmds.get("test") or "") + _pytest_excludes(
-            cmds.get("test") or "", exclude
+        test_cmd = with_durations(
+            (cmds.get("test") or "") + _pytest_excludes(cmds.get("test") or "", exclude)
         )
         report["tests"] = (
             run_shell(test_cmd, root, max_lines)
@@ -314,7 +353,10 @@ def run_checks(
         else:
             cmd = test_files_command(cfg, tests, exclude)
             report["tests"] = run_shell(
-                cmd or (cmds["test"] + _pytest_excludes(cmds["test"], exclude)),
+                with_slow_filter(
+                    cmd or (cmds["test"] + _pytest_excludes(cmds["test"], exclude)),
+                    root,
+                ),
                 root,
                 max_lines,
             )
@@ -342,11 +384,20 @@ def run_checks(
     report["ok"] = all(
         report[k].get("ok", True) for k in ("tests", "lint", "smoke") if k in report
     )
+    if full:  # 1.5 (C2): tests slow enough to leave out of every plan step's checks
+        limit = float((cfg.get("checks") or {}).get("slow_s", 60))
+        slow = [
+            x["test"]
+            for x in (report.get("tests") or {}).pop("slowest", [])
+            if x["s"] >= limit
+        ]
+        if slow:
+            report["slow_candidates"] = slow
     report["_excluded"] = exclude
     return report
 
 
-def log_run(root: Path, issue, report: dict) -> dict:
+def log_run(root: Path, issue, report: dict, duration_s: float = 0.0) -> dict:
     """Append the evidence line of this run to .jaro/runs/<issue>/checks.jsonl."""
     import datetime as dt
 
@@ -359,6 +410,7 @@ def log_run(root: Path, issue, report: dict) -> dict:
         "excluded": report.get("_excluded", []),
         "counts": (report.get("tests") or {}).get("counts", {}),
         "smoke": None if "smoke" not in report else report["smoke"].get("ok"),
+        **({"duration_s": round(duration_s, 1)} if duration_s else {}),
     }
     with checks_log_path(root, issue).open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(rec) + "\n")
@@ -371,13 +423,29 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", default=None)
     ap.add_argument("--exclude", action="append", default=[])
     ap.add_argument("--max-lines", type=int, default=60)
-    a = ap.parse_args(argv)
+    ap.add_argument(
+        "--wait", action="store_true", help="wait for checks running in the background"
+    )
+    raw = list(sys.argv[1:] if argv is None else argv)
+    a = ap.parse_args(raw)
     root = repo_root()
     cfg = load_config(root)
     state = current_run(root) or {}
+    if a.full:  # 1.5 (C1): a slow full suite runs in the background
+        import bg
+
+        own = [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            *(x for x in raw if x != "--wait"),
+        ]
+        code = bg.maybe(root, cfg, state.get("issue"), "checks-full", own, a.wait)
+        if code is not None:
+            return code
+    t0 = time.time()
     report = run_checks(root, cfg, state, a.full, a.exclude, a.base, a.max_lines)
     try:
-        log_run(root, state.get("issue"), report)
+        log_run(root, state.get("issue"), report, time.time() - t0)
     except OSError:
         pass  # the evidence log never breaks the checks themselves
     report.pop("_excluded", None)

@@ -651,6 +651,7 @@ def context_profile(folder: Path, sessions: list[str], top: int = 5) -> list[dic
                 "turns": len(ctx),
                 "first": ctx[0],
                 "max": max(ctx),
+                "last": ctx[-1],
                 "mean": sum(ctx) // len(ctx),
                 "first_hit": first_hit or 0,
                 "top": sorted(results, reverse=True)[:top],
@@ -740,6 +741,17 @@ def preflight_value(runs: Path) -> str:
             + (f" ({kind_txt})" if probs else "")
             + written
         )
+    try:  # 1.5 (B1): questions that lean on code names (measured, not rewritten)
+        pl = json.loads(
+            (runs / "preflight-plain-language.json").read_text(encoding="utf-8")
+        )
+        if pl.get("warnings"):
+            parts.append(
+                f"plain_language_warnings {len(pl['warnings'])} of {pl.get('questions')} "
+                "question(s) with > 2 code names outside parentheses"
+            )
+    except (OSError, ValueError):
+        pass
     return ("Preflight findings: " + "; ".join(parts) + ".") if parts else ""
 
 
@@ -776,6 +788,78 @@ def pauses_min(pauses: list[dict], kind: str = "usage-limit") -> float:
             continue
         total += max(0.0, (b - a).total_seconds() / 60)
     return total
+
+
+REWRITE_WARN = 0.15  # 1.5 (C4): the plan's acceptance line
+
+
+def cache_rewrites(data: dict, prof: list[dict]) -> dict:
+    """1.5 (C4): cache writes beyond what the builder's sessions needed. A healthy session writes
+    about its largest context once; the excess is context written again after the cache expired
+    (a wait of more than 5 minutes outside `long_run wait` or the background checks)."""
+    stats, models = data["stats"], data["models"]
+    rows = [
+        a for a in stats if base_agent(a) == "builder" and not a.startswith(PREFLIGHT)
+    ]
+    if not rows or not prof:
+        return {}
+    written = sum(
+        stats[a]["cache_write"] + stats[a].get("cache_write_1h", 0) for a in rows
+    )
+    needed = sum(p["max"] for p in prof)
+    excess = max(0, written - needed)
+    weight = max((w for name, w in MODEL_WEIGHT for a in rows for m in models[a]
+                  if name in m.lower()), default=1.0)  # fmt: skip
+    units = 1.25 * weight * excess
+    total = sum(cost_units(stats[a], models[a]) for a in rows) or 1.0
+    return {"tokens": excess, "units": units, "share": units / total}
+
+
+def rewrites_line(r: dict) -> str:
+    if not r:
+        return ""
+    line = (
+        f"Cache rewrites (builder): {r['units'] / 1000:,.0f}k units, "
+        f"{100 * r['share']:.0f} % of the builder"
+    )
+    if r["share"] > REWRITE_WARN:
+        line += (
+            f" — **over {100 * REWRITE_WARN:.0f} %**: a wait longer than 5 min outside "
+            "`long_run wait` or the background checks"
+        )
+    return line + "."
+
+
+PLAN_STEP_SUBJECT = re.compile(r"\bP\d+\b")
+
+
+def cost_record(data: dict, commits: list[dict], step_start: datetime | None) -> dict:
+    """1.5 (B5): the step's totals for the next estimate (`estimate.py`): units of the step and of
+    the preflight, minutes since the step started and plan steps committed."""
+    stats, models = data["stats"], data["models"]
+    step = pre = 0.0
+    for agent, s in stats.items():
+        if base_agent(agent) == "other":
+            continue
+        u = cost_units(s, models[agent])
+        if agent.startswith(PREFLIGHT):
+            pre += u
+        else:
+            step += u
+    minutes = (
+        (datetime.now(timezone.utc) - step_start).total_seconds() / 60
+        if step_start
+        else 0.0
+    )
+    plan = {
+        m.group(0) for c in commits for m in PLAN_STEP_SUBJECT.finditer(c["subject"])
+    }
+    return {
+        "units": round(step),
+        "preflight_units": round(pre),
+        "minutes": round(minutes, 1),
+        "plan_steps": len(plan),
+    }
 
 
 def render(
@@ -992,7 +1076,11 @@ def main(argv: list[str] | None = None) -> int:
         if fu:
             report += "\n" + fu + "\n"
     if step.get("sessions"):
-        prof = render_profile(context_profile(folder, list(step["sessions"])))
+        raw_prof = context_profile(folder, list(step["sessions"]))
+        rw = rewrites_line(cache_rewrites(data, raw_prof))
+        if rw:
+            report += "\n" + rw + "\n"
+        prof = render_profile(raw_prof)
         if prof:
             report += "\n" + prof + "\n"
     if step.get("prefixes"):  # 1.4 (C2): what invalidates the first turn's cache
@@ -1017,6 +1105,15 @@ def main(argv: list[str] | None = None) -> int:
     probe = render_probe(data["probe"])
     if a.probe:
         report += "\n" + probe
+    if a.issue and a.step_start:
+        try:
+            rec = cost_record(
+                data, commits, parse_time(a.step_start).astimezone(timezone.utc)
+            )
+            d = Path(a.out).parent if a.out else repo / ".jaro" / "runs" / str(a.issue)
+            (d / "cost.json").write_text(json.dumps(rec), encoding="utf-8")
+        except (OSError, ValueError, KeyError):
+            pass
     if a.out:
         Path(a.out).write_text(report, encoding="utf-8")
         # The per-call cache probe is always kept next to the report (diagnosis of prefix caching).

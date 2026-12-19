@@ -91,6 +91,13 @@ def mark_preflighted(root: Path, issue: int, body: str) -> dict:
     cache = preflight_cache(root)
     cache[str(issue)] = spec_hash(body)
     _save(runs_dir(root) / PREFLIGHT_FILE, cache)
+    try:  # 1.5 (B7): a redone step is a normal one after its preflight
+        import gh_rest as gh
+
+        if "redo" in gh.issue_view(issue)["labels"]:
+            gh.labels(issue, remove=["redo"])
+    except Exception:  # noqa: BLE001, S110 - a label never stops the preflight
+        pass
     return {"ok": True, "issue": issue, "hash": cache[str(issue)]}
 
 
@@ -141,7 +148,7 @@ def session_info(root: Path) -> dict:
 
 
 # --------------------------------------------------------------------------- run state
-def begin(root: Path, cloud: bool, only: list[int]) -> dict:
+def begin(root: Path, cloud: bool, only: list[int], budget: int = 0) -> dict:
     # 1.1 (D1): the spec reviewers' questions of an earlier run are never asked again.
     for f in (runs_dir(root) / "preflight").glob("*.json"):
         f.unlink(missing_ok=True)
@@ -155,6 +162,7 @@ def begin(root: Path, cloud: bool, only: list[int]) -> dict:
         "log": [],
         "first_step_done": False,
         "blocked": {},
+        **({"budget": budget} if budget else {}),
     }
     # 1.2 (F2): a step left half-done by a daemon that died keeps its place; the new daemon
     # resumes it (`_recover_interrupted`) instead of starting it again on a cleaned tree.
@@ -308,6 +316,8 @@ def _handle_result(root: Path, cfg: dict, state: dict, cur: dict) -> str:
     if status == "pr_opened":
         if res.get("gate"):
             cur["gate"] = res["gate"]
+        if queue_state.needs_decision(root, n):  # 1.5 (A1): close_step's mark wins
+            cur["gate"] = "needs decision"
         cur["pr_number"] = res.get("pr_number") or cur.get("pr_number")
         cur["pr_url"] = res.get("pr_url") or cur.get("pr_url", "")
         if (
@@ -646,6 +656,9 @@ def _step_numbers(root: Path, n: int) -> dict:
         m = re.search(r"long runs ([\d.]+) min", text)
         if m:
             out["long_min"] = float(m.group(1))
+        m = re.search(r"Cache rewrites \(builder\): [\d,]+k units, (\d+) %", text)
+        if m:  # 1.5 (C4)
+            out["rewrites_pct"] = int(m.group(1))
     except OSError:
         pass
     try:
@@ -665,6 +678,8 @@ def gate_cell(gate: str) -> str:
         return "—"
     if g.startswith("not met"):
         return "✘ not met"
+    if g.startswith("needs decision"):
+        return "⚠ needs decision"
     if "within noise" in g:
         return "≈ met (within noise)"
     if "not generalised" in g or "not generalized" in g:
@@ -798,7 +813,13 @@ def chain_report(root: Path, cfg: dict, state: dict, review: dict | None = None)
         lines.append(
             f"| #{n} | #{e.get('pr') or '?'} | `{e.get('base') or '?'}` "
             f"| {gate_cell(str(e.get('gate') or ''))} | {e.get('ci') or '—'} "
-            f"| {k.get('units_k', 0):,}k | {k.get('long_min', 0):.1f} min "
+            f"| {k.get('units_k', 0):,}k"
+            + (
+                f" (⚠ {k['rewrites_pct']} % cache rewrites)"
+                if k.get("rewrites_pct", 0) > 15
+                else ""
+            )
+            + f" | {k.get('long_min', 0):.1f} min "
             f"| {k.get('follow_ups', 0)} / {k.get('resolved', 0)} |"
         )
     lines += [
@@ -951,7 +972,24 @@ def _end(root: Path, cfg: dict, state: dict, reason: str) -> dict:
     report = post_chain_report(root, cfg, state, review)
     if report:
         msg += f". Informe: {report}"
-    notify_event(root, "queue", None, msg[:400])
+    try:  # 1.5 (B2): the phone gets this project's inbox, not only counts
+        import inbox
+        from projects import registry
+
+        name = next(
+            (
+                k
+                for k, v in registry().items()
+                if Path(v["path"]).resolve() == root.resolve()
+            ),
+            root.name,
+        )
+        lines = inbox.phone_lines(inbox.collect(name, root))
+        if lines:
+            msg = f"Cola terminada ({reason}): {len(prs)} PRs.\n" + "\n".join(lines)
+    except Exception:  # noqa: BLE001, S110 - the counts above still go out
+        pass
+    notify_event(root, "queue", None, msg[:900])
     state["ended"] = {"reason": reason, "time": _now(), "remaining": note}
     _save(queue_path(root), state)
     return {
@@ -966,6 +1004,26 @@ def _end(root: Path, cfg: dict, state: dict, reason: str) -> dict:
         ],
         "stashed": [e["text"] for e in log if e["kind"] == "stash"],
     }
+
+
+def _remove_worktree_later(root: Path) -> dict:
+    """1.5 (B3): a queue that ran in its worktree has it removed once this process has exited
+    (it still writes its heartbeat there, and Windows cannot remove a process's own folder)."""
+    try:
+        import worktree
+
+        main = worktree.main_checkout(root)
+        if main.resolve() == root.resolve():
+            return {}
+        from jaro_lib import spawn_detached
+        from projects import name_of
+
+        script = Path(__file__).resolve().parent / "worktree.py"
+        proc = spawn_detached([sys.executable, str(script), "remove", "--name", name_of(main),
+                               "--after-pid", str(os.getpid()), "--notify"], cwd=main)  # fmt: skip
+        return {"cleaner_pid": proc.pid}
+    except Exception as exc:  # noqa: BLE001 - housekeeping never fails the run's end
+        return {"error": str(exc)[:200]}
 
 
 LIST_LAG_S = 10.0  # GitHub may list a PR a few seconds after it was created
@@ -1012,6 +1070,34 @@ def _next_step(root: Path, cfg: dict, state: dict) -> dict | None:
             return nxt
         _sleep(LIST_LAG_S)
     return None
+
+
+def over_budget(root: Path, state: dict, issue: int, body: str = "") -> str:
+    """1.5 (B5): '' or the Spanish reason not to start #issue: what this run spent (the steps'
+    cost.json) plus the step's estimate would pass `--budget`. A step already running is never
+    cut."""
+    budget = state.get("budget") or 0
+    if not budget:
+        return ""
+    import estimate
+
+    spent = 0
+    for n in state.get("processed", []):
+        if n == issue:
+            continue
+        try:
+            spent += json.loads(
+                (runs_dir(root) / str(n) / "cost.json").read_text(encoding="utf-8")
+            ).get("units", 0)
+        except (OSError, ValueError):
+            pass
+    nxt = estimate.estimate(root, {issue: body}).get("units", 0) if body else 0
+    if spent + nxt <= budget:
+        return ""
+    return (
+        f"presupuesto: gastado {estimate._m(spent)} + #{issue} ~{estimate._m(nxt)} "
+        f"> {estimate._m(budget)}"
+    )
 
 
 def _skip_step(root: Path, state: dict, entry: dict) -> None:
@@ -1294,15 +1380,33 @@ def drive(root: Path, cfg: dict, max_s: float = 540) -> dict:
             state.pop("waiting_answer", None)
             continue
         n = nxt["number"]
+        try:
+            import gh_rest as gh
+
+            why = over_budget(root, state, n, gh.issue_view(n).get("body", ""))
+        except Exception:  # noqa: BLE001 - no estimate: the budget check uses what was spent
+            why = over_budget(root, state, n)
+        if why:
+            return _end(root, cfg, state, why)
         if n not in state.setdefault("processed", []):
             state["processed"].append(n)
+        extra = {}
+        try:  # 1.5 (A7): a queue run is one linear branch when the blockers allow it
+            run_prs = [e["issue"] for e in state.get("log", []) if e["kind"] == "pr"]
+            qo = queue_state.queue_order_base(root, cfg, nxt, run_prs)
+        except Exception:  # noqa: BLE001 - the base of stacked_base stands
+            qo = None
+        if qo:
+            nxt = {**nxt, "base": qo["base"], "stacked_on": qo["stacked_on"]}
+            if qo.get("queue_order"):
+                extra["queue_prev"] = qo["stacked_on"]
         red = set(state.get("ci_red", [])) & {nxt.get("stacked_on")}
         if red:
             st = jaro_step.start(
-                root, cfg, n, nxt.get("base") or "main", inherit_red=red.pop()
+                root, cfg, n, nxt.get("base") or "main", inherit_red=red.pop(), **extra
             )
         else:
-            st = jaro_step.start(root, cfg, n, nxt.get("base") or "main")
+            st = jaro_step.start(root, cfg, n, nxt.get("base") or "main", **extra)
         if st.get("status") == "blocked":
             state.setdefault("blocked", {})[str(n)] = _now()
             _event(state, n, "blocked", f"#{n} bloqueado ({st.get('kind', '?')})")
@@ -1706,6 +1810,8 @@ def _daemon_loop(root: Path, cfg: dict) -> dict:
             (runs_dir(root) / DAEMON_STOP).unlink(missing_ok=True)
             (runs_dir(root) / DAEMON_PID).unlink(missing_ok=True)
             (runs_dir(root) / DAEMON_BEAT).unlink(missing_ok=True)
+    if not restart and res.get("state") == "ended":
+        _remove_worktree_later(root)
     if restart:  # a planned restart is no death: the new daemon must not report one
         (runs_dir(root) / DAEMON_BEAT).unlink(missing_ok=True)
         return {"ok": True, "state": "restarted", "pid": _spawn_daemon(root)}
@@ -1777,6 +1883,7 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("begin")
     b.add_argument("--cloud", action="store_true")
     b.add_argument("--only", default="")
+    b.add_argument("--budget", default="", help="cost units, e.g. 6M (1.5, B5)")
     p = sub.add_parser("preflighted")
     p.add_argument("--issue", type=int, required=True)
     d = sub.add_parser("drive")
@@ -1791,7 +1898,14 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "begin":
         import re
 
-        res = begin(root, a.cloud, [int(x) for x in re.findall(r"\d+", a.only)])
+        from estimate import parse_units
+
+        res = begin(
+            root,
+            a.cloud,
+            [int(x) for x in re.findall(r"\d+", a.only)],
+            parse_units(a.budget) if a.budget else 0,
+        )
     elif a.cmd == "preflighted":
         import gh_rest as gh
 

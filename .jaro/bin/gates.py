@@ -153,6 +153,9 @@ def _nested(toks: list[str]) -> list[str]:
     return []
 
 
+HUMAN_ONLY = frozenset({"merge_chain.py", "redo.py"})
+
+
 def check_bash(
     command: str, cfg: dict, run_state: dict | None, _depth: int = 0
 ) -> str | None:
@@ -177,6 +180,19 @@ def check_bash(
                     return r
         exe = Path(toks[0]).name.lower()
         args = toks[1:]
+        names = [Path(t).name.lower() for t in toks]
+        human = HUMAN_ONLY.intersection(names[:3])
+        launcher = "projects.py" in names[:3] and any(
+            names[i : i + 2] in (["launch", "merge"], ["launch", "redo"])
+            for i in range(len(names))
+        )
+        if (
+            human
+            or launcher
+            or (exe == "jaro" and args[:1] and args[0] in ("merge", "redo"))
+        ):
+            # 1.5 (B2, B7): merging a chain and redoing a step are Ángel's commands
+            return "Only Ángel runs `jaro merge` and `jaro redo` (P6)."
         if exe in ("git", "git.exe") and args:
             r = _check_git(_strip_git_globals(args))
             if r:

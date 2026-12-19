@@ -40,8 +40,10 @@ Rules in `references/plain-english.md`; read them before writing.
 4. **`## Measurement`** (only when the PR measures something): first a sentence that reads the
    result in words («target reached», «target missed by 3 cases, all in dense traffic»), then the
    table, the conditions and the premises.
-5. **`## Check before merging`:** 1–3 claims that rest on data, an assumption or a test that does
-   not run in CI, each with how Ángel checks it in about a minute.
+5. **`## Check before merging`:** only what needs Ángel's judgement (a preference, something only
+   he can see), 1–3 items, each with how he checks it in about a minute. A claim that the
+   repository, a calculation or a command settles is checked now; its command and output go to
+   `## Evidence`. Nothing left for him: `None.`
 6. **`## Follow-ups`:** one bullet per piece of work left. Each starts with a plain sentence (what
    is left and why it matters), then indented exact detail (file:line, command, expected result,
    done when), so the bullet stands alone as an issue.

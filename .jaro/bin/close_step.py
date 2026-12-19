@@ -17,7 +17,15 @@
    `## Frozen tests changed` (every `Test-change:` trailer of the branch) and `## Large files`
    (files over `pr.large_file_kb`, default 100 kB); the follow-up result is kept in
    `.jaro/runs/<N>/follow-ups.json` for the metrics comment.
-Any failure stops with {"ok": false, "error"}: the builder blocks the step with that error.
+   1.5: before anything else, the PR body and findings.md are checked against the facts (A1, A2,
+   A5): every reviewer finding of `review.json` has its line in findings.md, a finding with a
+   literal fix is not left unfixed, and a step whose spec has a `Baseline:` reports the line
+   `Against <baseline>: …`. A problem stops with {"ok": false, "fix": [...]}: the builder corrects
+   pr-body.md or findings.md and runs the same command again. A spec criterion not met (a section
+   `## Spec criteria not met`, or a `spec-criterion` finding not fixed) makes the PR
+   `needs-decision`: the section is added if missing, `Closes` becomes `Refs`, the PR gets the
+   label and `.jaro/runs/<N>/needs-decision.json` marks it for the queue.
+Any other failure stops with {"ok": false, "error"}: the builder blocks the step with that error.
 """
 
 from __future__ import annotations
@@ -135,13 +143,164 @@ def commit_and_open(root: Path, a) -> dict:
     body = with_results_summary(root, cfg, body)
     body = with_script_sections(root, cfg, body, a.base)
     body = with_asleep_line(root, a.issue, body)
+    unmet = unmet_criteria(review_findings(root, a.issue), finding_lines(root, a.issue))
+    body, decide = with_needs_decision(body, unmet)
+    message = a.message
+    if decide and "decisión" not in message:
+        message = (
+            message + " · necesita tu decisión: criterio de la spec no cumplido"
+        ).strip(" ·")
     title = pr_title(cfg, a.issue, a.title, root)
-    out = open_pr(root, a.issue, title, body, a.base, True, a.message)
+    out = open_pr(root, a.issue, title, body, a.base, True, message)
+    if decide and out.get("number"):
+        _keep(root, a.issue, "needs-decision.json",
+              {"pr": out["number"], "criteria": [f.get("title", "") for f in unmet]})  # fmt: skip
+        try:
+            import gh_rest as gh
+
+            gh.label_ensure("needs-decision", "d93f0b")
+            gh.labels(int(out["number"]), add=["needs-decision"])
+        except Exception:  # noqa: BLE001, S110 - the mark file already tells the queue
+            pass
+        out["gate"] = "needs decision"
     out["sha"] = committed.get("sha", "")
     if out.get("ok", True) and out.get("url"):
         out["follow_ups"] = follow_ups(cfg, a.issue, body, out["url"])
         _keep(root, a.issue, "follow-ups.json", out["follow_ups"])
     return out
+
+
+SPEC_CRITERIA_HEAD = "## Spec criteria not met"
+NOT_FIXED = re.compile(r"—\s*not fixed\b(.*)$", re.IGNORECASE)
+
+
+def review_findings(root: Path, issue: int) -> list[dict]:
+    """The reviewer's findings as it returned them (`review.json`, saved by the builder)."""
+    try:
+        data = json.loads(
+            (runs_dir(root) / str(issue) / "review.json").read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return []
+    return [
+        f for f in (data.get("findings") or []) if isinstance(f, dict) and f.get("id")
+    ]
+
+
+def finding_lines(root: Path, issue: int) -> dict[str, str]:
+    """findings.md: finding id -> its line."""
+    p = runs_dir(root) / str(issue) / "findings.md"
+    out: dict[str, str] = {}
+    try:
+        text = p.read_text(encoding="utf-8")
+    except OSError:
+        return out
+    for ln in text.splitlines():
+        m = re.match(r"^\s*[-*]\s*(\S+)", ln)
+        if m:
+            out.setdefault(m.group(1), ln.strip())
+    return out
+
+
+def _tags(f: dict) -> list[str]:
+    t = f.get("tags") or []
+    return [str(x).lower() for x in (t if isinstance(t, list) else [t])]
+
+
+def unmet_criteria(review: list[dict], lines: dict[str, str]) -> list[dict]:
+    """Reviewer findings tagged `spec-criterion` that findings.md leaves not fixed."""
+    return [
+        f for f in review
+        if "spec-criterion" in _tags(f) and NOT_FIXED.search(lines.get(f["id"], ""))
+    ]  # fmt: skip
+
+
+def findings_problems(review: list[dict], lines: dict[str, str]) -> list[str]:
+    """1.5 (A5): every finding answered; a literal fix applied (or refused with the spec)."""
+    out = []
+    for f in review:
+        ln = lines.get(f["id"])
+        if ln is None:
+            out.append(f"findings.md has no line for {f['id']} ({f.get('title', '')})")
+            continue
+        m = NOT_FIXED.search(ln)
+        if m and f.get("literal") and "spec" not in m.group(1).lower():
+            out.append(
+                f"{f['id']} has a literal fix ({f.get('suggested_fix', '')[:120]}): apply it, "
+                "or give the line of the spec that rules it out"
+            )
+    return out
+
+
+def spec_text(root: Path) -> str:
+    from jaro_lib import current_run
+
+    spec = (current_run(root) or {}).get("spec") or ""
+    try:
+        return (root / spec).read_text(encoding="utf-8") if spec else ""
+    except OSError:
+        return ""
+
+
+BASELINE = re.compile(r"(?im)^\s*[-*]\s*Baseline:\s*(.+)$")
+
+
+def baseline_of(text: str) -> str:
+    """1.5 (A2): the spec's `Baseline:` ('' when absent or `None …`)."""
+    m = BASELINE.search(text or "")
+    if not m:
+        return ""
+    v = m.group(1).strip()
+    return "" if re.match(r"(?i)none\b", v) or v.startswith("<") else v
+
+
+AGAINST = re.compile(r"(?im)^\W*Against\b[^:\n]*:")
+
+
+def body_problems(body: str, spec: str) -> list[str]:
+    out = []
+    if baseline_of(spec) and not AGAINST.search(body):
+        out.append(
+            "the spec has a Baseline: add the line `Against <baseline>: X better / Y worse / "
+            "Z lost` before the gate in `## Measurement`"
+        )
+    return out
+
+
+def with_needs_decision(body: str, unmet: list[dict]) -> tuple[str, bool]:
+    """1.5 (A1): a spec criterion not met makes the PR a decision for Ángel."""
+    has = SPEC_CRITERIA_HEAD in body
+    if not has and not unmet:
+        return body, False
+    if not has:
+        rows = "\n".join(
+            f"- {f.get('title', '')} ({f.get('file_line', '')}): {f.get('evidence', '')}".strip()
+            for f in unmet
+        )
+        section = (
+            f"{SPEC_CRITERIA_HEAD}\n\nThe review found a criterion of the spec changed or "
+            f"relaxed, and it was not restored. Ángel decides:\n\n{rows}\n"
+        )
+        lines = body.split("\n")
+        i = next(
+            (k for k, ln in enumerate(lines) if ln.strip() and not ln.startswith(">")),
+            0,
+        )
+        body = (
+            "\n".join(lines[: i + 1])
+            + "\n\n"
+            + section
+            + "\n"
+            + "\n".join(lines[i + 1 :])
+        )
+    body = re.sub(r"(?im)^(\s*)(?:closes|fixes|resolves)(\s+#\d+)", r"\1Refs\2", body)
+    return body, True
+
+
+def precheck(root: Path, issue: int, body: str) -> list[str]:
+    review = review_findings(root, issue)
+    lines = finding_lines(root, issue)
+    return findings_problems(review, lines) + body_problems(body, spec_text(root))
 
 
 def _keep(root: Path, issue: int, name: str, data: dict) -> None:
@@ -395,6 +554,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--message", default="")
     a = ap.parse_args(argv)
     root = repo_root()
+    try:
+        fix = precheck(root, a.issue, Path(a.body_file).read_text(encoding="utf-8"))
+    except OSError as exc:
+        fix = [f"cannot read {a.body_file}: {exc}"]
+    if fix:
+        emit({"ok": False, "fix": fix, "needs": []})
+        return 1
     closed: dict = {}
     if not a.open_only:
         from session_log import close
