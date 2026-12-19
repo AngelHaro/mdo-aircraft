@@ -62,7 +62,7 @@
     "vapp_neo": 0.043381787149451734
   },
   "commit": "91505dec7bfd1334965b0b3321527bdef7cb60c9",
-  "config_hash": "42cdb4b00d75b50724a0152bae85a23a741e24e4a0bbeb8b668950e7fd9f5264",
+  "config_hash": "a678e5027eb005d940f75b3b6a8d18f55bc944a89539549a1e22850a54b042e3",
   "gate_g3_failures": [
     "chart_neo_79_A",
     "k_ratio"

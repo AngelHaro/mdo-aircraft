@@ -6,7 +6,7 @@
   },
   "breguet_sum_error_points": -0.10328850328995642,
   "commit": "91505dec7bfd1334965b0b3321527bdef7cb60c9",
-  "config_hash": "42cdb4b00d75b50724a0152bae85a23a741e24e4a0bbeb8b668950e7fd9f5264",
+  "config_hash": "a678e5027eb005d940f75b3b6a8d18f55bc944a89539549a1e22850a54b042e3",
   "mission": {
     "payload_kg": 16031.31513291,
     "range_m": 2978016.0
