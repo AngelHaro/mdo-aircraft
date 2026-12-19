@@ -6,6 +6,8 @@ The pattern is that of ``test_q2_run.py``: one unstubbed run of the study per se
 import dataclasses
 import importlib.util
 import json
+import math
+import struct
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,13 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 CLEARANCE = "nacelle_clearance_m:lower"
 CEILING = "thrust_ceiling_ratio_requirement:lower"
 TOFL = "takeoff_field_length_m:upper"
+COMMITTED_DIR = REPO_DIR / "results" / "q2_mission_mix"
+JSON_FILES = ("optimum.json", "clearance_sweep.json", "bpr_sweep.json", "sensitivities.json")
+# Step spec #105: a fresh run equals the committed files at 1e-6. Two Windows runs gave identical
+# numbers (19 Dec 2026), so the position of the optimum needs no wider tolerance, unlike #36.
+REL_VALUE = 1e-6
+# Residuals and small differences of nearly equal numbers are compared in their own units.
+ABS_TOL = {"kkt_residual": 1e-6, "relative_error": 1e-5, "gain_vs_neo_required_points": 1e-5}
 OPTIMUM_FILES = {"optimum.json", "clearance_sweep.json"}
 OPTIMUM_KEYS = {
     "commit",
@@ -176,3 +185,141 @@ def test_sizing_limit(study, base_run):
     point = dataclasses.replace(base_run.best, sensitivities={TOFL: -0.5, CEILING: 900.0})
     assert study.sizing_limit(point) == TOFL
     assert study.sizing_limit(dataclasses.replace(point, sensitivities={})) is None
+
+
+def test_all_outputs(all_dir):
+    """The default writes the five files of study.yaml."""
+    assert {path.name for path in all_dir.iterdir()} == {*JSON_FILES, "bpr_trade.png"}
+    _assert_png_150_dpi(all_dir / "bpr_trade.png")
+    best = _tree(all_dir / "optimum.json")["best"]
+    sweep = _tree(all_dir / "bpr_sweep.json")
+    assert set(sweep) == {"commit", "config_hash", "rubber"}
+    rubber = sweep["rubber"]
+    assert [point["bpr"] for point in rubber] == [9.0 + 0.25 * i for i in range(17)]
+    assert all(set(point) == POINT_KEYS and point["converged"] for point in rubber)
+    # The optimum with the BPR free is no worse than the grid, whose lowest point is beside it.
+    lowest = min(rubber, key=lambda point: point["trip_fuel_kg"])
+    assert best["trip_fuel_kg"] <= lowest["trip_fuel_kg"] * (1.0 + 1e-9)
+    assert abs(lowest["bpr"] - best["bpr"]) <= 0.25
+
+    cases = _tree(all_dir / "sensitivities.json")
+    assert set(cases) - {"commit", "config_hash"} == {
+        "tail_1750",
+        "tail_3000",
+        "ceiling_all_missions",
+        "ceiling_up_to_1400",
+    }
+    points = {name: cases[name] for name in cases if name not in ("commit", "config_hash")}
+    assert all(set(point) == POINT_KEYS and point["converged"] for point in points.values())
+    fuel_kg = {name: point["trip_fuel_kg"] for name, point in points.items()}
+    # 7 % of the departures fly 1 750, 2 397 (base) or 3 000 NM: the fuel follows the distance.
+    assert fuel_kg["tail_1750"] < best["trip_fuel_kg"] < fuel_kg["tail_3000"]
+    # A ceiling asked of longer flights is a tighter limit: it cannot lower the optimum fuel.
+    assert fuel_kg["ceiling_up_to_1400"] < best["trip_fuel_kg"] < fuel_kg["ceiling_all_missions"]
+
+
+@pytest.mark.parametrize(
+    ("part", "files", "n_starts"),
+    [
+        ("bpr", {"bpr_sweep.json", "bpr_trade.png"}, [1]),  # one start: only its step is needed
+        ("sensitivities", {"sensitivities.json"}, [10, 10, 10, 10]),
+    ],
+)
+def test_single_parts(study, base_run, tmp_path, monkeypatch, capsys, part, files, n_starts):
+    """``--only`` runs and writes its part alone (the optimiser and the sweep are stubbed)."""
+    used = []
+
+    def optimise(*_, n_starts, **__):
+        used.append(n_starts)
+        return base_run
+
+    monkeypatch.setattr(study, "optimise_mix", optimise)
+    monkeypatch.setattr(study, "bpr_sweep_mix", lambda *_, **__: base_run.starts)
+    study.main(["--out", str(tmp_path), "--only", part])
+    assert {path.name for path in tmp_path.iterdir()} == files
+    assert used == n_starts
+    assert "Gate G4" not in capsys.readouterr().out
+
+
+def _assert_png_150_dpi(path):
+    png = path.read_bytes()
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    # pHYs chunk (PNG specification, 11.3.5.3): pixels per metre; 150 dpi = 150 / 0.0254.
+    start = png.index(b"pHYs") + 4
+    assert struct.unpack(">I", png[start : start + 4])[0] == round(150 / 0.0254)
+
+
+def _differences(expected, actual, path="", key=""):
+    """Paths where two JSON trees differ beyond the tolerance of their key."""
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        if set(expected) != set(actual):
+            return [f"{path}: keys"]
+        return [
+            difference
+            for name in expected
+            for difference in _differences(
+                expected[name],
+                actual[name],
+                f"{path}/{name}",
+                name,
+            )
+        ]
+    if isinstance(expected, list) and isinstance(actual, list):
+        if len(expected) != len(actual):
+            return [f"{path}: length"]
+        pairs = enumerate(zip(expected, actual, strict=True))
+        return [d for i, (a, b) in pairs for d in _differences(a, b, f"{path}/{i}", key)]
+    if isinstance(expected, float) and isinstance(actual, float):
+        absolute = ABS_TOL.get(key)
+        tolerance = (
+            {"rel_tol": REL_VALUE} if absolute is None else {"rel_tol": 0, "abs_tol": absolute}
+        )
+        return [] if math.isclose(expected, actual, **tolerance) else [path]
+    return [] if type(expected) is type(actual) and expected == actual else [path]
+
+
+def test_committed_reproducible(all_dir):
+    """The committed files equal a fresh run, the commit apart, and they carry gate G4."""
+    for name in JSON_FILES:
+        committed, fresh = _tree(COMMITTED_DIR / name), _tree(all_dir / name)
+        assert len(committed.pop("commit")) == 40, "the results must come from a clean tree"
+        fresh.pop("commit")
+        assert _differences(committed, fresh) == [], name
+    _assert_png_150_dpi(COMMITTED_DIR / "bpr_trade.png")
+
+    tree = _tree(COMMITTED_DIR / "optimum.json")
+    assert (tree["gate_g4_met"], tree["gate_g4_failures"]) == (True, [])
+
+    # Negative controls: a moved fuel, BPR, residual, label, hash and key are all seen.
+    def moved(key, value):
+        return _differences(tree, {**tree, "best": {**tree["best"], key: value}})
+
+    best = tree["best"]
+    assert moved("trip_fuel_kg", best["trip_fuel_kg"] * (1.0 + 1e-5)) == ["/best/trip_fuel_kg"]
+    assert moved("bpr", best["bpr"] * (1.0 + 1e-4)) == ["/best/bpr"]
+    assert moved("kkt_residual", 1e-4) == ["/best/kkt_residual"]
+    assert moved("active", ["bpr:ub", CEILING]) == ["/best/active/0"]
+    assert _differences(tree, {**tree, "config_hash": "0" * 64}) == ["/config_hash"]
+    assert _differences(tree, {**tree, "extra": 1.0}) == [": keys"]
+
+
+def test_prototype_values():
+    """The design-session prototype (spec #105 *Validation*), an independent implementation."""
+    optimum = _tree(COMMITTED_DIR / "optimum.json")
+    cases = _tree(COMMITTED_DIR / "sensitivities.json")
+    leap_n = optimum["neo_as_built"]["thrust_toc_n"]
+    best = optimum["best"]
+    for point, bpr, bpr_tol, thrust, thrust_tol, fuel_kg, fuel_rel, active in (
+        (best, 10.9321, 0.005, 1.00194, 5e-4, 3306.38, 5e-4, {TOFL, CEILING}),
+        (cases["ceiling_up_to_1400"], 11.106, 0.01, 0.99699, 5e-4, 3303.73, 5e-4, {TOFL, CEILING}),
+        (cases["ceiling_all_missions"], 10.2297, 0.02, 1.0595, 2e-3, 3334.96, 1e-3, {CEILING}),
+    ):
+        assert point["bpr"] == pytest.approx(bpr, abs=bpr_tol)
+        assert point["thrust_toc_n"] / leap_n == pytest.approx(thrust, abs=thrust_tol)
+        assert point["trip_fuel_kg"] == pytest.approx(fuel_kg, rel=fuel_rel)
+        assert set(point["active"]) == active
+    assert best["outputs"]["fpr_cruise"] == pytest.approx(1.5601, abs=0.002)
+    assert best["outputs"]["design_range_tow_ratio"] == pytest.approx(0.981, abs=0.002)
+    assert optimum["clearance_at_best_m"] == pytest.approx(0.4987, abs=0.001)
+    assert optimum["tail_ceiling_ratio"] == pytest.approx(0.9482, abs=0.002)
+    assert optimum["bpr_validity_limit_active"] is False

@@ -815,6 +815,13 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
     0.44–0.56 m; gate G4 adds the SLSQP multiplier cross-check, the envelope check of the clearance
     multiplier and the FPR range of Guynn et al. Contract `docs/knowledge/spec/2.11-question2.md`.
     18 Dec 2026, design session (AH: 1a–6a). Affects: ch. 1, 1.5, 2.11, 6.
+24. Question 2 on a mission mix (#105): the objective is the trip fuel averaged over Hornung's
+    stage-length distribution (Aircraft Design Advanced, lecture 2, slide 35; five representative
+    missions, open bin at Lido JFK–LAX), Lido payload on every mission; the ceiling is required on
+    every flight up to 1 500 NM (93 % of departures), checked on a requirement mission at that
+    edge, and the neo's design range (AC point A, 79 t) is kept; BPR bounds 5.7–15.0 (15: lowest
+    direct-drive FPR of Guynn et al. 2013). JFK–DEN (#36) becomes a sensitivity. 19 Dec 2026,
+    design session (AH). Affects: ch. 1, 2.11.
 
 # Facts to re-check {-}
 | Fact | Status (checked 14 Dec 2026) | How to re-check |
