@@ -65,14 +65,6 @@ def study():
     return module
 
 
-@pytest.fixture(scope="session")
-def optimum_dir(study, tmp_path_factory):
-    """One ``--only optimum`` run for the whole session, in a folder that does not exist yet."""
-    out = tmp_path_factory.mktemp("q2") / "new" / "folder"
-    study.main(["--out", str(out), "--only", "optimum"])
-    return out
-
-
 def _tree(path):
     def refuse(constant):
         raise AssertionError(f"{constant} is not JSON")
@@ -88,9 +80,9 @@ def _assert_png_150_dpi(path):
     assert struct.unpack(">I", png[start : start + 4])[0] == round(150 / 0.0254)
 
 
-def test_optimum_outputs(optimum_dir):
-    assert {path.name for path in optimum_dir.iterdir()} == OPTIMUM_FILES
-    tree = _tree(optimum_dir / "optimum.json")
+def test_optimum_outputs(all_dir):
+    assert {path.name for path in all_dir.iterdir()} >= OPTIMUM_FILES
+    tree = _tree(all_dir / "optimum.json")
     assert set(tree) == OPTIMUM_KEYS
     assert tree["commit"]
     assert len(tree["config_hash"]) == 64
@@ -105,7 +97,7 @@ def test_optimum_outputs(optimum_dir):
     assert tree["gain_vs_neo_required_points"] == pytest.approx(100.0 * (ratio - 1.0), abs=1e-9)
     assert tree["clearance_at_best_m"] == tree["best"]["outputs"]["nacelle_clearance_m"]
 
-    sweep = _tree(optimum_dir / "clearance_sweep.json")
+    sweep = _tree(all_dir / "clearance_sweep.json")
     assert set(sweep) == {"commit", "config_hash", "points", "envelope_checks"}
     assert len(sweep["points"]) == 13
     assert len(sweep["envelope_checks"]) >= 3
@@ -115,7 +107,7 @@ def test_optimum_outputs(optimum_dir):
     assert tree["clearance_kg_per_cm"] == pytest.approx(kg_per_cm, rel=1e-12)
     percent = 100.0 * kg_per_cm / first["trip_fuel_kg"]
     assert tree["clearance_points_per_cm"] == pytest.approx(percent, rel=1e-12)
-    _assert_png_150_dpi(optimum_dir / "clearance_value.png")
+    _assert_png_150_dpi(all_dir / "clearance_value.png")
 
 
 @pytest.mark.parametrize(
@@ -136,6 +128,7 @@ def test_gate_verdict(study, tmp_path, monkeypatch, capsys, failures, verdict):
     monkeypatch.setattr(study, "clearance_sweep", lambda *_, **__: short.starts)
     monkeypatch.setattr(study, "gate_g4_failures", lambda *_: failures)
     study.main(["--out", str(tmp_path), "--only", "optimum"])
+    assert {path.name for path in tmp_path.iterdir()} == OPTIMUM_FILES
     assert f"Gate G4: {verdict}\n" in capsys.readouterr().out
     tree = _tree(tmp_path / "optimum.json")
     assert (tree["gate_g4_met"], tree["gate_g4_failures"]) == (not failures, failures)
@@ -152,8 +145,8 @@ def base_run(study):
 
 @pytest.fixture(scope="session")
 def all_dir(study, tmp_path_factory):
-    """One default run (every part) for the whole session."""
-    out = tmp_path_factory.mktemp("q2_all")
+    """One default run (every part) for the whole session, in a folder that does not exist yet."""
+    out = tmp_path_factory.mktemp("q2_all") / "new" / "folder"
     study.main(["--out", str(out)])
     return out
 
