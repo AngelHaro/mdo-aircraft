@@ -14,4 +14,4 @@ description: Refresh the copy of Jaro inside this repository (scripts, builder p
    4. If the output has `claude_md: "links-agents"`, propose replacing CLAUDE.md with `@AGENTS.md` plus one line saying the rules are there; only with his yes.
    5. If `commands.smoke` is empty, propose one end-to-end command on a small input (< 1 min); with his yes, set it in the config and commit.
    6. Push (`git push -u origin jaro-sync-<version>`) and open a PR (`PY .jaro/bin/gh_rest.py pr-create --title "Sync Jaro <version>" --body-file .jaro/runs/tmp-body.md --head jaro-sync-<version>`).
-   Never commit on main.
+   Do not run the project's tests, lint or docs build: the PR changes only Jaro's copy (and at most a line of test configuration), and its CI checks the project. Never commit on main.

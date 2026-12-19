@@ -688,6 +688,60 @@ def slots_free(root: Path, cfg: dict) -> bool:
 BASELINE_ACCEPT = "continue: treat these failures as pre-existing"
 
 
+HARNESS_PATHS = (".jaro/", ".claude/", ".gitignore")
+
+
+def harness_only_change(root: Path, a: str, b: str) -> bool:
+    """1.5.1: the trees of `a` and `b` differ only in Jaro's own copy (a sync): its folders,
+    `.gitignore`, and lines of the pytest marker `slow` in pyproject.toml. The project's tests
+    cannot have changed their result."""
+    files = run(["git", "diff", "--name-only", a, b], cwd=root, check=False).split()
+    if not files:
+        return False
+    for f in files:
+        if f.startswith(HARNESS_PATHS):
+            continue
+        if f != "pyproject.toml":
+            return False
+        diff = run(["git", "diff", "-U0", a, b, "--", f], cwd=root, check=False)
+        changed = [ln for ln in diff.splitlines()
+                   if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]  # fmt: skip
+        if not changed or not all("slow" in ln for ln in changed):
+            return False
+    return True
+
+
+def health_from_sync_base(root: Path) -> dict | None:
+    """1.5.1: a base that is `origin/main` plus a Jaro sync reuses main's health: its cached
+    local result, else its green CI. Before, a step stacked on the sync PR ran the whole suite
+    again (~11 min in a large project) for a change that only touched Jaro's files."""
+    main = run(
+        ["git", "merge-base", "HEAD", "origin/main"], cwd=root, check=False
+    ).strip()
+    head = run(["git", "rev-parse", "HEAD"], cwd=root, check=False).strip()
+    if not main or main == head or not harness_only_change(root, main, head):
+        return None
+    from jaro_lib import runs_dir
+
+    try:
+        cached = json.loads(
+            (runs_dir(root) / "health" / f"{main}.json").read_text(encoding="utf-8")
+        )
+        if cached.get("ok"):
+            return {**cached, "sha": head, "reused": f"main {main[:7]} (local)"}
+    except (OSError, ValueError):
+        pass
+    try:
+        import ci_check
+
+        if ci_check.classify(ci_check.check_runs(main)) == "green":
+            return {"sha": head, "ok": True, "failed_ids": [], "tests_ok": True, "lint_ok": True,
+                    "smoke_ok": True, "tail": "", "reused": f"main {main[:7]} (CI green)"}  # fmt: skip
+    except Exception:  # noqa: BLE001, S110 - unknown CI: run the checks
+        pass
+    return None
+
+
 def base_health(root: Path, cfg: dict) -> dict:
     """Full checks on the freshly created step branch (= the base), cached per base commit in
     .jaro/runs/health/<sha>.json so a second step from the same base does not run them again.
@@ -704,6 +758,9 @@ def base_health(root: Path, cfg: dict) -> dict:
             pass
     from jaro_lib import green_run_covering
 
+    synced = health_from_sync_base(root)
+    if synced:
+        return synced
     prev = green_run_covering(root, cfg, "HEAD")
     if prev:  # 1.0.5: the base is a PR whose builder just ran the full checks green on this code
         return {
