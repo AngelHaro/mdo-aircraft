@@ -3,7 +3,7 @@
 Implementation: S7 · Issue: #104 · Branch: created by the queue
 Type: code
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 Two follow-ups of #36 triaged in #37 (`decisions/D-AH-20261219-0100-1-mvp-review-go.md`, *Triage of
