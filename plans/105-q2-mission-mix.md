@@ -548,3 +548,4 @@ Pre-approved: packages: none; downloads: none; long runs: `studies/q2_mission_mi
 
 ## Progress
 - P1: done
+- P2: done

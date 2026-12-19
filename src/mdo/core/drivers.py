@@ -293,7 +293,9 @@ class _MDFEvaluator(_Evaluator):
             result = self.mda.solve(self.layout.unpack(u))
         except MDANotConverged as error:
             failed = error.result
-            self._add_counts(failed.n_evaluations, failed.iterations)
+            # The MDA of a problem nested in a discipline counts disciplines that are not here.
+            if failed.n_evaluations.keys() <= self.counts.keys():
+                self._add_counts(failed.n_evaluations, failed.iterations)
             raise
         self._add_counts(result.n_evaluations, result.iterations)
         f, g, h = self.problem.evaluate_functions(result.values)
