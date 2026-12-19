@@ -37,8 +37,12 @@ which have absolute tolerances, are left out):
 | `gradient_landing_climb` | 2.5e-7 |
 | `fan_diameter_m` | 2.3e-7 |
 
-The best start (6) agrees at ~3e-8: multiplier 2.7e-8, bypass ratio 2.1e-9, trip fuel 3.0e-13. The
-~3e-8 quoted in #102 matches this start only.
+The best start of the committed run, start 6, agrees with start 6 of the fresh run at ~3e-8:
+multiplier 2.7e-8, bypass ratio 2.1e-9, trip fuel 3.0e-13. The fresh Windows runs pick start 3 as
+the best one: `best_start` (`src/mdo/aircraft/question2.py`) keeps the smallest KKT residual among
+the starts tied in trip fuel, which is start 6 in the committed file (1.8e-10) and start 3 in the
+fresh ones (1.4e-11). The two `best` blocks, which the test compares, agree at 1.4e-8 (multiplier),
+1.1e-8 (bypass ratio) and 6.1e-14 (trip fuel).
 
 The design session of #104 found no difference at 1e-6 between a fresh Linux run and the same
 committed files (`plans/104-q2-tests-chore.md`, *Data contracts*).
