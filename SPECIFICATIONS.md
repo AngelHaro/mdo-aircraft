@@ -414,14 +414,16 @@ $K_{neo}$ = 15 017 NM, +21 %).
 ### Studies
 **Purpose.** One folder per question; each produces its numbers and figures with one command.
 
-**Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q2_mission_mix/`,
-`studies/q3_remodelled/`, `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
+**Contract.** `studies/q1_validation/`, `studies/q1_mission_mix/`, `studies/q2_bpr/`,
+`studies/q2_mission_mix/`, `studies/q3_remodelled/`, `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
 `q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}] [--stage {1,2,both}]`
 calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `prediction.json`,
 `payload_range.png`, `decomposition.json` and `decomposition.png` (stage 1, #32/#33) and the same
 files with `_stage2` (stage 2, knobs of `config/calibration/neo.yaml`, #97); contract and results
-in `docs/knowledge/spec/2.11-question1.md`. `python -m mdo.aircraft.question1 --fit-leap-tsfc`
+in `docs/knowledge/spec/2.11-question1.md`. `q1_mission_mix/run.py [--out DIR]` calls
+`mdo.aircraft.question1.weighted_gain` on `load_mission_mix()` and writes
+`decomposition_mix.json` and `decomposition_mix.png` (#106). `python -m mdo.aircraft.question1 --fit-leap-tsfc`
 writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 in
 `docs/knowledge/spec/2.11-question2.md` (#35);
 `q2_bpr/run.py [--out DIR] [--only {optimum,bpr,sensitivities,all}]` calls
@@ -435,7 +437,7 @@ writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
-**Source and status.** Question 1 (#32, #33, #97) and question 2 (#36, #105): built. The rest is new. Formulation in
+**Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built. The rest is new. Formulation in
 primer Table 11.
 
 ### OpenMDAO check

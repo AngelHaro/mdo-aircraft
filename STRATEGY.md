@@ -77,14 +77,14 @@ Done when: gate G2. Depends on: S1, S4. Touches: `model.py`, `calibration.py`, `
 
 ## S6 · Question 1 (#31)
 
-Done when: gate G3. Depends on: S5. Touches: `studies/q1_validation/`.
+Done when: gate G3. Depends on: S5. Touches: `studies/q1_validation/`, `studies/q1_mission_mix/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | [plans/32-neo-prediction.md](plans/32-neo-prediction.md) | done |
 | #33 | step | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | [plans/33-gain-decomposition.md](plans/33-gain-decomposition.md) | done |
 | #97 | step | Question 1 stage 2: LEAP installed cruise TSFC fitted on the Lido flight plans, Airbus charts as validation | #33 | G3 | [plans/97-q1-stage2-leap-tsfc.md](plans/97-q1-stage2-leap-tsfc.md) | done |
-| #106 | step | Question 1 gain on the stage-length mix | #105 | G3 | plans/106-q1-weighted-gain.md | in progress |
+| #106 | step | Question 1 gain on the stage-length mix | #105 | G3 | [plans/106-q1-weighted-gain.md](plans/106-q1-weighted-gain.md) | done |
 
 ## S7 · Question 2 (MVP) (#34)
 
