@@ -103,6 +103,16 @@ def start(
 ) -> dict:
     if not cmd:
         return {"ok": False, "error": "no command after --"}
+    exe = resolve_exe(root, cmd[0])
+    if not exe:
+        return {
+            "ok": False,
+            "error": (
+                f"cannot find the executable `{cmd[0]}` (searched the repository root and PATH): "
+                "use the PY command of your task, or a path relative to the repository root"
+            ),
+        }
+    cmd = [exe, *cmd[1:]]
     state = current_run(root) or {}
     limit = float((load_config(root).get("gates") or {}).get("long_run_minutes") or 45)
     if (
@@ -164,6 +174,26 @@ def start(
         "pid": proc.pid,
         "log": str(log_p.relative_to(root)),
     }
+
+
+def resolve_exe(root: Path, name: str) -> str:
+    """1.5 (A9): the run's executable, found before launching. A detached command that does not
+    exist only showed up later as an exit code (127, or WinError 2 on Windows). A name with a
+    directory part is resolved against the repository root; a bare name through PATH (PATHEXT
+    included on Windows). Returns '' when nothing runnable is found."""
+    import shutil
+
+    p = Path(name)
+    if p.parent != Path(".") or p.is_absolute():
+        cand = p if p.is_absolute() else root / p
+        for c in (
+            cand,
+            *(cand.with_name(cand.name + e) for e in (".exe", ".cmd", ".bat")),
+        ):
+            if c.is_file():
+                return str(c)
+        return shutil.which(str(cand)) or ""
+    return shutil.which(name) or ""
 
 
 def dirty_tracked(root: Path) -> list[str]:

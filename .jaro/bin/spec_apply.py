@@ -280,38 +280,131 @@ def load_reviews(root: Path) -> dict[int, dict]:
     return out
 
 
-def questions(root: Path) -> dict:
-    """All the questions of the preflight, ready for AskUserQuestion: Spanish text, options with
-    the recommended one first and marked, in batches of at most 4."""
-    flat = []
+PLAIN_FILE = "preflight-plain-language.json"  # outside preflight/: not a review
+LABEL_MAX = 90  # 1.5 (B1): AskUserQuestion shows labels whole up to here; 1.4 cut at 60, mid-word
+HEADER_MAX = 12
+RECOMMENDED = {"en": " (Recommended)", "es": " (Recomendado)"}
+# A name from the code: snake_case, CamelCase with an inner capital, a path, a dotted call, or
+# anything in backticks. Inside parentheses it is fine: that is where B1 puts them.
+CODE_NAME = re.compile(
+    r"`[^`]+`|\b[a-z]+_[a-z0-9_]+\b|\b[a-z]+[A-Z]\w*\b|\b[\w.-]+/[\w./-]+|\b\w+\.\w+\("
+)
+
+
+def _words_cut(text: str, limit: int) -> tuple[str, str]:
+    """Cut at a word boundary: (label, rest). Nothing is lost: the rest goes to the description."""
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text, ""
+    cut = text.rfind(" ", 0, limit - 1)
+    cut = cut if cut > limit // 2 else limit - 1
+    return text[:cut].rstrip(" ,;:") + "…", "…" + text[cut:].strip()
+
+
+def code_names_outside_parens(text: str) -> int:
+    depth, plain = 0, []
+    for ch in text or "":
+        depth += ch == "("
+        plain.append(ch if depth == 0 else " ")
+        depth -= ch == ")" and depth > 0
+    return len(CODE_NAME.findall("".join(plain)))
+
+
+def preview(patches: list[dict]) -> str:
+    """The exact change an option writes into the spec, said plainly (AskUserQuestion preview)."""
+    out = []
+    for p in patches or []:
+        if "append" in p:
+            out.append(f"Adds to *{p.get('section', '')}*:\n{p['append']}")
+        elif "replace" in p:
+            out.append(f"Replaces:\n{p['replace']}\nwith:\n{p.get('with', '')}")
+        elif "touches_add" in p:
+            out.append("Adds to Touches: " + ", ".join(p["touches_add"]))
+        elif "header" in p:
+            val = p.get("set") if "set" in p else ", ".join(p.get("add") or [])
+            verb = "Sets" if "set" in p else "Adds to"
+            out.append(f"{verb} the header field {p['header']}: {val}")
+        elif "plan_p0" in p:
+            out.append(
+                f"Adds plan step P0: {p['plan_p0']} (files: {', '.join(p.get('files') or [])})"
+            )
+        elif "design_issue" in p:
+            out.append(
+                f"Opens a task for you that blocks the step: {p['design_issue']}"
+            )
+    return "\n\n".join(out) or "No change to the spec."
+
+
+def questions(root: Path, language: str = "") -> dict:
+    """All the questions of the preflight, ready for AskUserQuestion, in batches of at most 4.
+    1.5 (B1): each says which step it is about and why it matters (`context`), each option what
+    happens if chosen (`consequence`) and, as a preview, the exact change it writes into the
+    spec. Labels are cut at a word, the rest goes to the description. Questions that lean on code
+    names are counted (`plain_language_warnings`), not rewritten."""
+    if not language:
+        try:
+            from jaro_lib import load_config
+
+            language = (
+                (load_config(root).get("preflight") or {}).get("language")
+            ) or "en"
+        except Exception:  # noqa: BLE001 - no config: the default
+            language = "en"
+    mark = RECOMMENDED.get(language, RECOMMENDED["en"])
+    flat, warnings = [], []
     for issue, data in load_reviews(root).items():
+        title = " ".join(str(data.get("title") or "").split())
         for p in data.get("problems") or []:
             opts = list(p.get("options") or [])
             rec = str(p.get("recommendation") or "").lower()
             opts.sort(key=lambda o: str(o.get("key", "")).lower() != rec)
-            flat.append(
-                {
-                    "issue": issue,
-                    "id": p.get("id"),
-                    "kind": p.get("kind"),
-                    "question": f"#{issue}: {p.get('question', '')}",
-                    "options": [
-                        {
-                            "key": o.get("key"),
-                            "label": (o.get("text") or "")[:60]
-                            + (
-                                " (Recomendado)"
-                                if str(o.get("key", "")).lower() == rec
-                                else ""
-                            ),
-                            "description": o.get("tradeoff", ""),
-                        }
-                        for o in opts
-                    ],
-                }
+            head = f"#{issue} {title}".strip() if title else f"#{issue}"
+            context = " ".join(str(p.get("context") or "").split())
+            question = " ".join(str(p.get("question") or "").split())
+            options = []
+            for o in opts:
+                is_rec = str(o.get("key", "")).lower() == rec
+                label, rest = _words_cut(
+                    o.get("text") or "", LABEL_MAX - len(mark) * is_rec
+                )
+                desc = o.get("consequence") or o.get("tradeoff") or ""
+                options.append({
+                    "key": o.get("key"),
+                    "label": label + (mark if is_rec else ""),
+                    "description": " ".join(x for x in (rest, desc) if x),
+                    "preview": preview(o.get("patch") or []),
+                })  # fmt: skip
+            text = f"{head}: " + " ".join(x for x in (context, question) if x)
+            n_code = code_names_outside_parens(
+                " ".join([context, question, *[str(o.get("text") or "") for o in opts]])
             )
+            if n_code > 2:
+                warnings.append(
+                    {"issue": issue, "id": p.get("id"), "code_names": n_code}
+                )
+            flat.append({
+                "issue": issue,
+                "id": p.get("id"),
+                "kind": p.get("kind"),
+                "header": f"#{issue} {p.get('kind') or ''}".strip()[:HEADER_MAX],
+                "question": text,
+                "options": options,
+            })  # fmt: skip
     batches = [flat[i : i + MAX_PER_CALL] for i in range(0, len(flat), MAX_PER_CALL)]
-    return {"ok": True, "count": len(flat), "batches": batches}
+    if flat:
+        try:
+            (runs_dir(root) / PLAIN_FILE).write_text(
+                json.dumps({"questions": len(flat), "warnings": warnings}),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+    return {
+        "ok": True,
+        "count": len(flat),
+        "batches": batches,
+        "plain_language_warnings": warnings,
+    }
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -197,6 +198,100 @@ def results_review(root: Path, cfg: dict, spec_text: str, kind: str, base: str) 
     }
 
 
+UPSTREAM = re.compile(r"(?i)\bfrom\s+#\d+\b")
+SKIP_DOC_CHECK = (
+    "tests/",
+    "test/",
+    ".jaro/",
+    "log/",
+    "plans/",
+    "decisions/",
+    ".github/",
+)
+
+
+def pr_section(body: str, head: str, limit: int = 3000) -> str:
+    m = re.search(rf"(?ms)^{re.escape(head)}\s*$(.*?)(?=^## |\Z)", body)
+    return m.group(1).strip()[:limit] if m else ""
+
+
+def author_claims(root: Path, issue: int) -> dict:
+    """1.5 (A5): what the author decided alone, read next to the spec's criteria and *Decisions*.
+    The reviewer of one diff cannot see a decision written only in the PR body."""
+    body_p = runs_dir(root) / str(issue) / "pr-body.md"
+    body = body_p.read_text(encoding="utf-8") if body_p.exists() else ""
+    out = {}
+    for key, head in (
+        ("decisions_without_asking", "## Decisions taken without asking"),
+        ("spec_criteria_not_met", "## Spec criteria not met"),
+    ):
+        text = pr_section(body, head)
+        if text and not re.fullmatch(r"(?i)none\.?", text):
+            out[key] = text
+    return out
+
+
+TOP_LAYER_END = re.compile(r"(?m)^---\s*$|^\*\*Details for the next session\*\*")
+
+
+def blocker_deliveries(blocked_by: list[int], limit: int = 3000) -> list[dict]:
+    """1.5 (E2): what each blocker's open PR told the next step (its top layer: result, checks,
+    follow-ups). A step's review read its own diff only, so a value or a warning the previous step
+    left for this one went unseen."""
+    import gh_rest as gh
+
+    out = []
+    for b in blocked_by:
+        try:
+            pr = gh.find_pr_for_issue(b) or gh.find_pr_for_issue(b, state="closed")
+        except Exception:  # noqa: BLE001, S112 - GitHub down: the bundle goes without it
+            continue
+        if not pr:
+            continue
+        body = pr.get("body") or ""
+        m = TOP_LAYER_END.search(body)
+        out.append(
+            {
+                "issue": b,
+                "pr": pr["number"],
+                "top": (body[: m.start()] if m else body)[:limit].strip(),
+            }
+        )
+    return out
+
+
+def undocumented_new_files(root: Path, base: str) -> list[str]:
+    """1.5 (A5): files the branch adds that neither SPECIFICATIONS.md nor the README mentions
+    (by path, name or folder). 0 tokens; the reviewer judges whether a doc must name them."""
+    docs = ""
+    for name in ("SPECIFICATIONS.md", "README.md"):
+        f = root / name
+        if f.is_file():
+            docs += f.read_text(encoding="utf-8", errors="replace")
+    if not docs:
+        return []
+    added = run(["git", "diff", "--name-only", "--diff-filter=A", f"origin/{base}...HEAD"],
+                cwd=root, check=False).split()  # fmt: skip
+    out = []
+    for rel in added:
+        name = Path(rel).name
+        if (
+            rel.startswith(SKIP_DOC_CHECK)
+            or name.startswith("test_")
+            or name == "__init__.py"
+        ):
+            continue
+        parent = str(Path(rel).parent).replace("\\", "/")
+        if (
+            rel in docs
+            or name in docs
+            or (parent not in (".", "") and parent + "/" in docs)
+        ):
+            continue
+        out.append(rel)
+    return out[:30]
+
+
 COPY_MIN_SHARE = 0.6
 COPY_MIN_LINES = 40
 
@@ -246,9 +341,12 @@ def build(root: Path, cfg: dict, state: dict, a) -> dict:
     max_kb = int(review_cfg.get("max_diff_kb", 60))
     label = "final" if a.mode == "final" else f"P{a.plan_step}"
 
+    import time
+
+    t0 = time.time()
     report = run_checks(root, cfg, state, a.mode == "final", a.exclude)
     try:
-        log_run(root, state.get("issue") or issue, report)
+        log_run(root, state.get("issue") or issue, report, time.time() - t0)
     except OSError:
         pass
     checks = {"ok": report["ok"]}
@@ -277,7 +375,29 @@ def build(root: Path, cfg: dict, state: dict, a) -> dict:
     if a.mode == "final":
         rr = results_review(root, cfg, spec_text, out["type"], base)
         if rr:
+            from close_step import baseline_of
+
+            bl = baseline_of(spec_text)
+            if bl:
+                rr["baseline"] = (
+                    bl  # 1.5 (A2): the PR's `Against …` line is checked against it
+                )
             out["results_review"] = rr
+        out.update(author_claims(root, issue))
+        upstream = [ln.strip() for ln in spec_text.splitlines() if UPSTREAM.search(ln)]
+        if upstream:
+            out["upstream_values"] = upstream[
+                :20
+            ]  # 1.5 (A3): values another step delivers
+        try:
+            undoc = undocumented_new_files(root, base)
+        except Exception:  # noqa: BLE001 - a hint never breaks the bundle
+            undoc = []
+        if undoc:
+            out["undocumented_new_files"] = undoc
+        deliveries = blocker_deliveries(state.get("blocked_by") or [])
+        if deliveries:
+            out["blocker_deliveries"] = deliveries
     out["touches"] = classify_all(root, cfg, state, f"origin/{base}")
     out["test_changes"] = branch_test_changes(root, base)
     if a.mode == "final":
@@ -359,10 +479,27 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--out", default="", help="write the bundle here; print only a summary"
     )
-    a = ap.parse_args(argv)
+    ap.add_argument(
+        "--wait",
+        action="store_true",
+        help="wait for a bundle being built in the background",
+    )
+    raw = list(sys.argv[1:] if argv is None else argv)
+    a = ap.parse_args(raw)
     root = repo_root()
     cfg = load_config(root)
     state = current_run(root) or {"issue": a.issue}
+    if a.mode == "final":  # 1.5 (C1): its full checks may outlive the prompt cache
+        import bg
+
+        own = [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            *(x for x in raw if x != "--wait"),
+        ]
+        code = bg.maybe(root, cfg, a.issue, "bundle-final", own, a.wait)
+        if code is not None:
+            return code
     bundle = build(root, cfg, state, a)
     text = json.dumps(bundle, indent=1, ensure_ascii=False) + "\n"
     if a.out:

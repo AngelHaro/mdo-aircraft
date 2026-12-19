@@ -16,6 +16,10 @@
       jaro hub start|status|stop  one Remote Control server per project, to launch from the
                               phone (1.3, hub.py)
       jaro status             projects.py status
+      jaro inbox [proyecto]   what needs Ángel now, every project (1.5, inbox.py)
+      jaro merge <PR> [proyecto]   merge a chain of stacked PRs in order (1.5, merge_chain.py)
+      jaro redo <N> "<nota>" [proyecto]   redo a step with a note (1.5, redo.py)
+      jaro doctor [--fix]     health of this environment and of each project (1.5, doctor.py)
 
 The registry and the chain live in ~/.jaro/ (JARO_HOME overrides it), outside every repository.
 """
@@ -123,6 +127,14 @@ def status() -> dict:
         row = {"project": name, "path": str(path), "exists": path.is_dir()}
         if path.is_dir():
             row["queue_running"] = _queue_running(path)
+            try:  # 1.5 (B3): a queue worktree left behind
+                import worktree
+
+                left = worktree.left_behind(path, name)
+                if left:
+                    row["worktree_left"] = f"{left}: jaro doctor --fix lo borra"
+            except Exception:  # noqa: BLE001, S110
+                pass
             # 1.3 (K3): a project behind the installed plugin (mdo-aircraft stayed on 1.1.1 after
             # the 1.2 release and its 1.1.1 daemon kept failing on Windows).
             row["jaro"] = project_version(path)
@@ -244,6 +256,37 @@ LEAN_FLAGS = [
 ]  # no MCP servers: none of their tools is needed here
 
 
+def name_of(root: Path) -> str:
+    """The registered name of a repository (its folder name if not registered)."""
+    root = root.resolve()
+    return next(
+        (k for k, v in registry().items() if Path(v["path"]).resolve() == root),
+        root.name,
+    )
+
+
+def work_root(root: Path) -> Path:
+    """1.5 (B3): where the queue runs: its worktree when the project enables it, else the repo."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import worktree
+        from jaro_lib import load_config
+
+        cfg = load_config(root)
+        if not worktree.enabled(cfg):
+            return root
+        res = worktree.ensure(root, name_of(root), cfg)
+    except Exception as exc:  # noqa: BLE001 - the queue still runs, in the repository
+        print(f"jaro: worktree no disponible ({exc}); la cola corre en {root}")
+        return root
+    if not res.get("ok"):
+        print(
+            f"jaro: worktree no disponible ({res.get('error')}); la cola corre en {root}"
+        )
+        return root
+    return Path(res["path"])
+
+
 def _queue_session(root: Path, text: str) -> int:
     """The interactive queue session (Sonnet) in `root`.
     1.2 (I2): no longer in don't-ask mode, which denies AskUserQuestion even with an allow rule
@@ -263,6 +306,7 @@ def _queue_session(root: Path, text: str) -> int:
         *LEAN_FLAGS,
         f"/jaro:queue {text}".strip(),
     ]
+    root = work_root(root)
     return subprocess.call(cmd, cwd=root, env=_claude_env(root))
 
 
@@ -287,6 +331,15 @@ def plan(args: list[str]) -> dict:
     reg = registry()
     if args[:1] == ["status"]:
         return {"mode": "status"}
+    if args[:1] in (["inbox"], ["merge"], ["redo"], ["doctor"]):  # 1.5 (B2, B6, B7)
+        rest = args[1:]
+        proj = next((a for a in rest if a in reg), "")
+        return {
+            "mode": "tool",
+            "tool": args[0],
+            "args": [a for a in rest if a != proj] if args[0] != "inbox" else rest,
+            "path": reg[proj]["path"] if proj else "",
+        }
     if args[:1] == ["hub"]:
         return {"mode": "hub", "args": args[1:]}
     after = ""
@@ -340,6 +393,7 @@ def _python_for(root: Path) -> str:
 
 def start_daemon(root: Path) -> dict:
     """Start the queue process of a project whose run was prepared by its preflight."""
+    root = work_root(root)
     out = subprocess.run(
         [_python_for(root), str(root / ".jaro" / "bin" / "jaro_queue.py"), "daemon", "start"],
         cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
@@ -417,8 +471,19 @@ def after(p: dict) -> int:
 def launch(args: list[str]) -> int:
     p = plan(args)
     if p["mode"] == "status":
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        try:
+            from doctor import light_line
+
+            line = light_line()
+            if line:
+                print(line)
+        except Exception:  # noqa: BLE001, S110 - the status itself still prints
+            pass
         print(json.dumps(status(), indent=2, ensure_ascii=False))
         return 0
+    if p["mode"] == "tool":
+        return run_tool(p)
     if p["mode"] == "hub":
         import hub
 
@@ -459,6 +524,26 @@ def launch(args: list[str]) -> int:
     names = " → ".join(x["name"] for x in p["projects"])
     print(f"jaro: cola en cadena {names}; arranca {first['name']}: {json.dumps(res)}")
     return 0 if res.get("ok") else 1
+
+
+def run_tool(p: dict) -> int:
+    """`jaro inbox|merge|redo|doctor`: Ángel's commands, in this repository or the one named."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    if p["tool"] in ("merge", "redo"):
+        root = Path(p["path"]) if p["path"] else _git_root()
+        if not root:
+            print("jaro: ejecútalo dentro del repositorio o nombra el proyecto")
+            return 1
+        os.environ["CLAUDE_PROJECT_DIR"] = str(root)
+    import importlib
+
+    module = {
+        "inbox": "inbox",
+        "merge": "merge_chain",
+        "redo": "redo",
+        "doctor": "doctor",
+    }
+    return importlib.import_module(module[p["tool"]]).main(p["args"])
 
 
 def main(argv: list[str] | None = None) -> int:

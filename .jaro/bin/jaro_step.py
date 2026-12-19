@@ -286,14 +286,21 @@ def strategy_commit(root: Path, cfg: dict) -> list[int]:
                 "commit",
                 "-q",
                 "-m",
-                f"chore: mark merged steps done in STRATEGY ({refs})",
+                f"chore: sync STRATEGY status ({refs})",
             ],
             cwd=root,
         )
     return updated
 
 
-def start(root: Path, cfg: dict, issue: int, base: str, inherit_red: int = 0) -> dict:
+def start(
+    root: Path,
+    cfg: dict,
+    issue: int,
+    base: str,
+    inherit_red: int = 0,
+    queue_prev: int = 0,
+) -> dict:
     exe = claude_exe()
     if not exe:
         return {
@@ -305,10 +312,11 @@ def start(root: Path, cfg: dict, issue: int, base: str, inherit_red: int = 0) ->
         return {"ok": False, "status": "error", "error": f"missing {BUILDER_PROMPT}"}
     import queue_state
 
+    extra = {"queue_prev": queue_prev} if queue_prev else {}
     started = (
-        queue_state.start(root, cfg, issue, base, inherit_red)
+        queue_state.start(root, cfg, issue, base, inherit_red, **extra)
         if inherit_red
-        else queue_state.start(root, cfg, issue, base)
+        else queue_state.start(root, cfg, issue, base, **extra)
     )
     if not started.get("ok"):
         return {**started, "ok": False}
@@ -615,11 +623,51 @@ def result(root: Path, issue: int) -> dict:
     }
 
 
+WAIT_COLD_S = 300  # the builder's prompt cache lives 5 minutes
+
+
+def fresh_instead_of_resume(root: Path, cfg: dict, d: Path, session: str) -> str:
+    """1.5 (C3, off by default): '' or why a new session with the hand-off is cheaper than
+    resuming this one. A session resumed after more than 5 minutes writes its whole context into
+    the cache again (1.25 × context); a new one reads the hand-off and the ranges it names. On only
+    with `builder.fresh_after_wait_k` (context size in thousands of tokens), to be measured."""
+    k = float((cfg.get("builder") or {}).get("fresh_after_wait_k") or 0)
+    out = d / "builder.json"
+    if not k or not (d / "handoff.md").exists() or not out.exists():
+        return ""
+    waited = time.time() - out.stat().st_mtime
+    if waited < WAIT_COLD_S:
+        return ""
+    try:
+        import jaro_metrics
+
+        folder = jaro_metrics.project_dir(Path.home() / ".claude" / "projects", root)
+        prof = jaro_metrics.context_profile(folder, [session])
+        last = prof[-1]["last"] if prof else 0
+    except Exception:  # noqa: BLE001 - unknown size: resume as before
+        return ""
+    if last <= k * 1000:
+        return ""
+    return f"waited {waited / 60:.0f} min with {last / 1000:.0f}k of context"
+
+
 def resume(root: Path, cfg: dict, issue: int, message: str) -> dict:
     exe = claude_exe()
     d = run_dir(root, issue)
     step = _read_json(d / "step.json")
     session = (step.get("sessions") or [""])[-1] or _session_output(d).get("session_id")
+    why = fresh_instead_of_resume(root, cfg, d, session) if session else ""
+    if why and finished(d):
+        note = (
+            (message or "Continue the step.")
+            + f"\n\nThis is a new session ({why}): read `.jaro/runs/{issue}/handoff.md` first."
+        )
+        res = fresh_session(root, cfg, issue, note)
+        if res.get("ok"):
+            step = _read_json(d / "step.json")
+            step.setdefault("fresh_after_wait", []).append(why)
+            _write_json(d / "step.json", step)
+            return {**res, "instead_of_resume": why}
     if not exe or not session:
         return {"ok": False, "error": "no claude CLI or no builder session to resume"}
     if not finished(d):

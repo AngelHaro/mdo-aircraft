@@ -44,6 +44,8 @@ CURRENT_RUN = "current.json"
 DEFAULT_CONFIG: dict[str, Any] = {
     "mode": "solo",  # solo | team
     "language": "en",  # language of generated artifacts
+    # 1.5 (B1): language of the preflight questions to Ángel (plain words; the spec stays English)
+    "preflight": {"language": "en"},
     "python_cmd": "python3",
     # test: full suite; test_files: same runner limited to files ({files});
     # lint: full lint; lint_files: lint limited to files ({files}). Empty = derive or use full.

@@ -29,7 +29,7 @@ Conditions: <machine, workers, limits, version> — matched / not matched (<what
 Premises: <premise> ✔ | **Premise violated:** <numbers>.
 
 ## Check before merging
-- <claim> — check: `<command>` should print `<value>` (or `file:line`, a number to compare).
+- <what only Ángel can judge> — how: <what to look at, ~1 min>.   ← or "None."
 
 ## Follow-ups
 - <Plain sentence: what is left and why it matters.>

@@ -48,6 +48,7 @@ LABEL_PROGRESS = "in-progress"
 LABEL_BLOCKED = "blocked-jaro"
 LEGACY_BLOCKED = "blocked-olympus"
 LABEL_LOCAL = "local-only"
+LABEL_NEEDS_DECISION = "needs-decision"  # 1.5 (A1): a spec criterion was not met
 
 
 def priority_of(labels: list[str]) -> int:
@@ -303,6 +304,9 @@ def runs_if_holds(root: Path, runs_if: str) -> dict:
     except (OSError, ValueError):
         return {"holds": None, "blocker": n, "reason": f"no result.json of #{n} here"}
     gate = str(res.get("gate") or "").lower()
+    if needs_decision(root, n) or gate.startswith("needs decision"):
+        return {"holds": None, "pending": True, "blocker": n,
+                "reason": f"#{n} needs Ángel's decision on a spec criterion"}  # fmt: skip
     if not gate:
         return {"holds": None, "blocker": n, "reason": f"#{n} reported no gate"}
     met = gate.startswith("met")  # met, met (within noise), met (not generalised)
@@ -312,6 +316,26 @@ def runs_if_holds(root: Path, runs_if: str) -> dict:
         "gate": res.get("gate"),
         "reason": f"#{n} gate {res.get('gate')}; this step runs if {want}",
     }
+
+
+def needs_decision(root: Path, n: int) -> bool:
+    """1.5 (A1): #n opened its PR with a spec criterion not met (close_step wrote the mark). What
+    builds on it waits: its result is not decided yet."""
+    return (runs_dir(root) / str(n) / "needs-decision.json").exists()
+
+
+def queue_consumers(issue: int) -> list[int]:
+    """1.5 (A1): queued steps that use #issue's result (`Blocked by` or `Runs if`). A spec
+    criterion not met blocks the step only when one of them would build on it."""
+    out = []
+    for it in gh.issue_list(label=LABEL_QUEUED):
+        if int(it["number"]) == issue:
+            continue
+        f = parse_issue_fields(it.get("body", ""))
+        m = RUNS_IF.search(f.get("runs_if") or "")
+        if issue in f["blocked_by"] or (m and int(m.group(1)) == issue):
+            out.append(int(it["number"]))
+    return sorted(out)
 
 
 def _is_ancestor(root: Path, a: str, b: str) -> bool:
@@ -370,6 +394,9 @@ def stacked_base(root: Path, cfg: dict, blocked_by: list[int], issue: int = 0) -
         if st == "done":
             continue
         if st.startswith("open-pr:") and cfg.get("mode") == "solo":
+            if needs_decision(root, b):  # 1.5 (A1): its result waits for Ángel
+                return {"status": "waiting", "base": "main", "waiting_for": b,
+                        "reason": f"#{b} needs a decision on a spec criterion"}  # fmt: skip
             opened.append((b, st.split(":", 1)[1]))
             continue
         return {"status": "waiting", "base": "main", "waiting_for": b}
@@ -398,7 +425,119 @@ def stacked_base(root: Path, cfg: dict, blocked_by: list[int], issue: int = 0) -
     }
 
 
-def ensure_integration(root: Path, base: str, branches: list[str]) -> dict:
+def queue_order_base(
+    root: Path, cfg: dict, entry: dict, run_prs: list[int]
+) -> dict | None:
+    """1.5 (A7): a step whose open blockers all had their PR opened in this queue run starts on
+    the tip of the last PR of the run when that tip already contains them all. A queue run is
+    then one linear branch, and sibling steps never need an integration branch that can conflict.
+    The price is a false dependency on the previous step (merge in queue order), which the PR
+    says. None when the rule does not apply (the base from `stacked_base` stands)."""
+    if cfg.get("mode") != "solo" or entry.get("status") != "stacked" or not run_prs:
+        return None
+    n = int(entry["number"])
+    prev = next((p for p in reversed(run_prs) if p != n), 0)
+    blockers = entry.get("blocked_by") or []
+    if not prev or not blockers:
+        return None
+    open_b: dict[int, str] = {}
+    for b in blockers:
+        st = _blocker_state(root, b)
+        if st.startswith("open-pr:"):
+            open_b[b] = st.split(":", 1)[1]
+        elif st != "done":
+            return None
+    if not open_b or any(b not in run_prs for b in open_b):
+        return None
+    st = _blocker_state(root, prev)
+    if not st.startswith("open-pr:") or needs_decision(root, prev):
+        return None
+    prev_br = st.split(":", 1)[1]
+    run(["git", "fetch", "origin"], cwd=root, check=False)
+    if not all(
+        br == prev_br or _is_ancestor(root, f"origin/{br}", f"origin/{prev_br}")
+        for br in open_b.values()
+    ):
+        return None
+    return {"base": prev_br, "stacked_on": prev, "queue_order": prev not in open_b}
+
+
+UNION_GLOBS = ("*.md", "*.rst", "*.txt")
+CONFLICT = re.compile(
+    r"^<<<<<<< [^\n]*\n(.*?)^\|\|\|\|\|\|\|[^\n]*\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]*\n?",
+    re.MULTILINE | re.DOTALL,
+)
+
+
+def union_text(text: str) -> str | None:
+    """A file with diff3 conflict markers, resolved by keeping both sides (ours first) when every
+    conflict only adds lines (its common ancestor part is empty). None if one does not."""
+    if not CONFLICT.search(text):
+        return None
+    if any(m.group(2).strip() for m in CONFLICT.finditer(text)):
+        return None
+    out = CONFLICT.sub(lambda m: m.group(1) + m.group(3), text)
+    return None if "<<<<<<< " in out or ">>>>>>> " in out else out
+
+
+def union_resolve(root: Path, globs) -> list[str]:
+    """1.5 (A7): resolve a stopped merge whose conflicts are all append-only, in text files that
+    match `globs` (docs and lists: an index, a README table). Returns the files resolved, or []
+    when any conflict is not of that kind (the merge is left as it was)."""
+    import fnmatch
+
+    files = run(["git", "diff", "--name-only", "--diff-filter=U"], cwd=root,
+                check=False).split()  # fmt: skip
+    if not files or not all(
+        any(fnmatch.fnmatch(Path(f).name, g) for g in globs) for f in files
+    ):
+        return []
+    resolved: dict[str, str] = {}
+    for f in files:
+        stages = run(["git", "ls-files", "-u", "--", f], cwd=root, check=False).split(
+            "\n"
+        )
+        if not any(ln.split()[2:3] == ["1"] for ln in stages if ln.strip()):
+            return []  # created by both sides: two different files, not appended edits
+        run(["git", "checkout", "--conflict=diff3", "--", f], cwd=root, check=False)
+        text = (root / f).read_text(encoding="utf-8", errors="replace")
+        new = union_text(text)
+        if new is None:
+            return []
+        resolved[f] = new
+    for f, new in resolved.items():
+        (root / f).write_text(new, encoding="utf-8")
+        run(["git", "add", "--", f], cwd=root, check=False)
+    return list(resolved)
+
+
+def _fail_path(root: Path, issue: int) -> Path:
+    return runs_dir(root) / str(issue) / "integration-fail.json"
+
+
+def branch_shas(root: Path, branches: list[str]) -> dict[str, str]:
+    return {
+        br: run(
+            ["git", "rev-parse", "-q", "--verify", f"origin/{br}"],
+            cwd=root,
+            check=False,
+        ).strip()
+        for br in branches
+    }
+
+
+def same_failed_integration(root: Path, issue: int, branches: list[str]) -> bool:
+    """1.5 (A7): an integration that failed is not tried again while no branch changed."""
+    try:
+        old = json.loads(_fail_path(root, issue).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return old.get("shas") == branch_shas(root, branches)
+
+
+def ensure_integration(
+    root: Path, base: str, branches: list[str], union_globs=UNION_GLOBS
+) -> dict:
     """1.3 (X4): the integration branch of a step with several open blockers: their branches
     merged with merge commits (never a rebase or a force-push), pushed. Called again on a later
     start it only merges what is new. A conflict between blockers blocks the step."""
@@ -409,7 +548,7 @@ def ensure_integration(root: Path, base: str, branches: list[str]) -> dict:
         run(["git", "checkout", "-B", base, f"origin/{base}"], cwd=root)
     else:
         run(["git", "checkout", "-B", base, f"origin/{branches[0]}"], cwd=root)
-    merged = []
+    merged, unioned = [], []
     for br in branches:
         if _is_ancestor(root, f"origin/{br}", "HEAD"):
             continue
@@ -419,12 +558,21 @@ def ensure_integration(root: Path, base: str, branches: list[str]) -> dict:
             errors="replace", check=False,
         )  # fmt: skip
         if res.returncode != 0:
+            files = union_resolve(root, union_globs)  # 1.5 (A7)
+            if files:
+                run(["git", "commit", "--no-edit", "-q"], cwd=root, check=False)
+                unioned += files
+                merged.append(br)
+                continue
             run(["git", "merge", "--abort"], cwd=root, check=False)
             return {"ok": False, "error": f"`{br}` does not merge cleanly into `{base}`",
                     "detail": (res.stdout + res.stderr)[-600:]}  # fmt: skip
         merged.append(br)
     run(["git", "push", "-u", "origin", base], cwd=root, check=False)
-    return {"ok": True, "base": base, "merged": merged}
+    out = {"ok": True, "base": base, "merged": merged}
+    if unioned:
+        out["unioned"] = sorted(set(unioned))
+    return out
 
 
 def issues_with_open_pr() -> dict[int, str]:
@@ -471,6 +619,7 @@ def evaluate(
             "base": "main",
             "type": step_type_of(it.get("body", "")),
             "preflighted": _preflighted(root, it["number"], it.get("body", "")),
+            **({"redo": True} if "redo" in labels else {}),
         }
         if it["number"] in with_pr:
             entry["status"] = "has-pr"
@@ -499,10 +648,16 @@ def evaluate(
                 entry["stacked_on_all"] = sb["stacked_on_all"]
             if "waiting_for" in sb:
                 entry["waiting_for"] = sb["waiting_for"]
+            if sb.get("reason"):
+                entry["condition"] = sb["reason"]
             cond = f.get("runs_if")
             if cond and entry["status"] in ("ready", "stacked"):
                 check = runs_if_holds(root, cond)
-                if check["holds"] is False:
+                if check.get("pending"):
+                    entry["status"] = "waiting"
+                    entry["waiting_for"] = check["blocker"]
+                    entry["condition"] = check["reason"]
+                elif check["holds"] is False:
                     entry["status"] = "skipped-condition"
                     entry["condition"] = check["reason"]
         out.append(entry)
@@ -620,7 +775,12 @@ def baseline_reason(health: dict, base: str) -> str:
 
 
 def start(
-    root: Path, cfg: dict, issue: int, base: str = "main", inherit_red: int = 0
+    root: Path,
+    cfg: dict,
+    issue: int,
+    base: str = "main",
+    inherit_red: int = 0,
+    queue_prev: int = 0,
 ) -> dict:
     """Branch, spec and run state of a step. `inherit_red`: the issue whose PR (this step's base)
     ended with CI red; failures found on that base are accepted as known instead of blocking
@@ -630,6 +790,7 @@ def start(
     if stale:
         gh.labels(issue, remove=stale)
     f = parse_issue_fields(info.get("body", ""))
+    unioned: list[str] = []
     run(["git", "fetch", "origin"], cwd=root, check=False)
     labels = info["labels"]
     if cfg.get("mode") == "team":
@@ -658,8 +819,30 @@ def start(
         else:
             if base.startswith(INT_PREFIX):  # 1.3 (X4): several open blockers
                 sb = stacked_base(root, cfg, f["blocked_by"], issue)
-                integ = ensure_integration(root, base, sb.get("integrate") or [])
-                if not integ["ok"]:
+                branches = sb.get("integrate") or []
+                globs = (cfg.get("integration") or {}).get("union_globs") or UNION_GLOBS
+                if same_failed_integration(root, issue, branches):
+                    block(root, issue, "blocker",
+                          "The branches this step depends on have not changed since their "
+                          "integration failed, so it was not tried again. Resolve the conflict "
+                          "in one of them (or change `Blocked by:`) and answer here.",
+                          message=f"#{issue}: sus bloqueantes siguen sin poder juntarse")  # fmt: skip
+                    return {
+                        "ok": False,
+                        "status": "blocked",
+                        "kind": "blocker",
+                        "issue": issue,
+                    }
+                integ = ensure_integration(root, base, branches, globs)
+                if integ["ok"]:
+                    _fail_path(root, issue).unlink(missing_ok=True)
+                    unioned = integ.get("unioned") or []
+                else:
+                    _fail_path(root, issue).parent.mkdir(parents=True, exist_ok=True)
+                    _fail_path(root, issue).write_text(
+                        json.dumps({"shas": branch_shas(root, branches)}),
+                        encoding="utf-8",
+                    )
                     block(root, issue, "blocker",
                           f"{integ['error']}: the open PRs this step depends on conflict with "
                           f"each other.\n\n```text\n{integ.get('detail', '')}\n```",
@@ -738,7 +921,9 @@ def start(
         {t for o in others for t in parse_issue_fields(o.get("body", ""))["touches"]}
     )
     stacked_on: int | str = 0
-    if base.startswith(INT_PREFIX):
+    if queue_prev:  # 1.5 (A7): stacked on the previous step of the queue run
+        stacked_on = queue_prev
+    elif base.startswith(INT_PREFIX):
         stacked_on = ", #".join(str(b) for b in f["blocked_by"])
     elif base not in ("main", "master"):
         for b in f["blocked_by"]:
@@ -751,6 +936,12 @@ def start(
         "branch": branch,
         "base": base,
         "stacked_on": stacked_on,
+        **(
+            {"queue_order": True}
+            if queue_prev and queue_prev not in f["blocked_by"]
+            else {}
+        ),
+        **({"unioned": unioned} if base.startswith(INT_PREFIX) and unioned else {}),
         "impl": f["impl"],
         "plan": spec_rel,
         "spec": spec_rel,
@@ -1000,7 +1191,13 @@ def builder_task(root: Path, cfg: dict, issue: int) -> dict:
             f"- The base is the branch of #{red.get('from')}, whose CI ended red: its failures above "
             f"are inherited. Start the PR body with `> Base has failing CI from #{red.get('from')}.`"
         )
-    if str(state.get("base") or "").startswith(INT_PREFIX):
+    if state.get("queue_order"):
+        lines.append(
+            f"- Stacked on the open PR of #{state['stacked_on']} for queue order only (this step "
+            "does not use it): start the PR body with "
+            f"`> Stacked on #{state['stacked_on']} for queue order (no dependency); merge in order.`"
+        )
+    elif str(state.get("base") or "").startswith(INT_PREFIX):
         lines.append(
             f"- Stacked on the open PRs of #{state['stacked_on']} through the integration branch "
             f"`{state['base']}` (it merges them): start the PR body with "
@@ -1010,6 +1207,22 @@ def builder_task(root: Path, cfg: dict, issue: int) -> dict:
         lines.append(
             f"- Stacked on the open PR of #{state['stacked_on']} (not merged yet): start the PR body with "
             f"`> Stacked on #{state['stacked_on']} (not merged yet).`"
+        )
+    try:
+        consumers = queue_consumers(issue)
+    except Exception:  # noqa: BLE001 - unknown: the builder takes the non-blocking path
+        consumers = []
+    lines.append(
+        "- Queued steps that build on this one: "
+        + (", ".join(f"#{c}" for c in consumers) if consumers else "none")
+        + " (a spec criterion not met blocks the step only when this list is not empty)"
+    )
+    if state.get("unioned"):
+        lines.append(
+            "- The integration branch joined append-only conflicts by keeping both sides in: "
+            + ", ".join(f"`{x}`" for x in state["unioned"])
+            + ". Check their order reads well; add a line `> Integration joined append-only "
+            "edits in <files>.` to the PR body."
         )
     lines += blocker_answers(state.get("blocked_by") or [])
     lines += open_follow_ups(cfg, issue, state.get("touches") or [])

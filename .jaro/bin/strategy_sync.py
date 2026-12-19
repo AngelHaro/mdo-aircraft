@@ -119,7 +119,7 @@ def sync(root: Path, commit: bool = False, dry_run: bool = False) -> dict:
         if commit:
             run(["git", "add", "STRATEGY.md"], cwd=root)
             refs = ", ".join(f"#{n}" for n in changed)
-            run(["git", "commit", "-q", "-m", f"chore: STRATEGY status from GitHub ({refs})"],
+            run(["git", "commit", "-q", "-m", f"chore: sync STRATEGY status ({refs})"],
                 cwd=root)  # fmt: skip
     return {
         "ok": True,
