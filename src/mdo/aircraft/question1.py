@@ -4,7 +4,8 @@ Contract: ``docs/knowledge/spec/2.11-question1.md`` (#32, #33, #97). Only what A
 publish for the neo changes (engine, weights, usable fuel, the MZFW of each neo chart). Stage 1
 fits no knob. Stage 2 (#97) fits one, ``k_tsfc_leap``, on the Lido neo / ceo fuel ratios only
 (:func:`fit_leap_tsfc`); the Airbus charts stay out of the fit. :func:`predict_neo` compares the
-neo with Airbus; :func:`decompose_gain` splits its fuel gain by source.
+neo with Airbus; :func:`decompose_gain` splits its fuel gain by source on one mission and
+:func:`weighted_gain` averages it over a stage-length mix (#106).
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ from mdo.aircraft.calibration import (
     load_knobs,
 )
 from mdo.aircraft.mission import MissionDiscipline
+from mdo.aircraft.mission_set import MissionMix
 from mdo.aircraft.model import ModelKnobs, Variant, build_aircraft, solve_aircraft
 from mdo.aircraft.performance import (
     APPROACH_FACTOR,
@@ -623,8 +625,9 @@ def decomposition_gate_failures(
 def decompose_gain(
     knobs: ModelKnobs | None = None,
     reference_dir: str | os.PathLike[str] = "config/reference",
+    mission: Mission | None = None,
 ) -> GainDecomposition:
-    """Split the neo's trip-fuel gain on :func:`decomposition_mission` by source.
+    """Split the neo's trip-fuel gain on ``mission`` by source.
 
     Every subset of :data:`FACTORS` is swapped from the ceo to the neo inside the coupled model, so
     lift coefficient, weights and reserves respond to it.
@@ -635,6 +638,9 @@ def decompose_gain(
         Default: :func:`~mdo.aircraft.calibration.load_knobs`.
     reference_dir : str or os.PathLike
         Directory of the reference YAML files.
+    mission : Mission or None
+        The mission both variants fly; default: :func:`decomposition_mission`.
+        ``totals_by_route_points`` stays on the four Lido routes.
 
     Returns
     -------
@@ -646,7 +652,7 @@ def decompose_gain(
         An MDA does not converge; no partial result is returned.
     """
     knobs = load_knobs() if knobs is None else knobs
-    mission = decomposition_mission(reference_dir)
+    mission = decomposition_mission(reference_dir) if mission is None else mission
     neo = _solved(_mission_problem("neo", mission, knobs, reference_dir))
     ceo_problem = _mission_problem("ceo", mission, knobs, reference_dir)
     hybrids = {
@@ -690,6 +696,82 @@ def decompose_gain(
         totals_by_route_points=MappingProxyType(
             {route: _route_total_points(route, knobs, reference_dir) for route in LIDO_ROUTES}
         ),
+    )
+
+
+@dataclass(frozen=True)
+class WeightedGain:
+    """The neo's gain averaged over a mission mix (points: % of the weighted ceo trip fuel)."""
+
+    mix: MissionMix
+    by_mission: tuple[GainDecomposition, ...]  # in mix order
+    trip_fuel_kg: Mapping[str, float]  # departure-weighted, keys of GainDecomposition.trip_fuel_kg
+    total_points: float  # 100 (neo / ceo - 1)
+    shapley_points: Mapping[str, float]  # by factor, on the weighted trip fuels
+    nacelle_proportions_points: float  # 100 (neo - hybrid_all) / ceo
+    closure_error_points: float  # Shapley terms + nacelle proportions - total
+
+
+def weighted_gain(
+    mix: MissionMix,
+    knobs: ModelKnobs | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> WeightedGain:
+    """Split the neo's trip-fuel gain averaged over the departures of ``mix`` by source.
+
+    :func:`decompose_gain` on every mission, the trip fuels averaged with the mission weights. The
+    Shapley value is linear in the characteristic function (L. S. Shapley, "A value for n-person
+    games", 1953), so the split of the averaged fuels is the sum of the splits of the missions,
+    each weighted by its share of the ceo fuel.
+
+    Parameters
+    ----------
+    mix : MissionMix
+        Its ``missions``; the requirement and design missions are not flown.
+    knobs : ModelKnobs or None
+        Default: :func:`~mdo.aircraft.calibration.load_knobs`.
+    reference_dir : str or os.PathLike
+        Directory of the reference YAML files.
+
+    Returns
+    -------
+    WeightedGain
+
+    Raises
+    ------
+    ValueError
+        ``mix`` has no missions.
+    MDANotConverged
+        An MDA does not converge; no partial result is returned.
+    """
+    if not mix.missions:
+        raise ValueError("the mix has no missions")
+    knobs = load_knobs() if knobs is None else knobs
+    by_mission = tuple(
+        decompose_gain(
+            knobs, reference_dir, Mission(payload_kg=item.payload_kg, range_m=item.range_m)
+        )
+        for item in mix.missions
+    )
+    trip_fuel_kg = {
+        key: math.fsum(
+            item.weight * gain.trip_fuel_kg[key]
+            for item, gain in zip(mix.missions, by_mission, strict=True)
+        )
+        for key in by_mission[0].trip_fuel_kg
+    }
+    ceo_kg, neo_kg = trip_fuel_kg["ceo"], trip_fuel_kg["neo"]
+    total = 100.0 * (neo_kg / ceo_kg - 1.0)
+    split = shapley_points(trip_fuel_kg, tuple(FACTORS))
+    nacelle_proportions = 100.0 * (neo_kg - trip_fuel_kg["hybrid_all"]) / ceo_kg
+    return WeightedGain(
+        mix=mix,
+        by_mission=by_mission,
+        trip_fuel_kg=MappingProxyType(trip_fuel_kg),
+        total_points=total,
+        shapley_points=MappingProxyType(split),
+        nacelle_proportions_points=nacelle_proportions,
+        closure_error_points=math.fsum((*split.values(), nacelle_proportions, -total)),
     )
 
 
