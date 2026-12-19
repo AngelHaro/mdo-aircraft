@@ -13,9 +13,12 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 CLEARANCE = "nacelle_clearance_m:lower"
 COMMITTED_DIR = REPO_DIR / "results" / "q2_bpr"
 JSON_FILES = ("optimum.json", "clearance_sweep.json", "bpr_sweep.json", "sensitivities.json")
-# Windows and Linux differ in the last digits. The trip fuel and the plain numbers hold 1e-6. The
-# position of a flat optimum does not: over the ten starts of one run the bypass ratio spreads
-# 6e-7 and the ceiling multiplier 1.7e-6 (relative), so what follows from it gets 1e-5.
+# The trip fuel and the plain numbers of a fresh run hold 1e-6. The position of the optimum gets
+# 1e-5, the smallest power of ten that passes on Windows (19 Dec 2026, fresh run against the
+# committed files). Largest relative differences: ceiling multiplier 1.3e-6 (starts 5 and 8, not
+# the best one), second-segment gradient 6.2e-7, nacelle clearance 5.9e-7, bypass ratio 5.1e-7.
+# The best start agrees at ~3e-8 (multiplier 2.7e-8, bypass ratio 2.1e-9).
+# See decisions/D-AH-20261219-1406-1-q2-rel-position.md.
 REL_VALUE = 1e-6
 REL_POSITION = 1e-5
 POSITION_KEYS = {"bpr", "thrust_toc_n", "outputs", "sensitivities", "clearance_at_best_m"}
