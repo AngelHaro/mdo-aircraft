@@ -711,34 +711,41 @@ def harness_only_change(root: Path, a: str, b: str) -> bool:
     return True
 
 
-def health_from_sync_base(root: Path) -> dict | None:
-    """1.5.1: a base that is `origin/main` plus a Jaro sync reuses main's health: its cached
-    local result, else its green CI. Before, a step stacked on the sync PR ran the whole suite
-    again (~11 min in a large project) for a change that only touched Jaro's files."""
-    main = run(
-        ["git", "merge-base", "HEAD", "origin/main"], cwd=root, check=False
-    ).strip()
-    head = run(["git", "rev-parse", "HEAD"], cwd=root, check=False).strip()
-    if not main or main == head or not harness_only_change(root, main, head):
-        return None
+HISTORY_DEPTH = 10
+
+
+def health_from_history(root: Path) -> dict | None:
+    """1.5.2: the base's health from a commit already checked with the same code: HEAD or one of
+    its first-parent ancestors whose tree differs from HEAD's only in Jaro's own files (a sync, a
+    merge of one). Its cached local result counts, else its green CI on GitHub. Before, every new
+    commit on `main` ran the full suite again (~10 min in a large project) even when the merge
+    only brought a Jaro sync and GitHub had already run the same tests."""
     from jaro_lib import runs_dir
 
-    try:
-        cached = json.loads(
-            (runs_dir(root) / "health" / f"{main}.json").read_text(encoding="utf-8")
-        )
-        if cached.get("ok"):
-            return {**cached, "sha": head, "reused": f"main {main[:7]} (local)"}
-    except (OSError, ValueError):
-        pass
-    try:
-        import ci_check
+    head = run(["git", "rev-parse", "HEAD"], cwd=root, check=False).strip()
+    chain = run(["git", "rev-list", "--first-parent", "-n", str(HISTORY_DEPTH), "HEAD"],
+                cwd=root, check=False).split()  # fmt: skip
+    for c in chain:
+        same = c == head or not run(["git", "diff", "--name-only", c, head], cwd=root,
+                                    check=False).strip()  # fmt: skip
+        if not same and not harness_only_change(root, c, head):
+            return None  # code changed from here back: no older result applies
+        try:
+            cached = json.loads(
+                (runs_dir(root) / "health" / f"{c}.json").read_text(encoding="utf-8")
+            )
+            if cached.get("ok"):
+                return {**cached, "sha": head, "reused": f"{c[:7]} (local)"}
+        except (OSError, ValueError):
+            pass
+        try:
+            import ci_check
 
-        if ci_check.classify(ci_check.check_runs(main)) == "green":
-            return {"sha": head, "ok": True, "failed_ids": [], "tests_ok": True, "lint_ok": True,
-                    "smoke_ok": True, "tail": "", "reused": f"main {main[:7]} (CI green)"}  # fmt: skip
-    except Exception:  # noqa: BLE001, S110 - unknown CI: run the checks
-        pass
+            if ci_check.classify(ci_check.check_runs(c)) == "green":
+                return {"sha": head, "ok": True, "failed_ids": [], "tests_ok": True, "lint_ok": True,
+                        "smoke_ok": True, "tail": "", "reused": f"{c[:7]} (CI green)"}  # fmt: skip
+        except Exception:  # noqa: BLE001, S112 - CI unknown: try the next commit
+            continue
     return None
 
 
@@ -758,9 +765,9 @@ def base_health(root: Path, cfg: dict) -> dict:
             pass
     from jaro_lib import green_run_covering
 
-    synced = health_from_sync_base(root)
-    if synced:
-        return synced
+    known = health_from_history(root)
+    if known:
+        return known
     prev = green_run_covering(root, cfg, "HEAD")
     if prev:  # 1.0.5: the base is a PR whose builder just ran the full checks green on this code
         return {
@@ -773,7 +780,11 @@ def base_health(root: Path, cfg: dict) -> dict:
             "tail": "",
             "reused": prev.get("head_sha", "")[:7],
         }
-    rep = run_checks(root, cfg, {}, full=True, smoke="project", max_lines=30)
+    # 1.5.2: tests marked `slow` are left to the CI here too: this check only answers "is the
+    # base red before a builder starts?"
+    rep = run_checks(
+        root, cfg, {}, full=True, smoke="project", max_lines=30, skip_slow=True
+    )
     tests = rep.get("tests") or {}
     health = {
         "sha": sha,

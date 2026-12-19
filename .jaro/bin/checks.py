@@ -287,6 +287,7 @@ def run_checks(
     base: str | None = None,
     max_lines: int = 60,
     smoke: str = "step",
+    skip_slow: bool = False,
 ) -> dict:
     """smoke (--full only): 'step' = the spec's Smoke: line, else commands.smoke; 'project' = only
     commands.smoke (the base health check: the step's smoke tests code that does not exist yet)."""
@@ -307,6 +308,8 @@ def run_checks(
         test_cmd = with_durations(
             (cmds.get("test") or "") + _pytest_excludes(cmds.get("test") or "", exclude)
         )
+        if skip_slow:  # 1.5.2: the base check leaves the `slow` tests to the CI
+            test_cmd = with_slow_filter(test_cmd, root)
         report["tests"] = (
             run_shell(test_cmd, root, max_lines)
             if cmds.get("test")
