@@ -381,8 +381,8 @@ only data that Airbus or EASA publish for the neo (weights, engine) change.
 ## Studies
 **Purpose.** One folder per question; each produces its numbers and figures with one command.
 
-**Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q3_remodelled/`,
-`studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
+**Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q2_mission_mix/`,
+`studies/q3_remodelled/`, `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
@@ -532,7 +532,7 @@ mdo-aircraft/
 |   |-- core/           2.2
 |   |-- aircraft/       2.4–2.10 (propulsion/ is a sub-package)
 |   `-- omdao/          2.12
-|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321
+|-- studies/            2.11: q1_validation, q2_bpr, q2_mission_mix, q3_remodelled, x_a321
 |-- tests/              mirrors src/mdo
 `-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```
@@ -612,7 +612,7 @@ Each implementation ends with something usable. Issue numbers are the real GitHu
 | S4 (#21) | Aerodynamics, weights, mission, constraints | each discipline passes its standalone test | S2, S3 | `aero.py`, `weights.py`, `mission.py`, `performance.py`, `constraints.py` |
 | S5 (#27) | Aircraft model and ceo calibration | gate G2 | S1, S4 | `model.py`, `calibration.py`, `config/calibration/` |
 | S6 (#31) | Question 1 | gate G3 | S5 | `studies/q1_validation/` |
-| S7 (#34) | Question 2 (MVP) | gate G4 | S6 | `studies/q2_bpr/` |
+| S7 (#34) | Question 2 (MVP) | gate G4 | S6 | `studies/q2_bpr/`, `studies/q2_mission_mix/` |
 | S8 (#38) | Question 3: remodelled A320 | MDF vs IDF table and Pareto front produced; active identity bounds reported | S7 | `studies/q3_remodelled/` |
 | S9 (#43) | OpenMDAO check | comparison table produced | S5 | `src/mdo/omdao/` |
 | S10 (#45) | Report, documentation, publication | gate G6 | S8, S9 | `docs/`, `studies/x_a321/` |
@@ -714,7 +714,7 @@ S5 (#28), S7 (#35), S8 (#39).
 | `.venv/Scripts/python -m ruff check .` | lint |
 | `.venv/Scripts/python -m pytest` | tests and doctests |
 | **Studies** | |
-| `.venv/Scripts/python studies/q1_validation/run.py` | question 1 (same pattern for `q2_bpr`, `q3_remodelled`, `x_a321`) |
+| `.venv/Scripts/python studies/q1_validation/run.py` | question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`, `x_a321`) |
 | `.venv/Scripts/python -m mdo.aircraft.calibration` | re-run the ceo calibration |
 | **Documents** | |
 | `.venv/Scripts/python docs/primer/scripts/make_artifacts.py` | regenerate primer values and figures |

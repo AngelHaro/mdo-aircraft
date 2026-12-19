@@ -289,13 +289,18 @@ class _MDFEvaluator(_Evaluator):
         self.mda = mda
 
     def _solve(self, u: numpy.ndarray) -> _Point:
+        before = {d.name: d.n_evaluations for d in self.problem.disciplines}
         try:
             result = self.mda.solve(self.layout.unpack(u))
         except MDANotConverged as error:
             failed = error.result
-            # The MDA of a problem nested in a discipline counts disciplines that are not here.
-            if failed.n_evaluations.keys() <= self.counts.keys():
+            if failed.n_evaluations.keys() == self.counts.keys():
                 self._add_counts(failed.n_evaluations, failed.iterations)
+            else:
+                # The MDA of a problem nested in a discipline failed: its result counts other
+                # disciplines, so the calls completed here come from the disciplines themselves.
+                done = {d.name: d.n_evaluations - before[d.name] for d in self.problem.disciplines}
+                self._add_counts(done, 0)
             raise
         self._add_counts(result.n_evaluations, result.iterations)
         f, g, h = self.problem.evaluate_functions(result.values)
