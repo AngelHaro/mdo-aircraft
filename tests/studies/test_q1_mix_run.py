@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.slow  # repeats the whole study (CI job "studies")
+
 REPO_DIR = Path(__file__).resolve().parents[2]
 COMMITTED = REPO_DIR / "results" / "q1_mission_mix" / "decomposition_mix.json"
 REL_PLATFORM = 1e-6  # Windows and Linux differ in the last digits; the MDA tolerance is 1e-8

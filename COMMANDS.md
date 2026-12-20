@@ -23,6 +23,8 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 | Format check (as CI) | `PY -m ruff format --check .` |
 | Lint | `PY -m ruff check .` |
 | Tests and doctests | `PY -m pytest` |
+| Tests without the studies (as the CI job "checks") | `PY -m pytest -m "not slow"` |
+| Only the studies (as the CI job "studies", 20-30 min) | `PY -m pytest -m slow` |
 | Docs, strict (as CI) | `PY tools/build_docs.py --no-open` |
 | Docs, open in the browser | `PY tools/build_docs.py` (`--live` rebuilds on every save) |
 
