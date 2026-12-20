@@ -13,9 +13,13 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 CLEARANCE = "nacelle_clearance_m:lower"
 COMMITTED_DIR = REPO_DIR / "results" / "q2_bpr"
 JSON_FILES = ("optimum.json", "clearance_sweep.json", "bpr_sweep.json", "sensitivities.json")
-# Windows and Linux differ in the last digits. The trip fuel and the plain numbers hold 1e-6. The
-# position of a flat optimum does not: over the ten starts of one run the bypass ratio spreads
-# 6e-7 and the ceiling multiplier 1.7e-6 (relative), so what follows from it gets 1e-5.
+# The trip fuel and the plain numbers of a fresh run hold 1e-6. The position of the optimum gets
+# 1e-5, the smallest power of ten that passes on Windows (19 Dec 2026, fresh run against the
+# committed files). Largest relative differences: ceiling multiplier 1.3e-6 (starts 5 and 8, not
+# the best one), second-segment gradient 6.2e-7, nacelle clearance 5.9e-7, bypass ratio 5.1e-7.
+# The best start of the committed run (6) agrees at ~3e-8. The fresh run picks start 3, and the two
+# `best` blocks agree at 1.4e-8 (multiplier) and 1.1e-8 (bypass ratio).
+# See decisions/D-AH-20261219-1406-1-q2-rel-position.md.
 REL_VALUE = 1e-6
 REL_POSITION = 1e-5
 POSITION_KEYS = {"bpr", "thrust_toc_n", "outputs", "sensitivities", "clearance_at_best_m"}
@@ -65,14 +69,6 @@ def study():
     return module
 
 
-@pytest.fixture(scope="session")
-def optimum_dir(study, tmp_path_factory):
-    """One ``--only optimum`` run for the whole session, in a folder that does not exist yet."""
-    out = tmp_path_factory.mktemp("q2") / "new" / "folder"
-    study.main(["--out", str(out), "--only", "optimum"])
-    return out
-
-
 def _tree(path):
     def refuse(constant):
         raise AssertionError(f"{constant} is not JSON")
@@ -88,9 +84,9 @@ def _assert_png_150_dpi(path):
     assert struct.unpack(">I", png[start : start + 4])[0] == round(150 / 0.0254)
 
 
-def test_optimum_outputs(optimum_dir):
-    assert {path.name for path in optimum_dir.iterdir()} == OPTIMUM_FILES
-    tree = _tree(optimum_dir / "optimum.json")
+def test_optimum_outputs(all_dir):
+    assert {path.name for path in all_dir.iterdir()} >= OPTIMUM_FILES
+    tree = _tree(all_dir / "optimum.json")
     assert set(tree) == OPTIMUM_KEYS
     assert tree["commit"]
     assert len(tree["config_hash"]) == 64
@@ -105,7 +101,7 @@ def test_optimum_outputs(optimum_dir):
     assert tree["gain_vs_neo_required_points"] == pytest.approx(100.0 * (ratio - 1.0), abs=1e-9)
     assert tree["clearance_at_best_m"] == tree["best"]["outputs"]["nacelle_clearance_m"]
 
-    sweep = _tree(optimum_dir / "clearance_sweep.json")
+    sweep = _tree(all_dir / "clearance_sweep.json")
     assert set(sweep) == {"commit", "config_hash", "points", "envelope_checks"}
     assert len(sweep["points"]) == 13
     assert len(sweep["envelope_checks"]) >= 3
@@ -115,7 +111,7 @@ def test_optimum_outputs(optimum_dir):
     assert tree["clearance_kg_per_cm"] == pytest.approx(kg_per_cm, rel=1e-12)
     percent = 100.0 * kg_per_cm / first["trip_fuel_kg"]
     assert tree["clearance_points_per_cm"] == pytest.approx(percent, rel=1e-12)
-    _assert_png_150_dpi(optimum_dir / "clearance_value.png")
+    _assert_png_150_dpi(all_dir / "clearance_value.png")
 
 
 @pytest.mark.parametrize(
@@ -136,6 +132,7 @@ def test_gate_verdict(study, tmp_path, monkeypatch, capsys, failures, verdict):
     monkeypatch.setattr(study, "clearance_sweep", lambda *_, **__: short.starts)
     monkeypatch.setattr(study, "gate_g4_failures", lambda *_: failures)
     study.main(["--out", str(tmp_path), "--only", "optimum"])
+    assert {path.name for path in tmp_path.iterdir()} == OPTIMUM_FILES
     assert f"Gate G4: {verdict}\n" in capsys.readouterr().out
     tree = _tree(tmp_path / "optimum.json")
     assert (tree["gate_g4_met"], tree["gate_g4_failures"]) == (not failures, failures)
@@ -152,8 +149,8 @@ def base_run(study):
 
 @pytest.fixture(scope="session")
 def all_dir(study, tmp_path_factory):
-    """One default run (every part) for the whole session."""
-    out = tmp_path_factory.mktemp("q2_all")
+    """One default run (every part) for the whole session, in a folder that does not exist yet."""
+    out = tmp_path_factory.mktemp("q2_all") / "new" / "folder"
     study.main(["--out", str(out)])
     return out
 
