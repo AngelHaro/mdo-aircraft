@@ -340,6 +340,42 @@ def test_mda_failure_after_accepted_iterate() -> None:
     assert failing > 0.9
 
 
+class Nested(Discipline):
+    """Test discipline: ``a`` of :func:`failing_problem` at ``x``, solved by its own MDA."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._mda = GaussSeidel(failing_problem(Shifted("inner"), 0.5), max_iter=100)
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """Scalar ``x``."""
+        return (Variable("x", "1"),)
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """Scalar ``a``."""
+        return (Variable("a", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"a": ...}`` of the nested problem; its ``MDANotConverged`` propagates."""
+        return {"a": self._mda.solve(inputs).values["a"]}
+
+
+def test_nested_mda_failure_ends_run() -> None:
+    # The MDA that fails (x > 0.948) belongs to a problem inside a discipline: the run ends as in
+    # test_mda_failure_ends_run and counts its own disciplines, not "da" and "db" of the nested one.
+    problem = Problem([Nested(), Shifted()], [DesignVariable("x", 0.0, 1.5, 0.5)], Objective("f"))
+    result = MDF(problem, GaussSeidel(problem), DriverOptions(fd_step=1e-8)).run()
+    assert result.converged is False
+    assert result.message.startswith("MDANotConverged at {'x': 1.4")
+    assert result.x["x"] == 0.5
+    # x0 and one forward difference; the third call of Nested raises, before Shifted is called.
+    assert result.n_evaluations == {"Nested": 2, "Shifted": 2}
+    assert result.n_evaluations == {d.name: d.n_evaluations for d in problem.disciplines}
+    assert result.n_mda_iterations == 0  # no cycle in the outer problem
+
+
 def test_mda_failure_in_step_study() -> None:
     # The MDA converges at x0 = 0.85 but fails at the study point 0.85 + 0.1 * 1.5 = 1.0: the run
     # ends at x0, not converged, with no step.

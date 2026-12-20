@@ -25,10 +25,12 @@ documentation, technical report).
   reproduce the A320neo payload–range diagram and split the fuel gain into TSFC, nacelle drag and
   weight.
 - **Question 2, optimum BPR:** at fixed airframe and LEAP-1A26 technology, the bypass ratio and
-  the engine size (TOC thrust, a rubber engine) that minimise the trip fuel of the Lido JFK–DEN
-  mission are found under the CS-25 climb, take-off, thrust-ceiling and nacelle ground-clearance
-  constraints; the clearance multiplier says how much fuel each centimetre of landing gear is
-  worth (`docs/knowledge/spec/2.11-question2.md`, #35).
+  the engine size (TOC thrust, a rubber engine) that minimise the trip fuel averaged over the
+  stage-length distribution of the A320 class (Hornung, slide 35) are found under the CS-25 climb,
+  take-off, thrust-ceiling and nacelle ground-clearance constraints, with the ceiling required on
+  every flight up to 1 500 NM and the neo's design range kept; the clearance multiplier says how
+  much fuel each centimetre of landing gear is worth. JFK–DEN (#36) is a sensitivity
+  (`docs/knowledge/spec/2.11-question2.md`, #35, #105).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
   the A320 identity of §1.5 (same fuselage, tail, gear and airports), with MDF and IDF
   architectures and a fuel–time Pareto front.
@@ -412,8 +414,8 @@ $K_{neo}$ = 15 017 NM, +21 %).
 ### Studies
 **Purpose.** One folder per question; each produces its numbers and figures with one command.
 
-**Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q3_remodelled/`,
-`studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
+**Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q2_mission_mix/`,
+`studies/q3_remodelled/`, `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
 `q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}] [--stage {1,2,both}]`
 calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `prediction.json`,
@@ -426,10 +428,14 @@ writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 
 `mdo.aircraft.question2` and writes `optimum.json` (with the G4 verdict),
 `clearance_sweep.json`, `clearance_value.png`, `bpr_sweep.json`, `bpr_trade.png` and
 `sensitivities.json` (#36).
+`q2_mission_mix/run.py [--out DIR] [--only {optimum,bpr,sensitivities,all}] [--n-starts N]` calls
+`mdo.aircraft.question2_mix` on the mix of `stage_length_distribution.yaml` and writes
+`optimum.json` (with the G4 verdict), `clearance_sweep.json`, `bpr_sweep.json`,
+`sensitivities.json` and `bpr_trade.png` (#105).
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
-**Source and status.** Question 1 (#32, #33, #97) and question 2 (#36): built. The rest is new. Formulation in
+**Source and status.** Question 1 (#32, #33, #97) and question 2 (#36, #105): built. The rest is new. Formulation in
 primer Table 11.
 
 ### OpenMDAO check

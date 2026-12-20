@@ -84,16 +84,19 @@ Done when: gate G3. Depends on: S5. Touches: `studies/q1_validation/`.
 | #32 | step | Neo prediction without retuning: payload–range vs Airbus, $K$ ratio, OEW vs implied 45.08 t | #30 | G3 | [plans/32-neo-prediction.md](plans/32-neo-prediction.md) | done |
 | #33 | step | Decomposition of the gain (TSFC, nacelle drag, weight; one at a time and Breguet log split) with figures | #32 | G3 | [plans/33-gain-decomposition.md](plans/33-gain-decomposition.md) | done |
 | #97 | step | Question 1 stage 2: LEAP installed cruise TSFC fitted on the Lido flight plans, Airbus charts as validation | #33 | G3 | [plans/97-q1-stage2-leap-tsfc.md](plans/97-q1-stage2-leap-tsfc.md) | done |
+| #106 | step | Question 1 gain on the stage-length mix | #105 | G3 | plans/106-q1-weighted-gain.md | open |
 
 ## S7 · Question 2 (MVP) (#34)
 
-Done when: gate G4. Depends on: S6. Touches: `studies/q2_bpr/`.
+Done when: gate G4. Depends on: S6. Touches: `studies/q2_bpr/`, `studies/q2_mission_mix/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #35 | design (major) | Question 2 formulation: objective, design mission, fixed engine technology, $h_{min}$ sweep | #32 | G4 | [2.11-question2.md](docs/knowledge/spec/2.11-question2.md) | done |
 | #36 | step | Rubber-engine BPR optimum (BPR and TOC thrust, SLSQP multistart); active constraints, clearance multiplier (fuel per cm), $h_{min}$ sweep; figures | #35, #11 | G4 | [plans/36-q2-bpr-optimum.md](plans/36-q2-bpr-optimum.md) | done |
 | #37 | task | MVP review: read Q1 and Q2 results; go or change before question 3 | #33, #36 | G4 | [D-AH-20261219-0100-1](decisions/D-AH-20261219-0100-1-mvp-review-go.md) | done |
+| #104 | step | Tests of question 2: one study run per session, `REL_POSITION` kept at 1e-5 with its Windows measurement | #36 | G4 | [plans/104-q2-tests-chore.md](plans/104-q2-tests-chore.md) | done |
+| #105 | step | Question 2 on the stage-length mix: weighted trip fuel, ceiling on every flight up to 1 500 NM, design range kept; optimum, clearance and BPR sweeps, sensitivities, figure | #36 | G4 | [plans/105-q2-mission-mix.md](plans/105-q2-mission-mix.md) | done |
 
 ## S8 · Question 3: remodelled A320 (#38)
 
