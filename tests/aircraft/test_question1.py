@@ -6,6 +6,7 @@ are a measurement (``results/q1_validation/``) and are not asserted.
 """
 
 import itertools
+import json
 import math
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from mdo.aircraft import question1 as q1
 from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.mission import MissionDiscipline
+from mdo.aircraft.mission_set import MissionMix, MixMission
 from mdo.aircraft.model import ModelKnobs, build_aircraft, solve_aircraft
 from mdo.aircraft.propulsion.discipline import PropulsionDiscipline
 from mdo.aircraft.weights import CertificateWeights
@@ -561,3 +563,114 @@ def test_fit_cli_any_directory(tmp_path, monkeypatch, capsys):
     assert seen["reference_dir"] == REFERENCE_DIR
     assert load_knobs(CEO_YAML, neo_path=out).k_tsfc_leap == 0.97
     assert "k_tsfc_leap 0.9700000000" in capsys.readouterr().out
+
+
+# --- Gain on a mission mix (#106) ---
+
+STAGE2_JSON = REFERENCE_DIR.parents[1] / "results" / "q1_validation" / "decomposition_stage2.json"
+ABS_POINTS = 1e-5  # two runs on two platforms, trip fuels converged to 1e-8 (tests/studies)
+
+
+def _mix(*missions):
+    """Mix of (range in m, weight) with the JFK-DEN payload; its requirement missions are unused."""
+    return MissionMix(
+        missions=tuple(
+            MixMission(name=f"m{i}", range_m=range_m, payload_kg=DEN_PAYLOAD_KG, weight=weight)
+            for i, (range_m, weight) in enumerate(missions)
+        ),
+        requirement_payload_kg=math.nan,
+        requirement_range_m=math.nan,
+        design_payload_kg=math.nan,
+        design_range_m=math.nan,
+    )
+
+
+@pytest.fixture(scope="module")
+def stage2_knobs():
+    return load_knobs(CEO_YAML, neo_path=NEO_YAML)
+
+
+@pytest.fixture(scope="module")
+def stage2_decomposition(stage2_knobs):
+    """JFK-DEN by default, with the stage-2 knobs."""
+    return q1.decompose_gain(stage2_knobs, REFERENCE_DIR)
+
+
+@pytest.fixture(scope="module")
+def two_missions(stage2_knobs):
+    """Return the gain on a short flight and JFK-DEN, with unequal weights."""
+    mix = _mix((400.0 * 1852.0, 0.7), (DEN_RANGE_M, 0.3))
+    return q1.weighted_gain(mix, stage2_knobs, REFERENCE_DIR)
+
+
+def test_decompose_gain_mission_default(stage2_knobs, stage2_decomposition, two_missions):
+    """#106 P1: None is JFK-DEN, equal to the committed result of #97; another mission is used."""
+    committed = json.loads(STAGE2_JSON.read_text(encoding="utf-8"))
+    explicit = q1.decompose_gain(
+        stage2_knobs, REFERENCE_DIR, mission=q1.decomposition_mission(REFERENCE_DIR)
+    )
+    for result in (stage2_decomposition, explicit):
+        assert result.mission == q1.decomposition_mission(REFERENCE_DIR)
+        assert result.total_points == pytest.approx(committed["total_points"], abs=ABS_POINTS)
+        assert dict(result.shapley_points) == pytest.approx(
+            committed["shapley_points"], abs=ABS_POINTS
+        )
+    short = two_missions.by_mission[0]
+    assert short.mission == q1.Mission(payload_kg=DEN_PAYLOAD_KG, range_m=400.0 * 1852.0)
+    assert short.trip_fuel_kg["ceo"] < 0.5 * stage2_decomposition.trip_fuel_kg["ceo"]
+    # The Lido totals do not follow the mission.
+    assert dict(short.totals_by_route_points) == pytest.approx(
+        dict(stage2_decomposition.totals_by_route_points), abs=ABS_POINTS
+    )
+
+
+def test_weighted_gain_single_mission(stage2_knobs, stage2_decomposition):
+    """#106 P1: one mission of weight 1 gives its own decomposition (same run: round-off only)."""
+    weighted = q1.weighted_gain(_mix((DEN_RANGE_M, 1.0)), stage2_knobs, REFERENCE_DIR)
+    expected = stage2_decomposition
+    assert weighted.total_points == pytest.approx(expected.total_points, abs=1e-12)
+    assert dict(weighted.shapley_points) == pytest.approx(dict(expected.shapley_points), abs=1e-12)
+    assert weighted.nacelle_proportions_points == pytest.approx(
+        expected.nacelle_proportions_points, abs=1e-12
+    )
+    assert abs(weighted.closure_error_points) <= 1e-9
+
+
+def test_weighted_gain_closure(two_missions):
+    """#106 P1: the split closes, and is the mean of the splits by share of the ceo fuel."""
+    assert abs(two_missions.closure_error_points) <= 1e-9
+    terms = sum(two_missions.shapley_points.values()) + two_missions.nacelle_proportions_points
+    assert terms == pytest.approx(two_missions.total_points, abs=1e-9)
+    # Linearity (Shapley, 1953), by hand: a mission counts by its share of the weighted ceo fuel.
+    short, den = two_missions.by_mission
+    short_kg, den_kg = 0.7 * short.trip_fuel_kg["ceo"], 0.3 * den.trip_fuel_kg["ceo"]
+    share = short_kg / (short_kg + den_kg)
+    assert two_missions.trip_fuel_kg["ceo"] == pytest.approx(short_kg + den_kg, rel=1e-12)
+    assert two_missions.total_points == pytest.approx(
+        share * short.total_points + (1.0 - share) * den.total_points, abs=1e-9
+    )
+    for factor, points in two_missions.shapley_points.items():
+        by_share = share * short.shapley_points[factor] + (1.0 - share) * den.shapley_points[factor]
+        assert points == pytest.approx(by_share, abs=1e-9)
+    # A mean by departures instead of by fuel would be seen.
+    by_departures = 0.7 * short.total_points + 0.3 * den.total_points
+    assert two_missions.total_points != pytest.approx(by_departures, abs=1e-2)
+
+
+def test_weighted_gain_keys(two_missions):
+    """#106 P1: every table has the ceo, the neo, the full hybrid and the 8 subsets."""
+    subsets = {
+        "+".join(sorted(subset))
+        for size in range(4)
+        for subset in itertools.combinations(FACTOR_NAMES, size)
+    }
+    expected = {"ceo", "neo", "hybrid_all"} | subsets
+    assert len(expected) == 11
+    for table in (two_missions, *two_missions.by_mission):
+        assert set(table.trip_fuel_kg) == expected
+    assert set(two_missions.shapley_points) == set(FACTOR_NAMES)
+
+
+def test_weighted_gain_empty_mix(stage2_knobs):
+    with pytest.raises(ValueError, match="no missions"):
+        q1.weighted_gain(_mix(), stage2_knobs, REFERENCE_DIR)
