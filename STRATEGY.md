@@ -95,8 +95,8 @@ Done when: gate G4. Depends on: S6. Touches: `studies/q2_bpr/`, `studies/q2_miss
 | #35 | design (major) | Question 2 formulation: objective, design mission, fixed engine technology, $h_{min}$ sweep | #32 | G4 | [2.11-question2.md](docs/knowledge/spec/2.11-question2.md) | done |
 | #36 | step | Rubber-engine BPR optimum (BPR and TOC thrust, SLSQP multistart); active constraints, clearance multiplier (fuel per cm), $h_{min}$ sweep; figures | #35, #11 | G4 | [plans/36-q2-bpr-optimum.md](plans/36-q2-bpr-optimum.md) | done |
 | #37 | task | MVP review: read Q1 and Q2 results; go or change before question 3 | #33, #36 | G4 | [D-AH-20261219-0100-1](decisions/D-AH-20261219-0100-1-mvp-review-go.md) | done |
-| #104 | step | Tests of question 2: one study run per session, `REL_POSITION` kept at 1e-5 with its Windows measurement | none | G4 | [plans/104-q2-tests-chore.md](plans/104-q2-tests-chore.md) | in review (PR #109) |
-| #105 | step | Question 2 on the stage-length mix: weighted trip fuel, ceiling on every flight up to 1 500 NM, design range kept; optimum, clearance and BPR sweeps, sensitivities, figure | #104 | G4 | [plans/105-q2-mission-mix.md](plans/105-q2-mission-mix.md) | in review (PR #110) |
+| #104 | step | Tests of question 2: one study run per session, `REL_POSITION` kept at 1e-5 with its Windows measurement | none | G4 | [plans/104-q2-tests-chore.md](plans/104-q2-tests-chore.md) | done |
+| #105 | step | Question 2 on the stage-length mix: weighted trip fuel, ceiling on every flight up to 1 500 NM, design range kept; optimum, clearance and BPR sweeps, sensitivities, figure | #104 | G4 | [plans/105-q2-mission-mix.md](plans/105-q2-mission-mix.md) | done |
 
 ## S8 · Question 3: remodelled A320 (#38)
 

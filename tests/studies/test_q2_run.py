@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.slow  # repeats the whole study (CI job "studies")
+
 REPO_DIR = Path(__file__).resolve().parents[2]
 CLEARANCE = "nacelle_clearance_m:lower"
 COMMITTED_DIR = REPO_DIR / "results" / "q2_bpr"
