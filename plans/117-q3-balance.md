@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #117 · Branch: created by the queue
 Type: code
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 The balance constraints of question 3 (`docs/knowledge/spec/2.11-question3.md`, *Balance*): a new wing on
