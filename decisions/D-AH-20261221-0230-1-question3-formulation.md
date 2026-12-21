@@ -1,8 +1,8 @@
 # D-AH-20261221-0230-1 — Question 3 (#39): Korn's law, anchored weights and a balance constraint
 
-- **Decided by:** AH (options 1a–13a, design session of 21 Dec 2026); analysis by AH-agent. Two
-  details added by AH-agent after the answers, for AH to accept with the PR: the 0.5 % MAC tolerance
-  of the balance and dropping the landing C_L,max from the margin check.
+- **Decided by:** AH (options 1a–13a, design session of 21 Dec 2026); analysis by AH-agent. The 0.5 % MAC
+  tolerance of the balance, dropping the landing C_L,max from the margin check and the extra step that
+  builds the problem were proposed by AH-agent and accepted by AH.
 - **Step:** #39 (design)
 - **Problem:** which drag-divergence law, weight mode, reference and extra constraints make the
   optimum of question 3 defensible.

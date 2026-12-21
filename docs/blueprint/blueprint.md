@@ -666,7 +666,10 @@ of total effort (design, build and review), not a commitment.
 | #37 | tk | MVP review: read Q1 and Q2 results; go or change before question 3 | #33, #36 | G4 | 1 |
 | | | **S8 Question 3: remodelled A320** | | | |
 | #39 | dt M | Question 3 formulation: final bounds, remodelled mode, $t_{bloque}\le t_{ref}$, DoE plan | #37 | G5 | 1.5 |
-| #40 | st | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #39 | G5 | 3 |
+| #116 | st | Question 3 problem: Korn's law, anchored weights, mission set with the wing free | #39 | G5 | 3 |
+| #117 | st | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | 2 |
+| #118 | st | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | 2 |
+| #40 | st | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #118 | G5 | 3 |
 | #41 | st | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | 2 |
 | #42 | st | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | 3 |
 | | | **S9 OpenMDAO check** | | | |
@@ -699,8 +702,7 @@ Freeze: from G4, `config/calibration/` and the airframe parameters only change t
 - **G1 to G2 (23 Dec):** #22 and #24 in parallel with #23; then #25 → #26; #28 while #26 is built;
   #29 → #30.
 - **G2 to G4 (31 Dec):** #32 → #33 and #35 in parallel → #36 → #37.
-- **G4 to G6 (17 Jan):** #39 → question-3 problem → balance → margin check → #40 → (#41, #42) → #44
-  and #46 as checks of the final results; then #47, #48 → #49 → #50.
+- **G4 to G6 (17 Jan):** #39 → #116 → #117 → #118 → #40 → (#41, #42) → #44 and #46 as checks of the final results; then #47, #48 → #49 → #50.
 
 Implementations with many design choices (their design task comes first): S1 (#8), S3 (#19),
 S5 (#28), S7 (#35), S8 (#39).
