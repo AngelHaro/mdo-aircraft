@@ -1,0 +1,23 @@
+airbus_1998:
+  source: "Airbus, Getting to Grips with the Cost Index, Issue II, May 1998 (STL 945.2369/98)"
+  url: https://ansperformance.eu/library/airbus-cost-index.pdf
+  # Fig. 27, p. 41: A320/CFM56, FL350. Read by eye, +/- 0.001 in Mach.
+  econ_mach:
+    altitude_m: 10668.0
+    gross_weight_kg: [60000, 65000, 70000]
+    cost_index_kg_per_min: [0, 20, 40, 60, 100]
+    mach:  # one row per cost index, one column per weight
+      - [0.750, 0.761, 0.770]
+      - [0.774, 0.778, 0.781]
+      - [0.783, 0.784, 0.785]
+      - [0.795, 0.794, 0.793]
+      - [0.800, 0.800, 0.800]
+  # Table 2, p. 11: A320 family; rows fuel <0.7, 0.7-0.9, >0.9 US$/USG; columns time cost <10, 10-15, >15 US$/min.
+  cost_index_table_kg_per_min: [[40, 60, 80], [30, 45, 60], [25, 40, 50]]
+beacon_2021:
+  source: "BEACON D3.2, Industry briefing on updates to the European cost of delay, SESAR JU, grant 893100, 2021"
+  url: https://www.beacon-sesar.eu/wp-content/uploads/2022/10/893100-BEACON-D3.2-Industry-briefing-on-updates-to-the-European-cost-of-delay-V.01.01.00-1.pdf
+  # A320, 2019 provisional; low, base, high scenario. Passenger costs of delay are not included.
+  crew_eur_per_min: [0.0, 8.6, 18.2]         # Table 8, p. 16
+  maintenance_eur_per_min: [2.2, 4.8, 7.4]   # Table 22, p. 39, en route
+  fuel_eur_per_kg: [0.5, 0.6, 0.7]           # Table 4, p. 13

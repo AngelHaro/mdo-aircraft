@@ -10,22 +10,25 @@ multiplicadores*: df*/dc = -lambda), so it gives the cost index of each point. C
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import math
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from mdo.aircraft.mission_set import MissionMix
-from mdo.aircraft.model import ModelKnobs, RemodelSettings
+from mdo.aircraft.mission_set import MissionMix, MissionSet
+from mdo.aircraft.model import DESIGN_VARIABLES, ModelKnobs, RemodelSettings
 from mdo.aircraft.question3 import (
     _ALTITUDE,
     _MDA_MAX_ITER,
     _MDA_TOL,
     ENGINE_VARIABLES,
+    EXTRA_OUTPUTS,
     NEAR_TROPOPAUSE_M,
     Q3_VARIABLES,
     Q3Point,
     _point,
+    _thrust_bounds_n,
     best_q3,
     question3_problem,
     tropopause_optimum,
@@ -49,6 +52,9 @@ SLOPE_FACTORS: tuple[float, ...] = (0.985, 1.000, 1.015)
 SLOPE_HALF_STEP: float = 5e-4
 """Half step, in time factor, of the central difference of that check."""
 
+MACH_HALF_STEP: float = 1e-4
+"""Half step in cruise Mach of the central difference of :func:`mach_cost_index`."""
+
 OPERATION_VARIABLES: tuple[str, ...] = ("mach_cruise", _ALTITUDE)
 """The variables an operator chooses on a given aircraft."""
 
@@ -56,6 +62,8 @@ _TIME = "block_time_s"
 _TIME_ROW = f"{_TIME}:upper"
 _FD_STEP = 1e-6  # fraction of each range, step spec #42
 _S_PER_MIN = 60.0
+_ECON_MDA_TOL = 1e-10  # relative, below the fuel difference of MACH_HALF_STEP (about 1e-4)
+_ECON_MDA_MAX_ITER = 200
 
 
 @dataclass(frozen=True)
@@ -367,3 +375,132 @@ def reference_front(
         The MDA fails at the neo.
     """
     return pareto_front(reference_problem(knobs, mix, settings, reference_dir), mix, factors)
+
+
+def mach_cost_index(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    machs: Sequence[float],
+    altitude_cruise_m: float = 10668.0,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> tuple[float, ...]:
+    """Return the cost index, kg/min, at which the reference aircraft flies each Mach.
+
+    -d(weighted trip fuel) / d(mean block time) of the aircraft of :func:`engine_only_design` by
+    central difference (Mach +/- :data:`MACH_HALF_STEP`) at a fixed altitude, with the analysis
+    alone and no constraint: the ECON Mach of Airbus, *Getting to Grips with the Cost Index*
+    (1998), Fig. 27, minimises fuel + cost index x time at a flight level.
+
+    Parameters
+    ----------
+    knobs, mix, settings, reference_dir
+        As :func:`reference_front`.
+    machs : Sequence[float]
+        Cruise Mach numbers.
+    altitude_cruise_m : float
+        Pressure altitude, m; FL350 by default.
+
+    Returns
+    -------
+    tuple[float, ...]
+        In the order of ``machs``.
+
+    Raises
+    ------
+    ValueError
+        The engine-only optimum does not converge.
+    MDANotConverged
+        The analysis fails at the neo or at a Mach.
+    """
+    design = engine_only_design(knobs, mix, settings, reference_dir)
+    aircraft = MissionSet(
+        mix,
+        knobs,
+        _thrust_bounds_n(reference_dir),
+        reference_dir,
+        inner_tol=_ECON_MDA_TOL,
+        inner_max_iter=_ECON_MDA_MAX_ITER,
+        mode="anchored",
+        design_variables=DESIGN_VARIABLES,
+        settings=settings,
+        extra_outputs=EXTRA_OUTPUTS,
+    )
+
+    def fuel_and_time(mach: float) -> tuple[float, float]:
+        values = aircraft.evaluate({**design, _ALTITUDE: altitude_cruise_m, "mach_cruise": mach})
+        return (
+            float(values["weighted_trip_fuel_kg"]),
+            mean_time_min(mix, float(values[_TIME])),
+        )
+
+    indices = []
+    for mach in machs:
+        slow_kg, slow_min = fuel_and_time(mach - MACH_HALF_STEP)
+        fast_kg, fast_min = fuel_and_time(mach + MACH_HALF_STEP)
+        indices.append((fast_kg - slow_kg) / (slow_min - fast_min))
+    return tuple(indices)
+
+
+def operating_point(
+    front: Sequence[FrontPoint], cost_index_kg_per_min: float
+) -> dict[str, float] | None:
+    """Return the point of a front an airline with that cost index chooses.
+
+    Linear in the cost index between the first two neighbours that hold it.
+
+    Parameters
+    ----------
+    front : Sequence[FrontPoint]
+        By increasing time.
+    cost_index_kg_per_min : float
+        Cost of time over cost of fuel, kg/min.
+
+    Returns
+    -------
+    dict[str, float] or None
+        ``time_factor``, ``mean_time_min``, ``weighted_trip_fuel_kg`` and ``mach_cruise``; None
+        outside the cost indices of the front.
+    """
+
+    def reported(p: FrontPoint) -> dict[str, float]:
+        return {
+            "time_factor": p.time_factor,
+            "mean_time_min": p.mean_time_min,
+            "weighted_trip_fuel_kg": p.point.weighted_trip_fuel_kg,
+            "mach_cruise": p.point.design["mach_cruise"],
+        }
+
+    for first, second in itertools.pairwise(front):
+        a, b = first.cost_index_kg_per_min, second.cost_index_kg_per_min
+        if not min(a, b) <= cost_index_kg_per_min <= max(a, b):
+            continue
+        share = 0.0 if a == b else (cost_index_kg_per_min - a) / (b - a)
+        after = reported(second)
+        return {
+            name: (1.0 - share) * v + share * after[name] for name, v in reported(first).items()
+        }
+    return None
+
+
+def airline_cost_index(costs: Mapping[str, Sequence[float]]) -> dict[str, float]:
+    """Return the lowest, base and highest cost index of an airline, kg/min.
+
+    (crew + maintenance) / fuel price. Lowest: the low cost of time with the high fuel price;
+    highest: the opposite.
+
+    Parameters
+    ----------
+    costs : Mapping[str, Sequence[float]]
+        ``crew_eur_per_min``, ``maintenance_eur_per_min`` and ``fuel_eur_per_kg``, each its low,
+        base and high value (``beacon_2021`` of ``studies/q3_pareto/airline_cost_index.yaml``).
+
+    Returns
+    -------
+    dict[str, float]
+        ``low``, ``base`` and ``high``.
+    """
+    pairs = zip(costs["crew_eur_per_min"], costs["maintenance_eur_per_min"], strict=True)
+    low, base, high = (crew + maintenance for crew, maintenance in pairs)
+    cheap, middle, dear = costs["fuel_eur_per_kg"]
+    return {"low": low / dear, "base": base / middle, "high": high / cheap}

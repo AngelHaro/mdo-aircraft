@@ -316,3 +316,4 @@ Pre-approved: packages: pymoo (extra `[moo]` of `pyproject.toml`); downloads: no
 ## Progress
 - P1: done
 - P2: done
+- P3: done

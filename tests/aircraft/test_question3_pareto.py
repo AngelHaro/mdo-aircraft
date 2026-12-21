@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 import pytest
+import yaml
 
 from mdo.aircraft import question3
 from mdo.aircraft import question3_pareto as pareto
@@ -166,3 +167,48 @@ def test_reference_front(knobs, mix, settings):
     for name in fixed:
         assert len({point.point.design[name] for point in front}) == 1, name
     assert front[1].point.design["mach_cruise"] == pytest.approx(0.78, abs=1e-3)
+
+
+def _front_point(factor, fuel_kg, cost_index, converged=True, kkt=0.0):
+    design = {"mach_cruise": 0.78 / factor}
+    point = question3.Q3Point(design, fuel_kg, converged, kkt, (), {}, "")
+    return pareto.FrontPoint(factor, 90.0 * factor, point, cost_index)
+
+
+def test_operating_point():
+    """By hand: a quarter of the way from 40 to 20 kg/min; None outside the front."""
+    front = [
+        _front_point(0.98, 3300.0, 40.0),
+        _front_point(1.00, 3260.0, 20.0),
+        _front_point(1.02, 3240.0, 10.0),
+    ]
+    point = pareto.operating_point(front, 35.0)
+    assert point["time_factor"] == pytest.approx(0.985, rel=1e-12)
+    assert point["mean_time_min"] == pytest.approx(88.65, rel=1e-12)
+    assert point["weighted_trip_fuel_kg"] == pytest.approx(3290.0, rel=1e-12)
+    assert point["mach_cruise"] == pytest.approx(0.75 * 0.78 / 0.98 + 0.25 * 0.78, rel=1e-12)
+    assert pareto.operating_point(front, 10.0)["time_factor"] == pytest.approx(1.02, rel=1e-12)
+    assert pareto.operating_point(front, 40.0)["time_factor"] == pytest.approx(0.98, rel=1e-12)
+    assert pareto.operating_point(front, 40.1) is None
+    assert pareto.operating_point(front, 9.9) is None
+    assert pareto.operating_point([], 20.0) is None
+
+
+def test_airline_cost_index():
+    """From the data file, by hand: 2.2 / 0.7, 13.4 / 0.6 and 25.6 / 0.5 kg/min."""
+    path = CONFIG_DIR.parent / "studies" / "q3_pareto" / "airline_cost_index.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    index = pareto.airline_cost_index(data["beacon_2021"])
+    assert index == pytest.approx({"low": 3.1, "base": 22.3, "high": 51.2}, abs=0.05)
+    econ = data["airbus_1998"]["econ_mach"]
+    assert len(econ["mach"]) == len(econ["cost_index_kg_per_min"])
+    assert all(len(row) == len(econ["gross_weight_kg"]) for row in econ["mach"])
+
+
+@pytest.mark.slow
+def test_mach_cost_index(knobs, mix, settings):
+    """The prototype at FL350: faster costs more fuel per minute saved."""
+    index = pareto.mach_cost_index(
+        knobs, mix, settings, (0.775, 0.790), reference_dir=REFERENCE_DIR
+    )
+    assert index == pytest.approx((18.604, 34.425), rel=REL_PROTOTYPE_COST_INDEX)

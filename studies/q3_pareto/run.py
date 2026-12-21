@@ -27,17 +27,22 @@ from mdo.aircraft.question3_pareto import (
     SLOPE_FACTORS,
     TIME_FACTORS,
     FrontPoint,
+    airline_cost_index,
     front_slopes,
+    mach_cost_index,
     mean_time_min,
+    operating_point,
     pareto_front,
     reference_problem,
 )
+from mdo.common.data import _UniqueKeyLoader
 from mdo.common.provenance import config_hash, git_commit
 from mdo.core.problem import Problem
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 STUDY_FILE = Path(__file__).with_name("study.yaml")
 FIGURE_DPI = 150
+NEO_MACH = 0.78  # cruise Mach of the neo, 2.11-question3.md
 
 
 def _plain(value: Any) -> Any:
@@ -111,10 +116,73 @@ def redesign_gain(
     }
 
 
+def airline_tree(
+    data: Mapping[str, Any],
+    front: Sequence[FrontPoint],
+    reference: Sequence[FrontPoint],
+    machs: Sequence[float],
+    model_kg_per_min: Sequence[float],
+    neo_mach_kg_per_min: float,
+) -> dict[str, Any]:
+    """Return the block ``airline``: the published data against the model and the fronts."""
+    scenarios = airline_cost_index(data["beacon_2021"])
+    return {
+        "data": data,
+        "cost_index_kg_per_min": scenarios,
+        "mach_cost_index": {"mach": machs, "cost_index_kg_per_min": model_kg_per_min},
+        "reference_at_neo_mach_kg_per_min": neo_mach_kg_per_min,
+        "operating_points": {
+            label: {name: operating_point(points, value) for name, value in scenarios.items()}
+            for label, points in (("front", front), ("reference", reference))
+        },
+    }
+
+
+def plot_cost_index(airline: Mapping[str, Any], path: Path) -> None:
+    """Cost index against cruise Mach at FL350: the model, Airbus 1998 and the airline base."""
+    econ = airline["data"]["airbus_1998"]["econ_mach"]
+    weights_t = [weight / 1000.0 for weight in econ["gross_weight_kg"]]
+    lightest, middle, heaviest = zip(*econ["mach"], strict=True)
+    model = airline["mach_cost_index"]
+    figure = Figure(figsize=(8.0, 5.5), layout="constrained")
+    axes = figure.subplots()
+    axes.fill_betweenx(
+        econ["cost_index_kg_per_min"],
+        lightest,
+        heaviest,
+        color="tab:gray",
+        alpha=0.35,
+        label=f"Airbus 1998, A320 with CFM56, {weights_t[0]:.0f} to {weights_t[-1]:.0f} t",
+    )
+    axes.plot(
+        middle, econ["cost_index_kg_per_min"], color="tab:gray", label=f"{weights_t[1]:.0f} t"
+    )
+    axes.plot(
+        model["mach"],
+        model["cost_index_kg_per_min"],
+        "o-",
+        color="tab:orange",
+        label="Model, neo with its engine re-optimised",
+    )
+    base = airline["cost_index_kg_per_min"]["base"]
+    axes.axhline(
+        base, color="tab:green", ls="--", label=f"Airline base, {base:.1f} kg/min (BEACON 2021)"
+    )
+    axes.set(
+        xlabel="Cruise Mach at FL350",
+        ylabel="Cost index (kg/min)",
+        title="Speed an airline chooses for its cost of time",
+    )
+    axes.grid(alpha=0.3)
+    axes.legend()
+    figure.savefig(path, dpi=FIGURE_DPI)
+
+
 def plot_front(
     front: Sequence[FrontPoint],
     reference: Sequence[FrontPoint],
     neo: Mapping[str, float],
+    airline: Mapping[str, Any] | None,
     path: Path,
 ) -> None:
     """Weighted trip fuel against mean block time, with the cost index of each point."""
@@ -145,6 +213,16 @@ def plot_front(
         label="Neo with its engine re-optimised, flown at other speeds",
     )
     axes.plot(neo["mean_time_min"], neo["weighted_trip_fuel_kg"], "k*", ms=12, label="Neo as built")
+    if airline is not None:
+        points = [p["base"] for p in airline["operating_points"].values() if p["base"] is not None]
+        axes.plot(
+            [p["mean_time_min"] for p in points],
+            [p["weighted_trip_fuel_kg"] for p in points],
+            "D",
+            ms=9,
+            color="tab:green",
+            label=f"Airline base, {airline['cost_index_kg_per_min']['base']:.1f} kg/min",
+        )
     axes.set(
         xlabel="Mean block time over the departures (min)",
         ylabel="Weighted trip fuel (kg)",
@@ -172,6 +250,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         calibration,
         neo_calibration,
         *(REPO_DIR / study["question3_dir"]).glob("*.yaml"),
+        REPO_DIR / study["airline_data"],
     ]
     provenance = {
         "commit": git_commit(REPO_DIR),  # before anything is written
@@ -194,6 +273,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     front: tuple[FrontPoint, ...] = ()
     reference: tuple[FrontPoint, ...] = ()
     envelope: dict[float, dict[str, float]] | None = None
+    airline: dict[str, Any] | None = None
     workers = min(study["workers"], os.cpu_count() or 1)
     with ProcessPoolExecutor(workers) as executor:
         if arguments.only in ("front", "all"):
@@ -209,6 +289,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             operated = reference_problem(knobs, mix, settings, reference_dir)
             reference = solve_front(executor, operated, mix)
             _print_front("reference", reference)
+            data = yaml.load(
+                (REPO_DIR / study["airline_data"]).read_text(encoding="utf-8"),
+                Loader=_UniqueKeyLoader,  # a safe loader that refuses a repeated key
+            )
+            altitude_m = data["airbus_1998"]["econ_mach"]["altitude_m"]
+            machs = (*study["machs"], NEO_MACH)
+            *model, at_neo = mach_cost_index(knobs, mix, settings, machs, altitude_m, reference_dir)
+            airline = airline_tree(data, front, reference, study["machs"], model, at_neo)
+            plot_cost_index(airline, out / outputs["cost_index_figure"])
     print(f"fronts: {time.perf_counter() - start:.1f} s", flush=True)
     tree = {
         "neo": neo,
@@ -216,9 +305,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         "reference": reference or None,
         "redesign_gain": redesign_gain(front, reference) if front and reference else None,
         "envelope": envelope,
+        "airline": airline,
     }
     _write_json(provenance | tree, out / outputs["front"])
-    plot_front(front, reference, neo, out / outputs["front_figure"])
+    plot_front(front, reference, neo, airline, out / outputs["front_figure"])
 
 
 if __name__ == "__main__":
