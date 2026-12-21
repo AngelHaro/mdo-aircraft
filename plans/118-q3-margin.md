@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #118 · Branch: created by the queue
 Type: measurement
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 Before the DoE and the final optimum (#40), solve question 3 with the uncertain parameters of the model
