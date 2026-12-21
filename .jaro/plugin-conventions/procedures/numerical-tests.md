@@ -27,7 +27,7 @@ Done when: every numerical test names where its expected value comes from, why i
 
 12. **Tie-breaks.** A selection of the best of N candidates (starts, seeds, configurations) defines its tie-break: candidates within the tolerance tie, and the tie goes to the one that is best on a named quality criterion.
     - `best = min((c for c in cands if c.obj <= best_obj + tol), key=lambda c: c.constraint_violation)`
-13. **Reproducibility across platforms.** A reproducibility tolerance is sized from the run-to-run noise on every platform that runs the test (local OS and CI), and separates robust quantities (an objective value) from sensitive ones (the location of a flat optimum, iteration counts).
+13. **Reproducibility across platforms.** A reproducibility tolerance is sized from the run-to-run noise on every platform that runs the test (local OS and CI), and separates robust quantities (an objective value) from sensitive ones (the location of a flat optimum, iteration counts). It is set or tightened only with measurements on all of them; with one platform measured it keeps the spec's value or the earlier pattern's, and the other platform's verdict comes from the CI.
     - `assert obj_ci == pytest.approx(obj_local, rel=1e-6)  # objective; argmin checked by its objective, not by position`
 14. **Premises in the step's configuration.** A premise is checked with the configuration the step will run (calibrated parameters, the defaults it changes), not with the default one.
 

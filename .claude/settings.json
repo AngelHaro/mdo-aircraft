@@ -39,12 +39,24 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep",
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob|Task|Agent",
         "hooks": [
           {
             "type": "command",
             "command": "\"${JARO_PYTHON:-python3}\" \"$CLAUDE_PROJECT_DIR/.jaro/bin/gates.py\" 2>/dev/null || echo '{}'",
             "timeout": 20
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Task|Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${JARO_PYTHON:-python3}\" \"$CLAUDE_PROJECT_DIR/.jaro/bin/activity.py\" post 2>/dev/null || echo '{}'",
+            "timeout": 10
           }
         ]
       }

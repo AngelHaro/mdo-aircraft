@@ -125,10 +125,14 @@ def collect(name: str, root: Path, ci: bool = True) -> list[dict]:
                 if m:
                     kind = m.group(1)
                     break
+            form = (
+                root / ".jaro" / "runs" / str(it["number"]) / "block_questions.json"
+            ).exists()
             items.append({
                 "kind": "decision",
                 "text": f"#{it['number']} {it['title']} — bloqueado ({kind})",
-                "action": f"contesta en {it.get('url') or '#' + str(it['number'])}",
+                "action": (f"escribe `jaro {name}`: te lo pregunta allí (o contesta en el issue)"
+                           if form else f"contesta en {it.get('url') or '#' + str(it['number'])}"),
             })  # fmt: skip
         prs = gh.pr_list(state="open")
         labels = {p["number"]: gh.issue_view(p["number"])["labels"] for p in prs}

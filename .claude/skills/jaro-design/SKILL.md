@@ -37,7 +37,7 @@ Precision targets: everything in METHOD §3 (the builder will not explore, so th
 - Long reference material (framework or tool quirks, external API notes) goes in *Interfaces* once, as bullets, not repeated in *Decisions* or *Plan steps*.
 
 ## 4. Check
-Read the spec against `.jaro/plugin-conventions/procedures/writing-for-agents.md`. Run the checklist of METHOD.md §4 yourself and show Ángel the full step spec (in a code block) with any item that still fails. Iterate until it passes or Ángel accepts a gap explicitly (then it is written as a decision or `Free:`).
+Read the spec against `.jaro/plugin-conventions/procedures/writing-for-agents.md`. Run the checklist of METHOD.md §4 yourself and show Ángel the full step spec (in a code block) with any item that still fails. Iterate until it passes or Ángel accepts a gap explicitly (then it is written as a decision or `Free:`). What can be checked by running it is run now, read-only, when the repository is at hand: a file the spec dictates verbatim (a config or data block) goes through the project's own loader or schema test from a temporary copy, and a new file in a folder that feeds a hash or provenance field of committed results is named as a decision (their hash changes).
 
 ## 5. File it
 When Ángel approves ("crea el step", "mételo en la cola"), follow the **new-step** skill (`/jaro-new-step`, or `jaro-new-step` in synced repos) with the approved spec. Do not commit anything to main.

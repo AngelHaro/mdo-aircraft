@@ -20,6 +20,7 @@
       jaro merge <PR> [proyecto]   merge a chain of stacked PRs in order (1.5, merge_chain.py)
       jaro redo <N> "<nota>" [proyecto]   redo a step with a note (1.5, redo.py)
       jaro doctor [--fix]     health of this environment and of each project (1.5, doctor.py)
+      jaro help [command]     the manual of these commands (1.6, manual.py)
 
 The registry and the chain live in ~/.jaro/ (JARO_HOME overrides it), outside every repository.
 """
@@ -287,6 +288,73 @@ def work_root(root: Path) -> Path:
     return Path(res["path"])
 
 
+def prelaunch(root: Path, quiet: bool = False) -> list[str]:
+    """1.6 (X1–X4): what `jaro` does by itself before the queue session, so Ángel does not have to
+    remember it. Each part is best effort and silent when there is nothing to say:
+    - the hub (Remote Control servers) of this environment, once it was started here once;
+    - what waits for him in this project (`jaro inbox`), shown before the preflight;
+    - the doctor's red lines (only red);
+    - housekeeping: PRs stacked on a merged branch back to `main`, queue labels of steps closed
+      with their PR merged, and a queue worktree left behind when nothing would be lost."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    if os.environ.get("JARO_NO_PRELAUNCH"):
+        return []
+    name = name_of(root)
+    out: list[str] = []
+
+    def part(fn):
+        try:
+            fn()
+        except Exception:  # noqa: BLE001, S110 - never stops the launch
+            pass
+
+    def hub_part():
+        import hub
+
+        if not any(f.name != "settings.json" for f in hub.hub_dir().glob("*.json")):
+            return  # never started here: the one-time Remote Control acceptance comes first
+        res = hub.start([])["hub"]
+        started = [k for k, v in res.items() if str(v).startswith("started")]
+        if started:
+            out.append("Hub: control remoto en marcha para " + ", ".join(started))
+
+    def inbox_part():
+        import inbox
+
+        items = [{**i, "project": name} for i in inbox.collect(name, root)]
+        if items:
+            out.append("Te espera:\n" + inbox.render(items))
+
+    def doctor_part():
+        import doctor
+
+        red = [r for r in doctor.env_checks() + doctor.project_checks(name, root)
+               if r["level"] == doctor.RED]  # fmt: skip
+        out.extend(f"Doctor: {r['name']}: {r['detail']}" for r in red)
+
+    def cleanup_part():
+        import inbox
+        import queue_state
+        import worktree
+
+        with inbox.in_project(root):
+            moved = queue_state.retarget(root).get("retargeted") or []
+            queue_state.closed_queued(root)  # cleans the labels of steps merged by hand
+        if moved:
+            out.append(
+                "PRs movidos a main tras un merge: " + ", ".join(f"#{n}" for n in moved)
+            )
+        if worktree.left_behind(root, name):
+            worktree.remove(root, name, force=False)
+
+    for fn in (hub_part, cleanup_part, doctor_part, inbox_part):
+        part(fn)
+    if not quiet:
+        for line in out:
+            print(f"jaro: {line}")
+    return out
+
+
 def _queue_session(root: Path, text: str) -> int:
     """The interactive queue session (Sonnet) in `root`.
     1.2 (I2): no longer in don't-ask mode, which denies AskUserQuestion even with an allow rule
@@ -306,6 +374,7 @@ def _queue_session(root: Path, text: str) -> int:
         *LEAN_FLAGS,
         f"/jaro:queue {text}".strip(),
     ]
+    prelaunch(root)
     root = work_root(root)
     return subprocess.call(cmd, cwd=root, env=_claude_env(root))
 
@@ -342,6 +411,8 @@ def plan(args: list[str]) -> dict:
         }
     if args[:1] == ["hub"]:
         return {"mode": "hub", "args": args[1:]}
+    if args[:1] in (["help"], ["--help"], ["-h"]):  # 1.6 (M1)
+        return {"mode": "help", "args": args[1:]}
     after = ""
     if "--after" in args:  # 1.3 (J4): `jaro b --after a`
         i = args.index("--after")
@@ -488,6 +559,10 @@ def launch(args: list[str]) -> int:
         import hub
 
         return hub.main(p["args"] or ["status"])
+    if p["mode"] == "help":
+        import manual
+
+        return manual.main(p["args"])
     if p["mode"] == "error":
         print(f"jaro: {p['error']}")
         return 1

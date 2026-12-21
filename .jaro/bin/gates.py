@@ -68,7 +68,9 @@ def decide(event: dict, root: Path | None = None) -> dict:
     tin = event.get("tool_input") or {}
 
     if tool == "Bash":
-        reason = check_bash(tin.get("command", ""), cfg, run_state)
+        reason = check_bash(tin.get("command", ""), cfg, run_state) or check_foreground(
+            tin, root, cfg, run_state
+        )
     elif tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         reason = check_write(
             tin.get("file_path") or tin.get("notebook_path") or "", root, cfg, run_state
@@ -91,6 +93,74 @@ def decide(event: dict, root: Path | None = None) -> dict:
 
 
 # --------------------------------------------------------------------------- #
+# 1.6 (T4): nothing long in the foreground while a step runs. A wait longer than the 5-minute prompt
+# cache makes the next turn write the whole context again, and a command past the Bash time limit is
+# cut and tried again with the same result (62 % of a pilot step's builder cost was such waits).
+WRAPPED = ("long_run.py", "checks.py", "review_bundle.py", "step_commit.py", "bg.py")
+PYTEST_RE = re.compile(r"(?:^|[\s/\\])(?:py\.test|pytest)(?:\s|$)|-m\s+pytest\b")
+
+
+def _whole_suite(command: str, cfg: dict) -> bool:
+    """A pytest call that selects no test file, test id or marker: the project's whole suite."""
+    if not PYTEST_RE.search(command):
+        return False
+    test_cmd = " ".join(str((cfg.get("commands") or {}).get("test") or "").split())
+    if test_cmd and " ".join(command.split()) == test_cmd:
+        return True
+    after = re.split(r"pytest", command, maxsplit=1)[-1]
+    words = [w for w in shlex.split(after, posix=True) if w] if after.strip() else []
+    selecting = [
+        w for w in words
+        if not w.startswith("-") and (w.endswith(".py") or "::" in w or "/" in w or "\\" in w)
+    ]  # fmt: skip
+    return not selecting and "-m" not in words and "-k" not in words
+
+
+def check_foreground(
+    tin: dict, root: Path, cfg: dict, run_state: dict | None
+) -> str | None:
+    if not run_state or tin.get("run_in_background"):
+        return None
+    command = tin.get("command") or ""
+    if any(w in command for w in WRAPPED):
+        return None
+    n = run_state.get("issue") or "<N>"
+    limit_min = float((cfg.get("checks") or {}).get("background_min", 3.5))
+    how = (
+        f"run it detached: `PY .jaro/bin/long_run.py start --issue {n} --name <name> "
+        f"--expected-min <minutes> -- <command>`, then `PY .jaro/bin/long_run.py wait --issue {n} "
+        "--name <name>` (it returns every ≤ 4 min); the project's checks go through "
+        "`PY .jaro/bin/checks.py` (targeted) or `--full`."
+    )
+    try:
+        from activity import known
+
+        seen = known(root, command)
+    except Exception:  # noqa: BLE001 - no record: judged by its form only
+        seen = {}
+    if seen.get("timed_out"):
+        return (
+            "This exact command hit the Bash time limit before: a time-out is not a code failure "
+            "and it would only be cut again. " + how
+        )
+    if float(seen.get("s") or 0) > 60 * limit_min:
+        return f"This exact command took {seen['s'] / 60:.0f} min before, past the prompt cache: {how}"
+    try:
+        from checks import slow_registered
+
+        slow = slow_registered(root)
+    except Exception:  # noqa: BLE001
+        slow = False
+    if slow and _whole_suite(command, cfg):
+        return (
+            "The whole test suite in the foreground runs the `slow` tests too. "
+            "Use `PY .jaro/bin/checks.py` (targeted) or `PY .jaro/bin/checks.py --full` (it leaves "
+            "the slow tests to the CI when the CI runs them, reuses a green run of the same tree "
+            "and goes to the background when long); a specific test file or id is fine here."
+        )
+    return None
+
+
 SEPARATORS = {";", "&", "&&", "|", "||", "\n", "|&", ";;"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 WRAPPERS = {"env", "command", "exec", "nohup", "time", "sudo", "nice", "xargs"}
@@ -475,6 +545,12 @@ def main() -> None:
     except json.JSONDecodeError:
         print("{}")
         return
+    try:  # 1.6 (V1): what the step is doing now, for the pulses and `jaro status`
+        from activity import record_pre
+
+        record_pre(event)
+    except Exception:  # noqa: BLE001, S110 - the record never stops the guard
+        pass
     try:
         print(json.dumps(decide(event)))
     except Exception as exc:  # noqa: BLE001 - never break the session because of the guard itself

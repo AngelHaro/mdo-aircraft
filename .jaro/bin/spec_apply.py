@@ -49,7 +49,7 @@ class PatchError(ValueError):
     pass
 
 
-HEADER_FIELDS = ("Blocked by", "Touches", "Needs", "Done when", "Runs if")
+HEADER_FIELDS = ("Blocked by", "After", "Touches", "Needs", "Done when", "Runs if")
 LIST_FIELDS = ("Blocked by", "Touches", "Needs")
 BLOCKED_VALUE = re.compile(r"^(none|#\d+(\s*,\s*#\d+)*)$", re.IGNORECASE)
 
@@ -100,7 +100,7 @@ def _header_patch(head: str, spec: str, patch: dict) -> tuple[str, str]:
     else:
         last = None
         for last in re.finditer(
-            r"(?mi)^(Blocked by|Touches|Needs|Spec|Plan|Implementation|Done when|Runs if):.*$",
+            r"(?mi)^(Blocked by|After|Touches|Needs|Spec|Plan|Implementation|Done when|Runs if):.*$",
             text,
         ):
             pass
@@ -189,7 +189,8 @@ def apply_patch(body: str, patch: dict) -> str:
             hits = [
                 fm
                 for fm in re.finditer(
-                    r"(?mi)^(Blocked by|Touches|Needs|Done when|Runs if):.*$", head
+                    r"(?mi)^(Blocked by|After|Touches|Needs|Done when|Runs if):.*$",
+                    head,
                 )
                 if old in fm.group(0)
             ]

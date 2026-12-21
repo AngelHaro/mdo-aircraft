@@ -200,6 +200,63 @@ def with_slow_filter(cmd: str, root: Path) -> str:
     return cmd + ' -m "not slow"'
 
 
+PYTEST_LINE = re.compile(r"\bpytest\b[^\n]*")
+
+
+def ci_runs_slow(root: Path) -> bool:
+    """1.6 (T1): a workflow runs the `slow` tests: a pytest call without `not slow` (plain, or
+    `-m slow` in a job of its own)."""
+    wf = root / ".github" / "workflows"
+    if not wf.is_dir():
+        return False
+    for f in wf.glob("*.y*ml"):
+        text = f.read_text(encoding="utf-8", errors="replace")
+        for m in PYTEST_LINE.finditer(text):
+            line = m.group(0)
+            if (
+                "pip install" in text[max(0, m.start() - 40) : m.start()]
+                or "not slow" in line
+            ):
+                continue
+            return True
+    return False
+
+
+def slow_place(root: Path, cfg: dict) -> str:
+    """'ci' (the full checks leave the `slow` tests to the CI, which runs them) or 'local'.
+    `checks.slow_in: ci | local` wins; by default 'ci' when the marker is registered and a workflow
+    runs them. 1.6 (T1): in 1.5 the full checks ran them twice per step on the laptop, repeating a
+    study the step had just run there, while only another platform (the CI) could tell more."""
+    forced = str((cfg.get("checks") or {}).get("slow_in") or "auto")
+    if forced in ("ci", "local"):
+        return forced if slow_registered(root) else "local"
+    return "ci" if slow_registered(root) and ci_runs_slow(root) else "local"
+
+
+def reusable_full(
+    root: Path, cfg: dict, state: dict, exclude: list[str]
+) -> dict | None:
+    """1.6 (T2): the step's last green full checks of exactly this working tree, with the same
+    excluded tests and the same place for the slow tests ({} if none): the checks are not run
+    again on code they already passed (after a review with nothing to fix, for example)."""
+    from jaro_lib import read_checks_log
+
+    tree = tree_id(root)
+    if not tree:
+        return None
+    slow = slow_place(root, cfg)
+    for rec in reversed(read_checks_log(root, state.get("issue"))):
+        if (
+            rec.get("mode") == "full"
+            and rec.get("ok")
+            and rec.get("tree_id") == tree
+            and sorted(rec.get("excluded") or []) == sorted(exclude)
+            and rec.get("slow", "local") == slow
+        ):
+            return rec
+    return None
+
+
 def with_durations(cmd: str) -> str:
     return (
         cmd if "pytest" not in cmd or "--durations" in cmd else cmd + " --durations=15"
@@ -304,11 +361,29 @@ def run_checks(
     cmds = cfg.get("commands", {})
     report: dict = {"mode": "full" if full else "targeted"}
 
+    if full and not skip_slow:
+        rec = reusable_full(root, cfg, state, exclude)
+        if rec:  # 1.6 (T2)
+            return {
+                "mode": "full",
+                "ok": True,
+                "reused": {k: rec.get(k) for k in ("time", "head_sha", "duration_s")},
+                "tests": {
+                    "ok": True,
+                    "counts": rec.get("counts") or {},
+                    "summary": "reused: green on this exact tree",
+                },
+                "slow": rec.get("slow", "local"),
+                "_excluded": exclude,
+            }
     if full:
         test_cmd = with_durations(
             (cmds.get("test") or "") + _pytest_excludes(cmds.get("test") or "", exclude)
         )
-        if skip_slow:  # 1.5.2: the base check leaves the `slow` tests to the CI
+        report["slow"] = slow_place(root, cfg)
+        if (
+            skip_slow or report["slow"] == "ci"
+        ):  # 1.5.2 base check; 1.6 (T1) the CI runs them
             test_cmd = with_slow_filter(test_cmd, root)
         report["tests"] = (
             run_shell(test_cmd, root, max_lines)
@@ -413,6 +488,8 @@ def log_run(root: Path, issue, report: dict, duration_s: float = 0.0) -> dict:
         "excluded": report.get("_excluded", []),
         "counts": (report.get("tests") or {}).get("counts", {}),
         "smoke": None if "smoke" not in report else report["smoke"].get("ok"),
+        **({"slow": report["slow"]} if report.get("slow") else {}),
+        **({"reused": True} if report.get("reused") else {}),
         **({"duration_s": round(duration_s, 1)} if duration_s else {}),
     }
     with checks_log_path(root, issue).open("a", encoding="utf-8") as fh:
@@ -434,7 +511,15 @@ def main(argv: list[str] | None = None) -> int:
     root = repo_root()
     cfg = load_config(root)
     state = current_run(root) or {}
-    if a.full:  # 1.5 (C1): a slow full suite runs in the background
+    if (
+        a.full
+        and not reusable_full(
+            root,
+            cfg,
+            state,
+            list(dict.fromkeys(a.exclude + (state.get("known_failing") or []))),
+        )
+    ):  # 1.5 (C1): a slow full suite runs in the background; 1.6 (T2): not one already green
         import bg
 
         own = [
