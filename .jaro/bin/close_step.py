@@ -171,6 +171,7 @@ def commit_and_open(root: Path, a) -> dict:
 
 
 SPEC_CRITERIA_HEAD = "## Spec criteria not met"
+FALLBACK_HEAD = "## Spec fallback applied outside its trigger"
 NOT_FIXED = re.compile(r"—\s*not fixed\b(.*)$", re.IGNORECASE)
 
 
@@ -269,7 +270,9 @@ def body_problems(body: str, spec: str) -> list[str]:
 
 def with_needs_decision(body: str, unmet: list[dict]) -> tuple[str, bool]:
     """1.5 (A1): a spec criterion not met makes the PR a decision for Ángel."""
-    has = SPEC_CRITERIA_HEAD in body
+    has = (
+        SPEC_CRITERIA_HEAD in body or FALLBACK_HEAD in body
+    )  # 1.6 (D2): a fallback too
     if not has and not unmet:
         return body, False
     if not has:

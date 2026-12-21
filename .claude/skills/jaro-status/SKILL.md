@@ -14,7 +14,7 @@ argument-hint: "[--test-notify]"
    - Queue table: issue, title, priority, status (and what a `waiting` step waits for).
    - The queue process: running or not; its phase (building, CI, long run, paused by the usage limit until HH:MM, or waiting for Ángel's answer in #N); PRs it moved back to main; its `last_death` (when it died without a clean stop and for how long), if any.
    - Steps taken by hand (`manual`, label `jaro-manual`) and steps not launched because their `Runs if:` did not hold (label `skipped-condition`).
-   - The running step: issue, elapsed time, last commit and progress.
+   - The running step: issue, elapsed time, the daemon status's `now` line (what it is doing and its last action) and its `alert` first if there is one; a live process with no activity for a long time is not "building".
    - Blocked steps with the reason (last comment starting with "**Jaro — step blocked" or "**AI Olympus — step blocked": `PY .jaro/bin/gh_rest.py issue-comments N`) and whether Ángel has already answered it.
    - Open PRs with links. Say the `text` of `warnings`: a PR it lists under `stale` was measured on an older `main` (re-run its mini-run, or the full run if its gate depends on the changed files, before merging it); an issue under `closed_queued` was closed without its own PR (reopen it, or remove its `queued` label if it really is done).
 4. If asked to test notifications: `PY .jaro/bin/notify.py --event test --message "Prueba de notificación de Jaro"` and report whether it was sent. Its JSON also says `remote_control_at_startup` for the Claude Code of **this** environment (Windows and WSL have separate `~/.claude`): if it is not `on`, tell Ángel to run `PY .jaro/bin/install_alias.py` here.

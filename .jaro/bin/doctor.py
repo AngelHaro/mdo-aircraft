@@ -148,12 +148,50 @@ def check_version(root: Path) -> dict:
     return result("versión de Jaro", GREEN, mine)
 
 
+CI_BUDGET = (
+    0.8  # 1.6 (T7): a job past this share of its timeout-minutes is warned about
+)
+
+
+def ci_budget(root: Path) -> list[str]:
+    """1.6 (T7): CI jobs of the default branch's last commit that used more than 80 % of their own
+    time limit (a suite that grows past it is cut, and every PR's CI with it)."""
+    import ci_check
+    import gh_rest as gh
+    from inbox import in_project
+
+    limits = ci_check.job_limits(root)
+    if not limits:
+        return []
+    with in_project(root):
+        sha = gh.api("GET", f"repos/{gh.repo()}/commits/main")["sha"]
+        runs = ci_check.check_runs(sha)
+    out = []
+    for r in runs:
+        lim = limits.get(r.get("name", ""))
+        used = ci_check._minutes(r)
+        if lim and used >= CI_BUDGET * lim:
+            out.append(f"«{r['name']}» {used:.0f} de {lim:g} min")
+    return out
+
+
 def check_ci(root: Path) -> dict:
     wf = root / ".github" / "workflows"
     ok = wf.is_dir() and any(wf.glob("*.y*ml"))
-    return result(
-        "CI", GREEN if ok else AMBER, "" if ok else "sin workflow: la cola no espera CI"
-    )
+    if not ok:
+        return result("CI", AMBER, "sin workflow: la cola no espera CI")
+    try:
+        tight = ci_budget(root)
+    except Exception:  # noqa: BLE001 - offline: the workflow is there
+        tight = []
+    if tight:
+        return result(
+            "CI", AMBER,
+            "cerca de su límite de tiempo: " + ", ".join(tight)
+            + " (marca `slow` los tests que repiten estudios y llévalos a un job propio, "
+            "o sube su timeout-minutes)",
+        )  # fmt: skip
+    return result("CI", GREEN)
 
 
 def check_hook(root: Path) -> dict:

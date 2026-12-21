@@ -38,6 +38,11 @@ EVENTS = {
     "battery-30": {"priority": 3, "tags": ["battery"], "label": "Batería 30 %"},
     "battery-20": {"priority": 4, "tags": ["battery"], "label": "Batería 20 %"},
     "battery-10": {"priority": 5, "tags": ["battery"], "label": "Batería 10 %"},
+    # 1.6 (V2): what a running step is doing, every notify.pulse_min (no sound, no vibration);
+    # cleared from the phone's drawer when the step ends
+    "pulse": {"priority": 2, "tags": ["hourglass_flowing_sand"], "label": "En marcha"},
+    # 1.6 (V3): a running step with no activity for notify.stall_min outside a known wait
+    "stall": {"priority": 4, "tags": ["warning"], "label": "Sin actividad"},
     # 1.4 (T2): the laptop slept during a long run (timings of that run are not reliable)
     "asleep": {"priority": 3, "tags": ["sleeping"], "label": "Portátil suspendido"},
     # v1.2: low priority (no sound, no vibration): "everything is on track" pings
@@ -95,19 +100,103 @@ def notify_progress(root, issue, message: str) -> dict:
     return notify_event(root, "progress", issue, message)
 
 
-def notify_event(root, event: str, issue, message: str, url: str | None = None) -> dict:
-    """Send any event from a script (block, PR). Never raises: a notification never breaks a run."""
+def notify_event(
+    root, event: str, issue, message: str, url: str | None = None, sequence: str = ""
+) -> dict:
+    """Send any event from a script (block, PR). Never raises: a notification never breaks a run.
+    `sequence` (1.6): an ntfy sequence ID, so that the message can be cleared later."""
     topic = os.environ.get("NTFY_TOPIC", "").strip()
     if not topic:
         return {"sent": False, "reason": "NTFY_TOPIC not set"}
+    server = os.environ.get("NTFY_SERVER", "https://ntfy.sh")
     try:
         payload = build_payload(
             topic, event, repo_slug(root), str(issue) if issue else None, message, url
         )
-        ok, info = send(payload, os.environ.get("NTFY_SERVER", "https://ntfy.sh"))
-        return {"sent": ok, "info": info}
+        if sequence:
+            payload["sequence_id"] = sequence
+        ok, info = send(payload, server)
     except Exception as exc:  # noqa: BLE001 - a ping must never break a run
         return {"sent": False, "info": str(exc)}
+    if ok:
+        flush_outbox(root, server)
+    elif not info.startswith("HTTP") and event not in QUIET_EVENTS:
+        _outbox_add(root, payload)  # 1.6 (R-c): no network: sent when it comes back
+    return {"sent": ok, "info": info}
+
+
+def clear(sequence: str) -> bool:
+    """1.6 (V2): mark a message read and take it out of the phone's drawer (ntfy `/clear`)."""
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not topic or not sequence:
+        return False
+    server = os.environ.get("NTFY_SERVER", "https://ntfy.sh").rstrip("/")
+    req = urllib.request.Request(
+        f"{server}/{topic}/{sequence}/clear", data=b"", method="PUT"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return 200 <= resp.status < 300
+    except Exception:  # noqa: BLE001 - a clear never breaks a run
+        return False
+
+
+# 1.6 (R-c): a message that could not leave (no network) waits here and goes out, with the time it
+# was written, with the next one that does. Progress pulses are not kept: they are stale later.
+OUTBOX = "notify-outbox.jsonl"
+QUIET_EVENTS = ("progress", "pulse")
+
+
+def _outbox(root) -> Path:
+    from jaro_lib import runs_dir
+
+    return runs_dir(Path(root) if root else None) / OUTBOX
+
+
+def _outbox_add(root, payload: dict) -> None:
+    import datetime as dt
+
+    try:
+        f = _outbox(root)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        rec = {**payload, "written": dt.datetime.now().astimezone().strftime("%H:%M")}
+        with f.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def flush_outbox(root, server: str | None = None) -> int:
+    """Send what waited in the outbox, oldest first; returns how many left. Never raises."""
+    server = server or os.environ.get("NTFY_SERVER", "https://ntfy.sh")
+    try:
+        f = _outbox(root)
+        lines = f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+    except OSError:
+        return 0
+    if not lines:
+        return 0
+    left = []
+    for ln in lines:
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        written = rec.pop("written", "")
+        rec["message"] = (f"({written}, sin conexión) " if written else "") + rec.get(
+            "message", ""
+        )
+        ok, _ = send(rec, server)
+        if not ok:
+            left.append(ln)
+    try:
+        if left:
+            f.write_text("\n".join(left) + "\n", encoding="utf-8")
+        else:
+            f.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return len(left)
 
 
 def remote_control_state() -> str:

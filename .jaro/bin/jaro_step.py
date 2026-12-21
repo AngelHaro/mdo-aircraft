@@ -320,7 +320,15 @@ def start(
     )
     if not started.get("ok"):
         return {**started, "ok": False}
-    sync = solo_sync_commits(root, cfg)
+    res = started.get("resume") or {}
+    # 1.6 (R-e): Jaro's own commits (a sync, the rules hash, STRATEGY) only go on a step branch
+    # before its first commit; a resumed step keeps only its own (a mid-step sync landed between
+    # P1 and P2 of a step resumed after a block). The next new step carries them.
+    sync = (
+        {}
+        if res.get("done_steps") or res.get("blocked_before")
+        else solo_sync_commits(root, cfg)
+    )
     launched = _launch_fresh(root, cfg, issue, started.get("spec"))
     if not launched.get("ok"):
         return launched
@@ -579,6 +587,26 @@ def usage_limit(text: str, now: datetime | None = None) -> dict | None:
     return {"kind": kind, "resets_at": resets, "raw": m.group(0).strip()[:200]}
 
 
+CONNECTION_RE = re.compile(
+    r"(?i)(API Error: Connection error|Unable to connect to API|connection (?:error|refused|reset)"
+    r"|ECONNRESET|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|getaddrinfo|fetch failed"
+    r"|network (?:is )?unreachable|socket hang up)"
+)
+
+
+def connection_error(text: str) -> str:
+    """1.6 (R-c): the network error Claude Code printed when a session lost its connection
+    ('' if none)."""
+    m = CONNECTION_RE.search(text or "")
+    return m.group(0) if m else ""
+
+
+def _online() -> bool:
+    from jaro_lib import online
+
+    return online()
+
+
 def result(root: Path, issue: int) -> dict:
     d = run_dir(root, issue)
     if not finished(d):
@@ -605,12 +633,21 @@ def result(root: Path, issue: int) -> dict:
         if (d / "builder.json").exists()
         else ""
     )
-    lim = usage_limit("\n".join([str(out.get("result") or ""), err_tail, raw_tail]))
+    tail = "\n".join([str(out.get("result") or ""), err_tail, raw_tail])
+    lim = usage_limit(tail)
     if lim:
         return {
             "ok": True,
             "status": "paused-limit",
             **lim,
+            "session_id": out.get("session_id", ""),
+        }
+    if connection_error(tail) or not _online():
+        # 1.6 (R-c): the builder lost the network: a pause until it comes back, never an error
+        return {
+            "ok": True,
+            "status": "paused-offline",
+            "raw": (connection_error(tail) or "offline")[:200],
             "session_id": out.get("session_id", ""),
         }
     return {

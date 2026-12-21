@@ -234,6 +234,31 @@ def author_claims(root: Path, issue: int) -> dict:
 TOP_LAYER_END = re.compile(r"(?m)^---\s*$|^\*\*Details for the next session\*\*")
 
 
+def block_answers(issue: int, limit: int = 2000) -> list[dict]:
+    """Every block of this step with Ángel's answer to it (1.6, D4). Before, an answer that changed
+    a criterion ("keep 1e-5") reached the builder but not the reviewer, who compared with the spec
+    and could report the answered value as a changed criterion."""
+    import gh_rest as gh
+    from queue_state import BLOCK_PREFIXES, block_answer
+
+    try:
+        comments = gh.issue_comments(issue)
+    except Exception:  # noqa: BLE001 - context only
+        return []
+    marks = [
+        i for i, c in enumerate(comments)
+        if (c.get("body") or "").lstrip().startswith(BLOCK_PREFIXES)
+    ]  # fmt: skip
+    out = []
+    for k, i in enumerate(marks):
+        end = marks[k + 1] if k + 1 < len(marks) else len(comments)
+        ans = block_answer(comments[:end])
+        if ans.get("answer"):
+            out.append({"block": (ans.get("block_reason") or "")[:limit],
+                        "answer": ans["answer"][:limit]})  # fmt: skip
+    return out
+
+
 def blocker_deliveries(blocked_by: list[int], limit: int = 3000) -> list[dict]:
     """1.5 (E2): what each blocker's open PR told the next step (its top layer: result, checks,
     follow-ups). A step's review read its own diff only, so a value or a warning the previous step
@@ -398,6 +423,11 @@ def build(root: Path, cfg: dict, state: dict, a) -> dict:
         deliveries = blocker_deliveries(state.get("blocked_by") or [])
         if deliveries:
             out["blocker_deliveries"] = deliveries
+        answers = block_answers(issue)
+        if (
+            answers
+        ):  # 1.6 (D4): Ángel's answers override the spec; the reviewer must know them
+            out["block_answers"] = answers
     out["touches"] = classify_all(root, cfg, state, f"origin/{base}")
     out["test_changes"] = branch_test_changes(root, base)
     if a.mode == "final":
@@ -489,7 +519,11 @@ def main(argv: list[str] | None = None) -> int:
     root = repo_root()
     cfg = load_config(root)
     state = current_run(root) or {"issue": a.issue}
-    if a.mode == "final":  # 1.5 (C1): its full checks may outlive the prompt cache
+    from checks import reusable_full
+
+    excl = list(dict.fromkeys(a.exclude + (state.get("known_failing") or [])))
+    if a.mode == "final" and not reusable_full(root, cfg, state, excl):
+        # 1.5 (C1): its full checks may outlive the prompt cache; 1.6 (T2): not if already green
         import bg
 
         own = [

@@ -604,7 +604,7 @@ def slugify(text: str, max_len: int = 40) -> str:
 # Issue body fields (Blocked by / Touches / Needs / Plan / Implementation)
 # --------------------------------------------------------------------------- #
 FIELD_RE = re.compile(
-    r"^\s*(Blocked by|Touches|Needs|Spec|Plan|Implementation|Done when|Runs if)\s*:\s*(.*)$",
+    r"^\s*(Blocked by|After|Touches|Needs|Spec|Plan|Implementation|Done when|Runs if)\s*:\s*(.*)$",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -620,6 +620,15 @@ def parse_issue_fields(body: str) -> dict[str, Any]:
         if blocked.lower() in ("", "none", "-")
         else [int(x) for x in re.findall(r"#(\d+)", blocked)]
     )
+    # 1.6 (D3): `After: #N` orders a step after #N without using anything #N writes. It waits and
+    # stacks like `Blocked by`, but an unmet criterion of #N never stops it (see queue_consumers).
+    after = fields.get("after", "none")
+    fields["after"] = (
+        []
+        if after.lower() in ("", "none", "-")
+        else [int(x) for x in re.findall(r"#(\d+)", after)]
+    )
+    fields["order_after"] = list(dict.fromkeys(fields["blocked_by"] + fields["after"]))
     touches = fields.get("touches", "")
     fields["touches"] = [
         t.strip().strip("`")
@@ -677,6 +686,36 @@ def _tasklist_alive(pid: int) -> bool:
         cells = [c.strip('"') for c in line.split('","')]
         if len(cells) > 1 and cells[1].strip('"') == str(pid):
             return True
+    return False
+
+
+PROBE_HOSTS = ("api.github.com", "api.anthropic.com")
+
+
+def online(timeout: float = 5.0) -> bool:
+    """1.6 (R-c): whether this machine reaches GitHub or the Claude API (a TCP connection to port
+    443; through the configured proxy when there is one). `JARO_ONLINE` (1/0) overrides it in tests
+    and for a dry run. A failed look is offline: the callers only wait and look again."""
+    forced = os.environ.get("JARO_ONLINE", "").strip()
+    if forced in ("0", "1"):
+        return forced == "1"
+    import socket
+    import urllib.error
+    import urllib.request
+
+    proxy = urllib.request.getproxies().get("https")
+    for host in PROBE_HOSTS:
+        try:
+            if proxy:
+                req = urllib.request.Request(f"https://{host}", method="HEAD")
+                urllib.request.urlopen(req, timeout=timeout).close()
+            else:
+                socket.create_connection((host, 443), timeout=timeout).close()
+            return True
+        except urllib.error.HTTPError:
+            return True  # an HTTP answer is a connection
+        except Exception:  # noqa: BLE001, S112 - try the next host
+            continue
     return False
 
 

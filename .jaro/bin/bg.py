@@ -46,9 +46,44 @@ def last_full_s(root: Path, issue) -> float:
             rec = json.loads(ln)
         except ValueError:
             continue
-        if rec.get("mode") == "full" and rec.get("duration_s"):
+        if (
+            rec.get("mode") == "full"
+            and rec.get("duration_s")
+            and not rec.get("reused")
+        ):
             return float(rec["duration_s"])
     return 0.0
+
+
+def repo_full_s(root: Path) -> float:
+    """1.6 (T3): the newest full checks duration recorded in this repository (any step, the base
+    check included), for a step's first full run: in 1.5 that run always went in the foreground."""
+    from jaro_lib import runs_dir
+
+    best_t, best_s = "", 0.0
+    for log in runs_dir(root).glob("*/checks.jsonl"):
+        try:
+            lines = log.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for ln in lines:
+            try:
+                rec = json.loads(ln)
+            except ValueError:
+                continue
+            full = (
+                rec.get("mode") == "full"
+                and rec.get("duration_s")
+                and not rec.get("reused")
+            )
+            if full and str(rec.get("time") or "") >= best_t:
+                best_t, best_s = str(rec.get("time") or ""), float(rec["duration_s"])
+    return best_s
+
+
+def expected_full_s(root: Path, issue) -> float:
+    """The step's last full checks duration, else the repository's newest one."""
+    return last_full_s(root, issue) or repo_full_s(root)
 
 
 def threshold_s(cfg: dict) -> float:
@@ -120,7 +155,7 @@ def maybe(
         return None
     job, _out, _ex = _paths(root, issue, name)
     if not waiting and not job.exists():
-        if last_full_s(root, issue) <= threshold_s(cfg):
+        if expected_full_s(root, issue) <= threshold_s(cfg):
             return None
         start(root, issue, name, argv)
     res = wait(root, issue, name)

@@ -111,7 +111,8 @@ It ends when every step it created has a **complete step spec**:
    - with a wall-clock criterion, `Calibration:` and `Re-run rule:` decided before measuring.
 
    A new operation in an inner loop gets a micro-benchmark in the design session. A step that only
-   makes sense if another met its gate gets `Runs if:`.
+   makes sense if another met its gate gets `Runs if:`; one that reads nothing another writes but
+   must come after it gets `After:` (order only), not `Blocked by:`.
 9. **Pre-approve gates.** Packages outside the approved stack, downloads and long runs go in
    `Pre-approved:`, or the step blocks when it reaches them.
 10. **File it.** `/jaro:new-step` ("crea el step") writes the spec into the issue body under

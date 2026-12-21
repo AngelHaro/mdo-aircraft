@@ -36,6 +36,13 @@ FAILED = {
     "startup_failure",
     "stale",
 }
+# 1.6 (T5): a job stopped by its own time limit, or cancelled, says nothing about the code: it never
+# goes to the builder's fix round (in 1.5 it did, and the fix round could only fail the same way).
+NOT_CODE = {"timed_out", "cancelled"}
+DEFAULT_JOB_MIN = 360.0  # GitHub's limit for a job without timeout-minutes
+TIMEOUT_SHARE = (
+    0.95  # a cancelled job that ran this share of its limit was stopped by it
+)
 TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT[\d:.]+Z ")
 KEEP_RE = re.compile(
     r"(FAILED |^E\s|Error|error:|##\[error\]|Traceback|AssertionError|ModuleNotFoundError|"
@@ -44,12 +51,61 @@ KEEP_RE = re.compile(
 WARN_MARK = "> ⚠️ **CI"
 
 
-def settings(cfg: dict) -> dict:
+def job_limits(root: Path | None) -> dict[str, float]:
+    """1.6 (T5): each workflow job's `timeout-minutes`, by its display name and by its id. Read
+    from the files with a line scan (GitHub's YAML needs no full parser for this)."""
+    out: dict[str, float] = {}
+    wf = (root or Path(".")) / ".github" / "workflows"
+    if not wf.is_dir():
+        return out
+    for f in sorted(wf.glob("*.y*ml")):
+        try:
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        jobs: list[dict] = []
+        in_jobs, job_indent = False, None
+        for ln in lines:
+            if not ln.strip() or ln.lstrip().startswith("#"):
+                continue
+            indent = len(ln) - len(ln.lstrip())
+            if indent == 0:
+                in_jobs, job_indent = ln.rstrip() == "jobs:", None
+                continue
+            if not in_jobs:
+                continue
+            if job_indent is None:
+                job_indent = indent
+            if indent == job_indent and ln.rstrip().endswith(":"):
+                jobs.append({"id": ln.strip()[:-1], "name": None, "limit": None})
+            elif jobs and indent == job_indent + 2:
+                m = re.match(r"\s*name:\s*[\"']?(.+?)[\"']?\s*$", ln)
+                if m:
+                    jobs[-1]["name"] = m.group(1)
+                m = re.match(r"\s*timeout-minutes:\s*(\d+(?:\.\d+)?)", ln)
+                if m:
+                    jobs[-1]["limit"] = float(m.group(1))
+        for j in jobs:
+            minutes = j["limit"] if j["limit"] is not None else DEFAULT_JOB_MIN
+            out[j["id"]] = minutes
+            if j["name"]:
+                out[j["name"]] = minutes
+    return out
+
+
+def settings(cfg: dict, root: Path | None = None) -> dict:
+    """`timeout_s`: how long the queue waits for a PR's CI. 1.6 (T5): never less than the longest
+    job's own `timeout-minutes` plus the time for it to appear and a margin; `ci.timeout_min` is
+    only a floor (1.5 waited a fixed 15 minutes, less than the CI it waited for)."""
     c = cfg.get("ci") or {}
+    appear = 60 * float(c.get("appear_min", 3))
+    floor = 60 * float(c.get("timeout_min", 15))
+    limits = job_limits(root) if root else {}
+    longest = 60 * max(limits.values()) if limits else 0.0
     return {
         "wait": bool(c.get("wait", True)),
-        "timeout_s": 60 * float(c.get("timeout_min", 15)),
-        "appear_s": 60 * float(c.get("appear_min", 3)),
+        "timeout_s": max(floor, longest + appear + 300) if longest else floor,
+        "appear_s": appear,
         "fix_attempts": int(c.get("fix_attempts", 1)),
     }
 
@@ -73,34 +129,75 @@ def check_runs(sha: str) -> list[dict]:
             "conclusion": r.get("conclusion") or "",
             "url": r.get("html_url", ""),
             "app": ((r.get("app") or {}).get("slug") or ""),
+            "started_at": r.get("started_at") or "",
+            "completed_at": r.get("completed_at") or "",
         }
         for r in (data or {}).get("check_runs", [])
     ]
 
 
-def classify(runs: list[dict]) -> str:
+def _minutes(r: dict) -> float:
+    from datetime import datetime
+
+    try:
+        a = datetime.fromisoformat(r["started_at"].replace("Z", "+00:00"))
+        b = datetime.fromisoformat(r["completed_at"].replace("Z", "+00:00"))
+    except (KeyError, ValueError, AttributeError):
+        return 0.0
+    return (b - a).total_seconds() / 60
+
+
+def stopped_by_limit(r: dict, limits: dict[str, float] | None = None) -> bool:
+    """1.6 (T5): a job ended `timed_out`, or `cancelled` after running ≥ 95 % of its limit."""
+    if r.get("conclusion") == "timed_out":
+        return True
+    if r.get("conclusion") != "cancelled":
+        return False
+    limits = limits or {}
+    limit = limits.get(
+        r.get("name", ""), max(limits.values()) if limits else DEFAULT_JOB_MIN
+    )
+    return _minutes(r) >= TIMEOUT_SHARE * limit
+
+
+def classify(runs: list[dict], limits: dict[str, float] | None = None) -> str:
+    """green | red | pending | none | ci-timeout (a job stopped by its time limit, 1.6) |
+    cancelled (cancelled early, by hand: nothing to judge)."""
     if not runs:
         return "none"
-    if any(r["status"] == "completed" and r["conclusion"] in FAILED for r in runs):
+    done = [r for r in runs if r["status"] == "completed"]
+    if any(r["conclusion"] in FAILED - NOT_CODE for r in done):
         return "red"  # one failure is enough: no need to wait for the others
+    if any(stopped_by_limit(r, limits) for r in done):
+        return "ci-timeout"
     if any(r["status"] != "completed" for r in runs):
         return "pending"
+    if any(r["conclusion"] == "cancelled" for r in done):
+        return "cancelled"
     return "green"
 
 
 def status(root: Path, pr: int) -> dict:
     sha = head_sha(pr)
     runs = check_runs(sha)
-    return {
+    limits = job_limits(root)
+    st = {
         "ok": True,
         "pr": pr,
         "sha": sha,
-        "state": classify(runs),
+        "state": classify(runs, limits),
         "runs": runs,
         "failed": [
             r for r in runs if r["status"] == "completed" and r["conclusion"] in FAILED
         ],
     }
+    if st["state"] == "ci-timeout":
+        st["stopped"] = [
+            {"name": r["name"], "minutes": round(_minutes(r), 1),
+             "limit": limits.get(r["name"], DEFAULT_JOB_MIN), "url": r["url"]}
+            for r in runs if r["status"] == "completed" and stopped_by_limit(r, limits)
+        ]  # fmt: skip
+    return st
 
 
 def wait(
@@ -113,7 +210,7 @@ def wait(
 ) -> dict:
     """Poll the PR's checks. `since` (epoch) is when the PR was opened or last pushed: the timeout
     and the time for a first run to appear count from it."""
-    s = settings(cfg)
+    s = settings(cfg, root)
     since = since or time.time()
     if not has_workflows(root):
         return {
@@ -191,11 +288,31 @@ def warn(pr: int, text: str) -> dict:
     return {"ok": True, "pr": pr}
 
 
+def clear_warning(pr: int) -> dict:
+    """1.6 (T6): remove the warning line once the CI it warned about ended green."""
+    body = gh.pr_view(pr).get("body") or ""
+    lines = body.split("\n")
+    if not (lines and lines[0].startswith(WARN_MARK)):
+        return {"ok": True, "pr": pr, "changed": False}
+    lines = lines[1:]
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    gh.pr_edit(pr, body="\n".join(lines))
+    return {"ok": True, "pr": pr, "changed": True}
+
+
 def warn_text(st: dict, attempts: int) -> str:
     """The text after "> ⚠️ **CI" for a red or unfinished CI."""
     sha = (st.get("sha") or "")[:7]
     if st.get("state") == "timeout":
         return f"had not finished** at `{sha}` when the time limit passed: check it before merging."
+    if st.get("state") == "ci-timeout":
+        return (
+            f"was stopped by its own time limit** at `{sha}` ({infra_text(st)}): not a code "
+            "failure, but the tests did not run to the end. Do not merge before it is green."
+        )
+    if st.get("state") == "cancelled":
+        return f"was cancelled** at `{sha}`: re-run it before merging."
     names = ", ".join(r["name"] for r in st.get("failed", [])) or "a check"
     tried = (
         f" after {attempts} fix attempt{'s' if attempts != 1 else ''}"
@@ -203,6 +320,18 @@ def warn_text(st: dict, attempts: int) -> str:
         else ""
     )
     return f"is red** at `{sha}`{tried}: {names}. Do not merge before it is green."
+
+
+def infra_text(st: dict) -> str:
+    """1.6 (T5): which job hit its limit and the fix, in one line (for the PR, phone, follow-up)."""
+    parts = [
+        f"{x['name']} {x['minutes']:g} of {x['limit']:g} min"
+        for x in st.get("stopped", [])
+    ]
+    return (", ".join(parts) or "a job hit its limit") + (
+        "; mark the tests that repeat whole studies `slow` and run them in a job of their own, "
+        "or raise that job's timeout-minutes"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

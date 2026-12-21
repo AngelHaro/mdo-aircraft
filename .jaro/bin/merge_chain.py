@@ -47,13 +47,23 @@ def default_branch() -> str:
 
 
 def wait_ci(n: int, sleep: Callable[[float], None] = time.sleep, now=time.time) -> str:
-    """'green' | 'none' | 'red' | 'pending' (timed out)."""
+    """'green' | 'none' | 'red' | 'ci-timeout' | 'cancelled' | 'pending' (timed out). 1.6 (T5):
+    it waits as long as the repository's longest CI job may run, not a fixed 30 minutes."""
     import ci_check
+    from jaro_lib import repo_root
 
-    end = now() + CI_TIMEOUT_S
+    try:
+        root = repo_root()
+        limits = ci_check.job_limits(root)
+    except Exception:  # noqa: BLE001
+        limits = {}
+    wait_s = (
+        max(CI_TIMEOUT_S, 60 * max(limits.values()) + 300) if limits else CI_TIMEOUT_S
+    )
+    end = now() + wait_s
     while True:
-        st = ci_check.classify(ci_check.check_runs(ci_check.head_sha(n)))
-        if st in ("green", "none", "red") or now() >= end:
+        st = ci_check.classify(ci_check.check_runs(ci_check.head_sha(n)), limits)
+        if st != "pending" or now() >= end:
             return st
         sleep(CI_POLL_S)
 
@@ -134,9 +144,14 @@ def run(
             gh.pr_edit(num, base=main)
             say(f"#{num}: base → {main}")
         st = wait_ci(num, sleep)
-        if st in ("red", "pending"):
+        if st not in (
+            "green",
+            "none",
+        ):  # 1.6 (T6): nothing is merged without a green CI
+            what = {"red": "roja", "ci-timeout": "cortada por su límite de tiempo",
+                    "cancelled": "cancelada"}.get(st, "sin terminar")  # fmt: skip
             return {"ok": False, "merged": merged, "stopped_at": num,
-                    "error": f"#{num}: CI {'roja' if st == 'red' else 'sin terminar'}"}  # fmt: skip
+                    "error": f"#{num}: CI {what}"}  # fmt: skip
         res = merge_pr(num, method)
         if not res["ok"]:
             return {"ok": False, "merged": merged, "stopped_at": num,

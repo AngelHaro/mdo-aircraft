@@ -214,7 +214,41 @@ def answer(root: Path, issue: int, text: str) -> dict:
         "issue": issue,
         "expanded": body != text.strip(),
         "answer": body,
+        **({"spec": "decision added"} if answer_into_spec(issue, body) else {}),
     }
+
+
+def pending_blocks(root: Path) -> dict:
+    """1.6 (D5): blocked steps still waiting for Ángel's answer, with whether their questions can be
+    asked as a form. The `jaro` session asks them before anything else."""
+    out = []
+    for it in gh.issue_list(label=LABEL_BLOCKED):
+        n = it["number"]
+        if answered_since_block(n):
+            continue
+        has = (runs_dir(root) / str(n) / QUESTIONS_FILE).exists()
+        out.append({"issue": n, "title": it.get("title", ""), "questions": has})
+    return {"ok": True, "pending": out}
+
+
+def answer_into_spec(issue: int, answer_text: str) -> bool:
+    """1.6 (D4): the answer to a block also goes into the spec's *Decisions*, verbatim and marked
+    `(AH, block answer)`, so the spec stays the one source the builder and the reviewer read.
+    Never raises: the comment and the label already carry the answer."""
+    try:
+        import spec_apply
+
+        body = gh.issue_view(issue).get("body") or ""
+        line = " ".join(answer_text.split())
+        new = spec_apply.apply_patch(
+            body, {"section": "Decisions", "append": f"- {line} (AH, block answer)"}
+        )
+        if new == body:
+            return False
+        gh.issue_set_body(issue, new)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
 
 
 # --------------------------------------------------------------------------- #
@@ -238,6 +272,44 @@ def closed_by_mistake(info: dict) -> bool:
     )
 
 
+STATUS_LABELS = (LABEL_QUEUED, LABEL_PROGRESS, LABEL_BLOCKED, LEGACY_BLOCKED)
+
+
+def step_gone(n: int) -> dict:
+    """1.6 (R-a): {} while the step's issue is open; {"why": "merged" | "closed", "pr"} once it
+    is closed. A closed step is never started, resumed or waited on: its work was finished or
+    dropped by hand (a step closed by hand mid-run was resumed by a new queue process, with
+    nothing left to do). Unknown (GitHub unreachable) counts as open: the next look decides."""
+    try:
+        info = gh.issue_view(n)
+    except Exception:  # noqa: BLE001 - offline: never drop a step on a failed look
+        return {}
+    if info.get("state") != "CLOSED":
+        return {}
+    try:
+        pr = gh.find_pr_for_issue(n, state="closed")
+    except Exception:  # noqa: BLE001
+        pr = None
+    if pr and pr.get("mergedAt"):
+        return {"why": "merged", "pr": pr["number"], "labels": info.get("labels") or []}
+    return {"why": "closed", "labels": info.get("labels") or []}
+
+
+def clear_status_labels(n: int, gone: dict) -> list[str]:
+    """1.6 (R-b): a step closed with its PR merged keeps no queue label (`queued`, `in-progress`,
+    `blocked-jaro`). A step closed without a merged PR keeps them: that is G1's warning
+    ("closed while queued: reopen?") and only Ángel knows the answer."""
+    if gone.get("why") != "merged":
+        return []
+    stale = [lb for lb in STATUS_LABELS if lb in (gone.get("labels") or [])]
+    if stale:
+        try:
+            gh.labels(n, remove=stale)
+        except Exception:  # noqa: BLE001 - cleaning labels never stops the queue
+            return []
+    return stale
+
+
 def closed_queued(root: Path | None = None) -> list[dict]:
     """Step issues closed while still queued or in progress (see closed_by_mistake)."""
     out, seen = [], set()
@@ -246,6 +318,12 @@ def closed_queued(root: Path | None = None) -> list[dict]:
             for it in gh.issue_list(label=label, state="closed"):
                 if it["number"] not in seen and closed_by_mistake(it):
                     seen.add(it["number"])
+                    gone = step_gone(it["number"])
+                    if (
+                        gone.get("why") == "merged"
+                    ):  # 1.6 (R-b): done by hand, not a mistake
+                        clear_status_labels(it["number"], gone)
+                        continue
                     out.append({"issue": it["number"], "title": it["title"]})
     except Exception:  # noqa: BLE001 - a warning never stops the queue
         return []
@@ -326,7 +404,8 @@ def needs_decision(root: Path, n: int) -> bool:
 
 def queue_consumers(issue: int) -> list[int]:
     """1.5 (A1): queued steps that use #issue's result (`Blocked by` or `Runs if`). A spec
-    criterion not met blocks the step only when one of them would build on it."""
+    criterion not met blocks the step only when one of them would build on it. 1.6 (D3): a step
+    that only comes `After:` it is not one."""
     out = []
     for it in gh.issue_list(label=LABEL_QUEUED):
         if int(it["number"]) == issue:
@@ -632,14 +711,14 @@ def evaluate(
             entry["status"] = "local-only"
         elif LABEL_PROGRESS in labels:
             entry["status"] = "resume"
-            sb = stacked_base(root, cfg, f["blocked_by"], it["number"])
+            sb = stacked_base(root, cfg, f["order_after"], it["number"])
             if sb["status"] == "stacked":
                 entry["base"] = sb["base"]
                 entry["stacked_on"] = sb["stacked_on"]
                 if sb.get("stacked_on_all"):
                     entry["stacked_on_all"] = sb["stacked_on_all"]
         else:
-            sb = stacked_base(root, cfg, f["blocked_by"], it["number"])
+            sb = stacked_base(root, cfg, f["order_after"], it["number"])
             entry["status"] = sb["status"]
             entry["base"] = sb["base"]
             if "stacked_on" in sb:
@@ -886,7 +965,7 @@ def start(
             run(["git", "checkout", "-B", branch, f"origin/{branch}"], cwd=root)
         else:
             if base.startswith(INT_PREFIX):  # 1.3 (X4): several open blockers
-                sb = stacked_base(root, cfg, f["blocked_by"], issue)
+                sb = stacked_base(root, cfg, f["order_after"], issue)
                 branches = sb.get("integrate") or []
                 globs = (cfg.get("integration") or {}).get("union_globs") or UNION_GLOBS
                 if same_failed_integration(root, issue, branches):
@@ -1106,11 +1185,123 @@ def restore_wip(root: Path, issue: int) -> dict:
     }
 
 
+QUESTIONS_FILE = "block_questions.json"
+
+
+def check_questions(data: dict) -> list[str]:
+    """1.6 (D5): the questions of a `decision` block in the preflight's shape, so that the `jaro`
+    session asks them as it asks the preflight's. Returns what is wrong ([] if fine)."""
+    errs = []
+    qs = (data or {}).get("questions")
+    if not isinstance(qs, list) or not qs:
+        return ["`questions` must be a non-empty list"]
+    for q in qs:
+        qid = q.get("id", "?")
+        for field in ("id", "context", "question"):
+            if not str(q.get(field) or "").strip():
+                errs.append(f"question {qid}: `{field}` is missing")
+        opts = q.get("options") or []
+        if len(opts) < 2:
+            errs.append(f"question {qid}: at least two `options`")
+        keys = [str(o.get("key") or "") for o in opts]
+        for o in opts:
+            for field in ("key", "text", "consequence"):
+                if not str(o.get(field) or "").strip():
+                    errs.append(
+                        f"question {qid}, option {o.get('key', '?')}: `{field}` is missing"
+                    )
+        if str(q.get("recommendation") or "") not in keys:
+            errs.append(
+                f"question {qid}: `recommendation` must be one of its option keys"
+            )
+    return errs
+
+
+def block_questions(root: Path, issue: int) -> dict:
+    """The questions of #issue's block, ready for AskUserQuestion (header, question, options with
+    label, description and preview, the recommended one first), in batches of at most 4."""
+    from spec_apply import HEADER_MAX, LABEL_MAX, MAX_PER_CALL, RECOMMENDED, _words_cut
+
+    f = runs_dir(root) / str(issue) / QUESTIONS_FILE
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {
+            "ok": False,
+            "error": f"#{issue} has no {QUESTIONS_FILE}: ask from its block comment",
+        }
+    mark = RECOMMENDED.get(
+        str((load_config(root).get("preflight") or {}).get("language") or "en"),
+        RECOMMENDED["en"],
+    )
+    title = " ".join(str(data.get("title") or "").split())
+    flat = []
+    for q in data.get("questions") or []:
+        rec = str(q.get("recommendation") or "")
+        opts = sorted(q.get("options") or [], key=lambda o: str(o.get("key")) != rec)
+        options = []
+        for o in opts:
+            is_rec = str(o.get("key")) == rec
+            label, rest = _words_cut(
+                o.get("text") or "", LABEL_MAX - len(mark) * is_rec
+            )
+            options.append({
+                "key": f"{q.get('id')}{o.get('key')}",
+                "label": label + (mark if is_rec else ""),
+                "description": " ".join(x for x in (rest, o.get("consequence") or "") if x),
+                "preview": o.get("preview") or "",
+            })  # fmt: skip
+        flat.append({
+            "issue": issue,
+            "id": q.get("id"),
+            "header": f"#{issue} {title}"[:HEADER_MAX] if title else f"#{issue}",
+            "question": f"#{issue}: " + " ".join(
+                x for x in (" ".join(str(q.get("context") or "").split()),
+                            " ".join(str(q.get("question") or "").split())) if x
+            ),
+            "options": options,
+        })  # fmt: skip
+    batches = [flat[i : i + MAX_PER_CALL] for i in range(0, len(flat), MAX_PER_CALL)]
+    return {"ok": True, "issue": issue, "count": len(flat), "batches": batches}
+
+
+def queue_alive_note(root: Path) -> str:
+    """1.6 (D7): whether an answer is enough for the step to go on."""
+    try:
+        import jaro_queue
+
+        alive = bool(jaro_queue._daemon_alive(root) or jaro_queue._elsewhere(root))
+    except Exception:  # noqa: BLE001
+        return ""
+    return (
+        "The queue is running: it resumes this step within two minutes of your answer."
+        if alive
+        else "The queue is not running: after answering, run `jaro` to go on."
+    )
+
+
 def block(
-    root: Path, issue: int, kind: str, reason: str, wip: bool = False, message: str = ""
+    root: Path,
+    issue: int,
+    kind: str,
+    reason: str,
+    wip: bool = False,
+    message: str = "",
+    questions: dict | None = None,
 ) -> dict:
     """Block a step in one call: optional WIP commit + push of the step branch,
-    label, issue comment (the reason) and the high-priority phone notification (Spanish message)."""
+    label, issue comment (the reason) and the high-priority phone notification (Spanish message).
+    1.6 (D5): a `decision` block from the builder carries its questions (`block_questions.json`)."""
+    if questions is not None:
+        errs = check_questions(questions)
+        if errs:
+            return {"ok": False, "fix": errs,
+                    "error": f"{QUESTIONS_FILE} is not valid: fix it and run the same command"}  # fmt: skip
+        d = runs_dir(root) / str(issue)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / QUESTIONS_FILE).write_text(
+            json.dumps(questions, ensure_ascii=False), encoding="utf-8"
+        )
     out: dict = {"ok": True, "blocked": issue}
     if wip:
         branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root).strip()
@@ -1121,13 +1312,19 @@ def block(
         if ref:
             out["wip_ref"] = ref
     gh.labels(issue, add=[LABEL_BLOCKED])
+    alive = queue_alive_note(root)
     body = (
         f"**Jaro — step blocked ({kind})**\n\n{reason}\n\n"
         f"Reply here or through Remote Control, then remove the `{LABEL_BLOCKED}` label to requeue."
+        + (f" {alive}" if alive else "")
     )
     gh.issue_comment(issue, body)
     write_current_run(None, root)
     if message:
+        if questions is not None:  # 1.6 (D5): where the question waits
+            message += (
+                " · La pregunta te espera en la sesión de `jaro` (o en el issue)."
+            )
         out["notified"] = notify_event(
             root, BLOCK_EVENT.get(kind, "blocker"), issue, message
         ).get("sent", False)
@@ -1634,6 +1831,12 @@ def main() -> None:
         "--wip", action="store_true", help="commit and push pending work first"
     )
     b.add_argument("--message", default="", help="Spanish phone notification text")
+    b.add_argument(
+        "--questions-file", default="", help="1.6 (D5): block_questions.json"
+    )
+    bq = sub.add_parser("questions")
+    bq.add_argument("--issue", type=int, required=True)
+    sub.add_parser("pending-blocks")
     an = sub.add_parser("answer")
     an.add_argument("--issue", type=int, required=True)
     an.add_argument("--text", required=True, help="Ángel's answer, verbatim")
@@ -1672,10 +1875,27 @@ def main() -> None:
         reason = a.reason
         if a.reason_file:
             reason = Path(a.reason_file).read_text(encoding="utf-8")
-        res = block(root, a.issue, a.kind, reason, a.wip, a.message)
+        qs = None
+        if a.questions_file:
+            try:
+                qs = json.loads(Path(a.questions_file).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                emit({"ok": False, "error": f"cannot read {a.questions_file}: {exc}"})
+                sys.exit(1)
+        if (
+            a.kind == "decision" and qs is None
+        ):  # 1.6 (D5): the session asks them as a form
+            emit({"ok": False, "error": f"a decision block needs --questions-file "
+                  f".jaro/runs/{a.issue}/{QUESTIONS_FILE} (see the builder's §8)"})  # fmt: skip
+            sys.exit(1)
+        res = block(root, a.issue, a.kind, reason, a.wip, a.message, qs)
         emit(res)
         if not res.get("ok"):
             sys.exit(1)
+    elif a.cmd == "questions":
+        emit(block_questions(root, a.issue))
+    elif a.cmd == "pending-blocks":
+        emit(pending_blocks(root))
     elif a.cmd == "answer":
         res = answer(root, a.issue, a.text)
         emit(res)
