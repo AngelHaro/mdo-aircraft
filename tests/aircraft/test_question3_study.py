@@ -5,6 +5,7 @@ leave-one-out residuals, a toy problem with counted failures, and the prototype 
 design session for the aircraft (slow).
 """
 
+import itertools
 import json
 from pathlib import Path
 
@@ -12,6 +13,7 @@ import numpy
 import pytest
 from scipy.stats import qmc
 
+from mdo.aircraft import question3
 from mdo.aircraft import question3_study as q3s
 from mdo.aircraft.model import DesignBox
 from mdo.aircraft.question3 import Q3_VARIABLES
@@ -33,6 +35,25 @@ COEFFICIENTS = {  # prototype of the design session, seeds 0 and 1
     "bpr": (-0.142, -0.141),
     "altitude_cruise_m": (-0.104, -0.120),
 }
+GAINS_PERCENT = {  # prototype of the design session, the free groups of each subset
+    "": 0.0,
+    "engine": 0.0,
+    "planform": -0.484,
+    "thickness": -0.021,
+    "cruise": 0.0,
+    "engine+planform": -0.567,
+    "engine+thickness": -0.424,
+    "engine+cruise": -0.003,
+    "planform+thickness": -1.021,
+    "planform+cruise": -0.566,
+    "thickness+cruise": -0.023,
+    "engine+planform+thickness": -1.180,
+    "engine+planform+cruise": -0.580,
+    "engine+thickness+cruise": -0.761,
+    "planform+thickness+cruise": -1.194,
+    "engine+planform+thickness+cruise": -1.221,
+}
+SHAPLEY_PERCENT = {"engine": -0.123, "planform": -0.623, "thickness": -0.414, "cruise": -0.061}
 
 
 @pytest.fixture(scope="module")
@@ -202,3 +223,83 @@ def test_exploration_prototype(q3_fresh):
         assert fit["q2_quadratic"] == pytest.approx(0.996, abs=0.002)
         assert (result["n_feasible"], result["n_failed"]) == (0, 0)
     assert (tree["ranking_valid"], tree["ranking_failures"]) == (True, [])
+
+
+def test_shapley():
+    """An additive function, efficiency, two players by hand and a missing subset."""
+
+    def subsets(players):
+        sizes = range(len(players) + 1)
+        return [frozenset(s) for r in sizes for s in itertools.combinations(players, r)]
+
+    terms = {"a": 1.5, "b": -0.3, "c": 0.0, "d": 7.0}
+    additive = {s: 2.0 + sum(terms[p] for p in s) for s in subsets(terms)}
+    assert q3s.shapley(additive) == pytest.approx(terms, abs=1e-12)
+
+    draws = numpy.random.default_rng(0).random(16)
+    anything = dict(zip(subsets("abcd"), draws, strict=True))
+    total = anything[frozenset("abcd")] - anything[frozenset()]
+    assert sum(q3s.shapley(anything).values()) == pytest.approx(total, abs=1e-12)
+
+    one, two = frozenset({"1"}), frozenset({"2"})
+    pair = {frozenset(): 0.0, one: 1.0, two: 2.0, one | two: 5.0}
+    assert q3s.shapley(pair) == pytest.approx({"1": 2.0, "2": 3.0}, abs=1e-12)
+    for subset in pair:
+        fewer = {key: value for key, value in pair.items() if key != subset}
+        with pytest.raises(ValueError, match="no value"):
+            q3s.shapley(fewer)
+
+
+def test_split_wiring(monkeypatch):
+    """Free and fixed variables of the 15 problems; an unconverged subset is kept, not raised."""
+    calls = []
+
+    def problem(knobs, mix, settings, free, fixed, reference_dir):
+        calls.append((frozenset(free), fixed))
+        return frozenset(free)
+
+    def optimum(free):
+        design = {name: 7.0 if name in free else 1.0 for name in Q3_VARIABLES}
+        converged = "mach_cruise" not in free
+        return question3.Q3Point(design, 1000.0 - len(free), converged, 0.0, (), {}, "")
+
+    monkeypatch.setattr(q3s, "question3_problem", problem)
+    monkeypatch.setattr(q3s, "neo_start_optimum", optimum)
+    split = q3s.split_gain(None, None, None)
+    assert len(calls) == len({free for free, _ in calls}) == len(split.points) == 15
+    for free, fixed in calls:
+        held = None if "bpr" in free else {"bpr": 7.0, "thrust_toc_n": 7.0}  # engine-only optimum
+        assert fixed == held
+    assert set(split.gains) == set(GAINS_PERCENT) and set(split.points) == set(split.gains) - {""}
+    assert split.gains["engine"] == split.gains[""] == 0.0
+    assert split.gains["planform"] == pytest.approx(997.0 / 998.0 - 1.0, rel=1e-12)
+    assert split.first["planform"] == split.gains["planform"]
+    everything = split.gains["engine+planform+thickness+cruise"]
+    without = split.gains["engine+thickness+cruise"]
+    assert split.last["planform"] == pytest.approx(everything - without, rel=1e-12)
+    assert not split.points["cruise"].converged and split.points["planform"].converged
+
+
+def test_neo_start_optimum_unconverged(monkeypatch):
+    """Without a converged start the first point is returned as it is."""
+
+    def point(fuel_kg, converged):
+        return question3.Q3Point({}, fuel_kg, converged, 0.0, (), {}, "")
+
+    lost = (point(3.0, False), point(2.0, False))
+    monkeypatch.setattr(q3s, "solve_starts", lambda problem, n, retry_starts: lost)
+    assert q3s.neo_start_optimum(None) is lost[0]
+    found = (*lost, point(4.0, True))
+    monkeypatch.setattr(q3s, "solve_starts", lambda problem, n, retry_starts: found)
+    assert q3s.neo_start_optimum(None) is found[2]
+
+
+@pytest.mark.slow
+def test_split_prototype(q3_fresh):
+    """The aircraft: the 15 gains and the Shapley values of the prototype, +/- 0.01 points."""
+    tree = json.loads((q3_fresh("split") / "gain_split.json").read_text(encoding="utf-8"))
+    percent = {name: 100.0 * gain for name, gain in tree["gains"].items()}
+    assert percent == pytest.approx(GAINS_PERCENT, abs=0.01)
+    shares = {name: 100.0 * share for name, share in tree["shapley"].items()}
+    assert shares == pytest.approx(SHAPLEY_PERCENT, abs=0.01)
+    assert tree["gate"] == {"met": True, "failures": []}

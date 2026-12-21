@@ -1,14 +1,17 @@
-"""Question 3: exploration of the design variables and ranking of their effect on the fuel.
+"""Question 3: exploration of the design variables and what the gain is made of.
 
 A Latin hypercube of the eight variables of :mod:`mdo.aircraft.question3` is evaluated with one
 MDA per point (no optimisation) and the weighted trip fuel is regressed on the standardised
-variables. Contract: ``docs/knowledge/spec/2.11-question3.md``, *Exploration and optimum*.
+variables. The gain of the full optimum is split among four groups of variables (engine, planform,
+thickness, cruise point) with the optima of their 15 subsets. Contract:
+``docs/knowledge/spec/2.11-question3.md``, *Exploration and optimum*.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import combinations
@@ -16,9 +19,17 @@ from itertools import combinations
 import numpy
 from scipy.stats import qmc
 
-from mdo.aircraft.model import DESIGN_VARIABLES, DesignBox
+from mdo.aircraft.mission_set import MissionMix
+from mdo.aircraft.model import DESIGN_VARIABLES, DesignBox, ModelKnobs, RemodelSettings
 from mdo.aircraft.question2_mix import MIX_BPR_BOUNDS
-from mdo.aircraft.question3 import Q3_VARIABLES
+from mdo.aircraft.question3 import (
+    Q3_VARIABLES,
+    Q3Point,
+    best_q3,
+    question3_problem,
+    solve_starts,
+)
+from mdo.aircraft.question3_margin import RETRY_STARTS
 from mdo.core.errors import MDANotConverged
 from mdo.core.mda import GaussSeidel
 from mdo.core.problem import Problem
@@ -29,11 +40,22 @@ N_SAMPLES: int = 500
 SEEDS: tuple[int, int] = (0, 1)
 """Seeds of the two hypercubes; the ranking must be the same in both."""
 
+N_STARTS: int = 10
+"""Starts of the final optimum (the rule of question 2, AH)."""
+
 Q2_MIN: float = 0.95
 """Smallest leave-one-out Q² of the quadratic model for a valid ranking (AH, 21 Dec 2026)."""
 
 RANK_TIE: float = 0.05
 """Two |coefficients| closer than this in both seeds have no order to compare."""
+
+GROUPS: Mapping[str, tuple[str, ...]] = {
+    "engine": ("bpr", "thrust_toc_n"),
+    "planform": ("wing_area_m2", "aspect_ratio", "sweep_c4_rad"),
+    "thickness": ("thickness_mean",),
+    "cruise": ("mach_cruise", "altitude_cruise_m"),
+}
+"""Groups of the split of the gain; t/c apart because it stops at a validity limit (AH)."""
 
 MDA_TOL: float = 1e-8
 """Relative tolerance of the MDA of each point (SPECIFICATIONS §6, as question 3)."""
@@ -74,6 +96,21 @@ class Regression:
     r2_linear: float
     q2_linear: float
     q2_quadratic: float
+
+
+@dataclass(frozen=True)
+class GainSplit:
+    """Optimum of every subset of :data:`GROUPS` and the share of each group in the gain.
+
+    Gains are fractions of the engine-only fuel, negative when fuel is saved. Keys of ``gains`` and
+    ``points``: the groups that are free, in the order of :data:`GROUPS`, joined by ``"+"``.
+    """
+
+    gains: Mapping[str, float]  # "engine+planform" -> fuel / engine-only optimum - 1; "" -> 0
+    points: Mapping[str, Q3Point]  # same keys but ""
+    shapley: Mapping[str, float]
+    first: Mapping[str, float]  # the group alone
+    last: Mapping[str, float]  # the group added to the other three
 
 
 def sample_designs(
@@ -296,3 +333,118 @@ def ranking_failures(a: Regression, b: Regression) -> list[str]:
         if gap_a * gap_b < 0.0 and not tied:
             failures.append(f"{one} and {other} change order between the samples")
     return failures
+
+
+def neo_start_optimum(problem: Problem) -> Q3Point:
+    """Return the optimum of a problem of question 3 from the neo, as in the margin check.
+
+    One start of :func:`~mdo.aircraft.question3.solve_starts`, completed to ``RETRY_STARTS`` if it
+    does not converge, then :func:`~mdo.aircraft.question3.best_q3`; the first point, with
+    ``converged`` False, when none converges.
+
+    Raises
+    ------
+    MDANotConverged
+        The MDA fails at the initial design.
+    """
+    points = solve_starts(problem, 1, retry_starts=RETRY_STARTS)
+    if not any(point.converged for point in points):
+        return points[0]
+    return best_q3(points)
+
+
+def shapley(gains: Mapping[frozenset[str], float]) -> dict[str, float]:
+    """Shapley values of a set function given on every subset.
+
+    By definition, the mean of what a player adds over every order of the n players. The players
+    before it form the subset S in |S|! (n - |S| - 1)! of the n! orders, so v(S + i) - v(S) weighs
+    1 / (n C(n - 1, |S|)). The values sum to v(all) - v(empty).
+
+    Parameters
+    ----------
+    gains : Mapping[frozenset[str], float]
+        Value of every subset of the players, the empty one included.
+
+    Returns
+    -------
+    dict[str, float]
+        Value of each player, in alphabetical order.
+
+    Raises
+    ------
+    ValueError
+        A subset missing.
+    """
+    players = sorted(frozenset().union(*gains))
+    n = len(players)
+    subsets = [frozenset(s) for size in range(n + 1) for s in combinations(players, size)]
+    missing = [sorted(subset) for subset in subsets if subset not in gains]
+    if missing:
+        raise ValueError(f"the set function has no value for {missing}")
+    return {
+        player: math.fsum(
+            (gains[subset | {player}] - gains[subset]) / (n * math.comb(n - 1, len(subset)))
+            for subset in subsets
+            if player not in subset
+        )
+        for player in players
+    }
+
+
+def split_gain(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> GainSplit:
+    """Return the 15 optima of the subsets of GROUPS and the share of each group in the gain.
+
+    One start each with the retry of the margin check; an unconverged subset is kept with
+    ``converged`` False (the gate lists it), no ValueError.
+    The variables of the groups of a subset are free. Without ``engine``, BPR and thrust are held
+    at the engine-only optimum, the reference of the gains; the rest is held at the neo.
+
+    Parameters
+    ----------
+    knobs, mix, settings, reference_dir
+        As :func:`~mdo.aircraft.question3.question3_problem`.
+
+    Returns
+    -------
+    GainSplit
+
+    Raises
+    ------
+    MDANotConverged
+        The MDA fails at the start of a subset.
+    """
+
+    def solve(groups: tuple[str, ...], fixed: Mapping[str, float] | None) -> Q3Point:
+        free = [name for group in groups for name in GROUPS[group]]
+        problem = question3_problem(knobs, mix, settings, free, fixed, reference_dir)
+        return neo_start_optimum(problem)
+
+    reference = solve(("engine",), None)
+    engine = {name: reference.design[name] for name in GROUPS["engine"]}
+    points = {"engine": reference}
+    gains = {frozenset(): 0.0, frozenset({"engine"}): 0.0}
+    for size in range(1, len(GROUPS) + 1):
+        for groups in combinations(GROUPS, size):
+            if groups == ("engine",):
+                continue
+            point = solve(groups, None if "engine" in groups else engine)
+            points["+".join(groups)] = point
+            fuel_ratio = point.weighted_trip_fuel_kg / reference.weighted_trip_fuel_kg
+            gains[frozenset(groups)] = fuel_ratio - 1.0
+    everything = frozenset(GROUPS)
+    shares = shapley(gains)
+    return GainSplit(
+        gains={
+            "+".join(group for group in GROUPS if group in subset): gain
+            for subset, gain in gains.items()
+        },
+        points=points,
+        shapley={group: shares[group] for group in GROUPS},
+        first={group: gains[frozenset({group})] for group in GROUPS},
+        last={group: gains[everything] - gains[everything - {group}] for group in GROUPS},
+    )

@@ -10,3 +10,6 @@ outputs:
   samples: exploration.csv
   exploration: exploration.json
   ranking_figure: ranking.png
+  optimum: optimum.json
+  split: gain_split.json
+  split_figure: gain_split.png
