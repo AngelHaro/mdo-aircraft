@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #126 · Branch: created by the queue
 Type: measurement
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 Close two open points of question 3 before the final optimum (#40): the pitching moment with landing flaps
