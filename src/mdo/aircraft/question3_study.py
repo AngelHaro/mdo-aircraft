@@ -47,7 +47,7 @@ Q2_MIN: float = 0.95
 """Smallest leave-one-out Q² of the quadratic model for a valid ranking (AH, 21 Dec 2026)."""
 
 RANK_TIE: float = 0.05
-"""Two |coefficients| closer than this in both seeds have no order to compare."""
+"""Two coefficients closer than this in absolute value in both seeds have no order to compare."""
 
 GROUPS: Mapping[str, tuple[str, ...]] = {
     "engine": ("bpr", "thrust_toc_n"),
@@ -310,7 +310,7 @@ def ranking_failures(a: Regression, b: Regression) -> list[str]:
     """Reasons why the ranking is not valid; empty when it is.
 
     The quadratic model must reach :data:`Q2_MIN` in both seeds, and every pair of variables must
-    have the same order of |coefficient| in both, unless the two differ by less than
+    have the same order of absolute coefficients in both, unless the two differ by less than
     :data:`RANK_TIE` in both.
 
     Parameters
