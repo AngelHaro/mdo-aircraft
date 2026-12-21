@@ -10,11 +10,15 @@ import itertools
 import json
 import math
 import struct
+import types
 from pathlib import Path
 
+import numpy
 import pytest
 
 from mdo.aircraft.question3 import Q3_VARIABLES, TROPOPAUSE_LABEL, NeoLimits, Q3Point
+from mdo.aircraft.question3_study import Exploration, GainSplit, Regression
+from mdo.core.problem import DesignVariable
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 COMMITTED_DIR = REPO_DIR / "results" / "q3_remodelled"
@@ -31,7 +35,7 @@ ABS_SHARE = 1.01 / 500  # one point of the 500 on the limit of a row may change 
 GAIN_PARENTS = {"gains", "shapley", "first", "last"}
 FIT_PARENTS = {"regression", "coefficients"}
 NOT_COMPARED = {"commit", "design", "outputs", "kkt_residual", "message", "active"}
-NOT_COMPARED |= {"active_rows", "active_bounds"}  # of a flat optimum, as the design
+NOT_COMPARED |= {"active_rows", "active_bounds"}  # part of the design: test_gate checks them
 PROVENANCE = {"commit", "config_hash"}
 EXPLORATION_KEYS = PROVENANCE | {"seeds", "ranking_valid", "ranking_failures"}
 OPTIMUM_KEYS = PROVENANCE | {
@@ -231,6 +235,17 @@ def test_gate():
     optimum = _tree("optimum.json")
     split = _tree("gain_split.json")
     best_kg = optimum["best"][FUEL]
+    # The active set that 2.11-question3.md, Exploration and optimum, gives; same in every start.
+    assert set(optimum["active_rows"]) == {
+        "takeoff_field_length_m:upper",
+        "landing_field_length_m:upper",
+        "span_total_m:upper",
+        "block_time_s:upper",
+        "thrust_ceiling_ratio_requirement:lower",
+    }
+    assert optimum["active_bounds"] == ["thickness_mean:lb"]
+    active = {*optimum["active_rows"], *optimum["active_bounds"]}
+    assert all(set(start["active"]) == active for start in optimum["starts"])
     for start in optimum["starts"]:
         assert start["converged"] and start["kkt_residual"] <= 1e-6
         assert start[FUEL] == pytest.approx(best_kg, rel=1e-6)
@@ -313,3 +328,88 @@ def test_optimum_tree(q3_study):
     assert tree["active_bounds"] == ["thickness_mean:lb", TROPOPAUSE_LABEL]
     lost = q3_study.optimum_tree(neo, _start(), [_start(converged=False)], _start(), 1)
     assert lost["gate"] == {"met": False, "failures": ["no start converged"]}
+
+
+def _split(unconverged=()):
+    points = {name: _start(converged=name not in unconverged) for name in SUBSETS}
+    zero = dict.fromkeys(GROUPS, 0.0)
+    return GainSplit(dict.fromkeys(["", *SUBSETS], 0.0), points, zero, zero, zero)
+
+
+@pytest.mark.parametrize(
+    ("unconverged", "line"),
+    [((), "Gate: met"), (("cruise",), "Gate: not met (subset cruise)")],
+)
+def test_split_gate_is_printed(q3_study, monkeypatch, capsys, tmp_path, unconverged, line):
+    """An unconverged subset reaches the printed gate and gain_split.json."""
+    monkeypatch.setattr(q3_study, "split_gain", lambda *args: _split(unconverged))
+    q3_study.main(["--only", "split", "--out", str(tmp_path)])
+    assert capsys.readouterr().out.splitlines()[-1] == line
+    failures = [f"subset {name}" for name in unconverged]
+    gate = _tree("gain_split.json", tmp_path)["gate"]
+    assert gate == {"met": not failures, "failures": failures}
+
+
+@pytest.mark.parametrize(
+    ("n_starts", "lost", "line"),
+    [
+        (1, False, "Gate: met (reduced run, 1 of 10 starts)"),
+        (10, False, "Gate: met"),
+        (10, True, "Gate: not met (start 9 not converged)"),
+    ],
+)
+def test_optimum_gate_is_printed(q3_study, monkeypatch, capsys, tmp_path, n_starts, lost, line):
+    """A lost start is printed; a run with fewer starts than the gate asks for says so."""
+
+    def starts(problem, n, seed, retry_starts):
+        return [*[_start()] * (n - 1), _start(converged=not lost)]
+
+    monkeypatch.setattr(q3_study, "question3_problem", lambda *args: None)
+    monkeypatch.setattr(q3_study, "neo_limits", lambda *args: NeoLimits(1.0, 1.0, 1.0, 3100.0))
+    monkeypatch.setattr(q3_study, "neo_start_optimum", lambda problem: _start(3050.0))
+    monkeypatch.setattr(q3_study, "solve_starts", starts)
+    q3_study.main(["--only", "optimum", "--n-starts", str(n_starts), "--out", str(tmp_path)])
+    assert capsys.readouterr().out.splitlines()[-1] == line
+    gate = _tree("optimum.json", tmp_path)["gate"]
+    assert gate["met"] is not lost
+    assert gate.get("reduced_run", False) is (n_starts < 10)
+
+
+@pytest.mark.parametrize(
+    ("q2", "line"),
+    [
+        (0.99, "Ranking: valid"),
+        (
+            0.94,
+            "Ranking: not valid (Q2 of the quadratic model 0.940 below 0.95 in sample 1, "
+            "Q2 of the quadratic model 0.940 below 0.95 in sample 2)",
+        ),
+    ],
+)
+def test_ranking_is_printed(q3_study, monkeypatch, capsys, tmp_path, q2, line):
+    """The validity of the ranking and its reasons reach the output and exploration.json."""
+
+    def explored(problem, box, bounds, seed):
+        return Exploration(seed, numpy.zeros((1, 8)), numpy.zeros(1), {"row:upper": 0.0}, 1, 0)
+
+    fit = Regression(dict.fromkeys(Q3_VARIABLES, 0.1), 0.9, 0.9, q2)
+    monkeypatch.setattr(q3_study, "explore", explored)
+    monkeypatch.setattr(q3_study, "regress", lambda designs, fuel_kg: fit)
+    thrust = DesignVariable("thrust_toc_n", 0.0, 1.0, initial=0.5)
+    problem = types.SimpleNamespace(design_variables=(thrust,))
+    outputs = {
+        "samples": "exploration.csv",
+        "exploration": "exploration.json",
+        "ranking_figure": "ranking.png",
+    }
+    q3_study.run_exploration(problem, None, tmp_path, outputs, {})
+    assert capsys.readouterr().out.splitlines() == [line]
+    tree = _tree("exploration.json", tmp_path)
+    assert tree["ranking_valid"] is (q2 >= 0.95)
+    assert len(tree["ranking_failures"]) == (0 if q2 >= 0.95 else 2)
+
+
+def test_no_starts_is_refused(q3_study, tmp_path):
+    with pytest.raises(SystemExit) as error:
+        q3_study.main(["--n-starts", "0", "--out", str(tmp_path)])
+    assert error.value.code == 2

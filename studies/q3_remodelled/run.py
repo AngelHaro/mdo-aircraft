@@ -283,6 +283,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         box = DesignBox.from_reference(load(reference_dir / "a320_identity.yaml"))
         run_exploration(problem(), box, out, outputs, provenance)
     failures: list[str] = []
+    reduced = ""  # the gate is on N_STARTS starts: a run with fewer says so
     if arguments.only in ("optimum", "all"):
         thin_free = tuple(name for name in Q3_VARIABLES if name != "thickness_mean")
         tree = optimum_tree(
@@ -293,6 +294,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             arguments.n_starts,
         )
         failures += tree["gate"]["failures"]
+        if arguments.n_starts < N_STARTS:
+            reduced = f" (reduced run, {arguments.n_starts} of {N_STARTS} starts)"
+            tree["gate"]["reduced_run"] = True
         _write_json(provenance | tree, out / outputs["optimum"])
         gain = 100.0 * tree["gains"]["best_vs_engine_only"]
         print(f"Optimum: {tree['best'].weighted_trip_fuel_kg:.3f} kg ({gain:+.3f} %)", flush=True)
@@ -304,7 +308,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         _write_json(provenance | _plain(split) | gate, out / outputs["split"])
         plot_split(split, out / outputs["split_figure"])
     if arguments.only != "exploration":
-        print(f"Gate: not met ({', '.join(failures)})" if failures else "Gate: met")
+        verdict = f"not met ({', '.join(failures)})" if failures else "met"
+        print(f"Gate: {verdict}{reduced}")
 
 
 if __name__ == "__main__":
