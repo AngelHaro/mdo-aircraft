@@ -19,7 +19,14 @@ from typing import Any
 
 import numpy
 
-from mdo.aircraft.model import ModelKnobs, Variant, build_aircraft, solve_aircraft
+from mdo.aircraft.model import (
+    ModelKnobs,
+    ModelMode,
+    RemodelSettings,
+    Variant,
+    build_aircraft,
+    solve_aircraft,
+)
 from mdo.common.data import load
 from mdo.common.units import M_PER_NM
 from mdo.core.discipline import Discipline
@@ -223,19 +230,20 @@ def load_mission_mix(
 class MissionSet(Discipline):
     """Solve the aircraft on every mission of a mix and on its two requirement missions.
 
-    One coupled problem per mission, in the fixed mode and without constraints, built once:
-    ``problems`` holds those of the mix in order, then the requirement mission (ceiling) and the
-    design-range mission. An exception of :func:`~mdo.aircraft.model.solve_aircraft`
-    (``MDANotConverged``, an unreachable mission) propagates unchanged.
+    One coupled problem per mission, in ``mode`` and without constraints, built once: ``problems``
+    holds those of the mix in order, then the requirement mission (ceiling) and the design-range
+    mission. An exception of :func:`~mdo.aircraft.model.solve_aircraft` (``MDANotConverged``, an
+    unreachable mission) propagates unchanged.
 
-    Inputs: ``bpr`` and ``thrust_toc_n`` (N per engine). Outputs, with the unit and ``ref`` of the
-    aircraft's own variable unless stated:
+    Inputs: ``design_variables`` and ``thrust_toc_n`` (N per engine); question 2 has ``bpr`` only.
+    Outputs, with the unit and ``ref`` of the aircraft's own variable unless stated:
 
     - ``weighted_trip_fuel_kg``: trip fuel averaged over the departures (``ref`` 5.0e3 kg);
     - ``<name>_missions`` for each of :data:`PER_MISSION_OUTPUTS`, shape ``(n,)``, in mix order;
     - ``thrust_ceiling_ratio_requirement``: ceiling ratio of the requirement mission;
     - ``design_range_tow_ratio``: take-off weight of the design-range mission over the MTOW;
-    - each of :data:`SHARED_OUTPUTS`.
+    - each of :data:`SHARED_OUTPUTS`, then each of ``extra_outputs``, from the design-range
+      mission.
 
     Parameters
     ----------
@@ -247,6 +255,14 @@ class MissionSet(Discipline):
     reference_dir : str or os.PathLike
         Directory of the reference YAML files.
     variant : {"ceo", "neo"}
+    mode : {"fixed", "remodelled", "anchored"}
+        Model mode of every mission (:func:`~mdo.aircraft.model.build_aircraft`).
+    design_variables : Sequence[str]
+        Names of ``DESIGN_VARIABLES`` that are inputs; the others stay at their A320 value.
+    settings : RemodelSettings or None
+        Options of question 3, passed to every mission; None: the model of questions 1 and 2.
+    extra_outputs : Sequence[str]
+        Further outputs of the aircraft, taken from the design-range mission.
     inner_tol, inner_max_iter : float, int
         Tolerance and iteration limit of the MDA of each mission.
     name : str or None
@@ -255,7 +271,8 @@ class MissionSet(Discipline):
     Raises
     ------
     ValueError
-        ``mix`` has no missions.
+        ``mix`` has no missions; an ``extra_outputs`` name that is not an output of the aircraft,
+        is already an output of the set, or is repeated. ``build_aircraft`` errors propagate.
     """
 
     def __init__(
@@ -268,6 +285,10 @@ class MissionSet(Discipline):
         inner_tol: float = 1e-8,
         inner_max_iter: int = 100,
         name: str | None = None,
+        mode: ModelMode = "fixed",
+        design_variables: Sequence[str] = ("bpr",),
+        settings: RemodelSettings | None = None,
+        extra_outputs: Sequence[str] = (),
     ) -> None:
         super().__init__(name)
         if not mix.missions:
@@ -275,17 +296,19 @@ class MissionSet(Discipline):
         self.mix = mix
         self.inner_tol = inner_tol
         self.inner_max_iter = inner_max_iter
+        self.extra_outputs: tuple[str, ...] = tuple(extra_outputs)
         self.problems = tuple(
             build_aircraft(
                 variant,
-                "fixed",
+                mode,
                 "design",
                 reference_dir=reference_dir,
                 knobs=knobs,
-                design_variables=("bpr",),
+                design_variables=tuple(design_variables),
                 design_payload_kg=payload_kg,
                 design_range_m=range_m,
                 thrust_toc_bounds_n=thrust_toc_bounds_n,
+                settings=settings,
             )
             for payload_kg, range_m in (
                 *((mission.payload_kg, mission.range_m) for mission in mix.missions),
@@ -294,7 +317,9 @@ class MissionSet(Discipline):
             )
         )
         variables = self.problems[0].variables
-        self._inputs = (variables["bpr"], variables["thrust_toc_n"])
+        self._inputs = tuple(
+            variables[dv.name] for dv in self.problems[0].design_variables
+        )  # design_variables, then thrust_toc_n
         shape = (len(mix.missions),)
         self._outputs = (
             Variable("weighted_trip_fuel_kg", "kg", ref=_WEIGHT_REF_KG),
@@ -306,10 +331,23 @@ class MissionSet(Discipline):
             Variable("design_range_tow_ratio", "1"),
             *(variables[base] for base in SHARED_OUTPUTS),
         )
+        own = {variable.name for variable in self._outputs}
+        outputs_of_aircraft = {
+            variable.name
+            for discipline in self.problems[0].disciplines
+            for variable in discipline.outputs
+        }
+        for extra in self.extra_outputs:
+            if extra not in outputs_of_aircraft or extra in own:
+                raise ValueError(
+                    f"extra output {extra!r} is not a new output of the aircraft or is repeated"
+                )
+            own.add(extra)
+        self._outputs = (*self._outputs, *(variables[extra] for extra in self.extra_outputs))
 
     @property
     def inputs(self) -> tuple[Variable, ...]:
-        """``bpr`` and ``thrust_toc_n``."""
+        """``design_variables`` and ``thrust_toc_n``."""
         return self._inputs
 
     @property
@@ -333,5 +371,5 @@ class MissionSet(Discipline):
         )
         outputs["thrust_ceiling_ratio_requirement"] = requirement["thrust_ceiling_ratio"]
         outputs["design_range_tow_ratio"] = design["takeoff_weight_kg"] / design["mtow_kg"]
-        outputs.update({base: design[base] for base in SHARED_OUTPUTS})
+        outputs.update({base: design[base] for base in (*SHARED_OUTPUTS, *self.extra_outputs)})
         return outputs

@@ -516,6 +516,89 @@ def drag_divergence_mach(
     return 0.5 * (lo + hi)
 
 
+KORN_CL_DIVISOR: float = 10.0  # C_L/(10 cos**3 L) of Korn's equation, Mason eq. 7-4
+
+
+def korn_drag_divergence_mach(
+    thickness_ratio: float, cl: float, sweep_c4_rad: float, kappa: float
+) -> float:
+    """Drag-divergence Mach by Korn's equation with simple sweep theory.
+
+    ``M_DD = kappa/c - (t/c)/c**2 - cl/(10 c**3)``, ``c = cos L_c4`` (Mason, *Configuration
+    Aerodynamics*, ch. 7, eq. 7-4; Malone and Mason, J. Aircraft 1995). Used in question 3
+    instead of Torenbeek eq. 7-38 (``2.11-question3.md``, *Drag-divergence law*).
+
+    Parameters
+    ----------
+    thickness_ratio : float
+        Mean t/c of the wing.
+    cl : float
+        Lift coefficient, >= 0.
+    sweep_c4_rad : float
+        Quarter-chord sweep.
+    kappa : float
+        Airfoil technology factor (about 0.95 for supercritical sections in Mason).
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        ``cl < 0`` or not finite, ``kappa <= 0`` or not finite, or a result <= 0.
+
+    Examples
+    --------
+    >>> round(korn_drag_divergence_mach(0.12, 0.0, 0.0, 0.95), 6)
+    0.83
+    """
+    if not (math.isfinite(cl) and cl >= 0.0):
+        raise ValueError(f"cl must be >= 0 and finite, got {cl!r}")
+    if not (math.isfinite(kappa) and kappa > 0.0):
+        raise ValueError(f"kappa must be positive and finite, got {kappa!r}")
+    c = math.cos(sweep_c4_rad)
+    mach_dd = kappa / c - thickness_ratio / c**2 - cl / (KORN_CL_DIVISOR * c**3)
+    if not mach_dd > 0.0:  # also refuses nan
+        raise ValueError(f"Korn's M_DD must be positive, got {mach_dd!r}")
+    return mach_dd
+
+
+def korn_kappa(mach_dd: float, thickness_ratio: float, cl: float, sweep_c4_rad: float) -> float:
+    """Technology factor kappa of :func:`korn_drag_divergence_mach` that gives ``mach_dd``.
+
+    ``kappa = c M_DD + (t/c)/c + cl/(10 c**2)``, ``c = cos L_c4`` (Mason eq. 7-4 solved for
+    kappa).
+
+    Parameters
+    ----------
+    mach_dd : float
+    thickness_ratio : float
+    cl : float
+        Lift coefficient, >= 0.
+    sweep_c4_rad : float
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        ``cl < 0``, any argument not finite, or a result <= 0.
+    """
+    arguments = (mach_dd, thickness_ratio, cl, sweep_c4_rad)
+    if not all(math.isfinite(value) for value in arguments):
+        raise ValueError(f"every argument must be finite, got {arguments!r}")
+    if cl < 0.0:
+        raise ValueError(f"cl must be >= 0, got {cl!r}")
+    c = math.cos(sweep_c4_rad)
+    kappa = c * mach_dd + thickness_ratio / c + cl / (KORN_CL_DIVISOR * c**2)
+    if not kappa > 0.0:
+        raise ValueError(f"kappa must be positive, got {kappa!r}")
+    return kappa
+
+
 def wave_drag(mach: float, mach_dd: float) -> float:
     """Wave drag ``0.002 [1 + (M - M_DD)/0.1]**4`` for ``M >= M_DD - 0.1``, else 0.
 
