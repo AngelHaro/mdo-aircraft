@@ -529,10 +529,13 @@ def test_solve_starts(monkeypatch):
 @pytest.fixture(scope="module")
 def lhs_01(settings):
     """Return the settings of ``lhs_01`` of the margin study (studies/q3_margin/study.yaml)."""
+    import yaml
+
     from mdo.aircraft.question3_margin import margin_cases
 
-    study = load(REPO_DIR / "studies" / "q3_margin" / "study.yaml")
-    cases = margin_cases(settings, int(study.n_combined), int(study.seed))
+    text = (REPO_DIR / "studies" / "q3_margin" / "study.yaml").read_text(encoding="utf-8")
+    study = yaml.safe_load(text)
+    cases = margin_cases(settings, int(study["n_combined"]), int(study["seed"]))
     return {case.name: case.settings for case in cases}["lhs_01"]
 
 
