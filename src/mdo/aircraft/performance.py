@@ -417,29 +417,41 @@ class PerformanceDiscipline(Discipline):
     climb_gradient(2 x ``thrust_v2_n``, MLW, E(``cl_landing_climb``, gear down)), with E of
     :func:`low_speed_drag_coefficient`; the go-around thrust is the take-off rating at V2 (step
     spec #26, Decisions). Field lengths at MTOW with 2 x ``thrust_takeoff_static_n`` and at MLW,
-    sigma = 1. ``thrust_ceiling_ratio`` with 2 x ``thrust_max_climb_cruise_n`` at
-    ``toc_weight_kg``, ``lift_to_drag`` and the cruise TAS. ``fuel_volume_ratio`` = (trip +
-    reserve) / ``fuel_capacity_kg``; ``landing_weight_ratio`` = ``landing_weight_kg`` / ``mlw_kg``.
+    sigma = 1. ``thrust_ceiling_ratio`` with 2 x ``k_climb_thrust`` x
+    ``thrust_max_climb_cruise_n`` at ``toc_weight_kg``, ``lift_to_drag`` and the cruise TAS.
+    ``fuel_volume_ratio`` = (trip + reserve) / ``fuel_capacity_kg``; ``landing_weight_ratio`` =
+    ``landing_weight_kg`` / ``mlw_kg``.
 
     Parameters
     ----------
     k_takeoff, k_landing : float
         K_TO and K_L of AAF tema 7, m**3/N; calibrated in #30 (no default).
+    k_climb_thrust : float
+        Factor on the climb thrust of the ceiling only (question 3, margin check of
+        ``2.11-question3.md``); 1 by default.
     name : str or None
         Discipline name; default: the class name.
 
     Raises
     ------
     ValueError
-        Non-positive or non-finite ``k_takeoff`` or ``k_landing``.
+        Non-positive or non-finite ``k_takeoff``, ``k_landing`` or ``k_climb_thrust``.
     """
 
-    def __init__(self, k_takeoff: float, k_landing: float, name: str | None = None) -> None:
+    def __init__(
+        self,
+        k_takeoff: float,
+        k_landing: float,
+        name: str | None = None,
+        k_climb_thrust: float = 1.0,
+    ) -> None:
         super().__init__(name)
         _require_positive("k_takeoff", k_takeoff)
         _require_positive("k_landing", k_landing)
+        _require_positive("k_climb_thrust", k_climb_thrust)
         self.k_takeoff: float = float(k_takeoff)
         self.k_landing: float = float(k_landing)
+        self.k_climb_thrust: float = float(k_climb_thrust)
 
     @property
     def inputs(self) -> tuple[Variable, ...]:
@@ -461,6 +473,9 @@ class PerformanceDiscipline(Discipline):
             return cl / low_speed_drag_coefficient(cl, cd0, aspect_ratio, gear_down)
 
         thrust_v2_n = x["thrust_v2_n"]
+        climb_n = x["thrust_max_climb_cruise_n"]
+        if self.k_climb_thrust != 1.0:  # 1: the product is skipped, every digit kept
+            climb_n *= self.k_climb_thrust
         _require_positive("fuel_capacity_kg", x["fuel_capacity_kg"])
         _require_positive("mlw_kg", x["mlw_kg"])
         return {
@@ -486,7 +501,7 @@ class PerformanceDiscipline(Discipline):
                 x["mlw_kg"], x["wing_area_m2"], x["cl_max_landing"], self.k_landing
             ),
             "thrust_ceiling_ratio": thrust_ceiling_ratio(
-                _ENGINES * x["thrust_max_climb_cruise_n"],
+                _ENGINES * climb_n,
                 x["toc_weight_kg"],
                 x["lift_to_drag"],
                 true_airspeed_mps(x["mach_cruise"], x["altitude_cruise_m"]),

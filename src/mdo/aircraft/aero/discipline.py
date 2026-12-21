@@ -7,6 +7,7 @@ once and keeps only frozen dataclasses, so the instance can be pickled for paral
 Derivatives are left to finite differences in the core (the chain contains a root search).
 """
 
+import math
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -18,6 +19,7 @@ from mdo.aircraft.aero.drag import (
     DragFactorFits,
     drag_coefficient,
     drag_divergence_mach,
+    korn_drag_divergence_mach,
     oswald_factor,
     wave_drag,
     zero_lift_drag,
@@ -77,9 +79,11 @@ class AeroDiscipline(Discipline):
     Inputs: ``wing_area_m2`` (m**2), ``aspect_ratio``, ``sweep_c4_rad`` (rad), ``thickness_mean``,
     ``fan_diameter_m`` (m), ``mach_cruise``, ``altitude_cruise_m`` (m, ISA geopotential),
     ``cl_cruise``. Outputs: ``cd0`` (:class:`~mdo.aircraft.aero.drag.ZeroLiftDrag` total),
-    ``oswald``, ``mach_dd`` (at ``thickness_mean`` and ``cl_cruise``), ``cd_wave``, ``cd``,
+    ``oswald``, ``mach_dd`` (at ``thickness_mean`` and ``cl_cruise``; Torenbeek eq. 7-38, or
+    Korn's law with ``kappa``), ``cd_wave``, ``cd``,
     ``lift_to_drag`` (``cl_cruise / cd``), ``cl_max_clean``, ``cl_max_takeoff`` and
-    ``cl_max_landing`` (in ``takeoff_config`` and ``landing_config``), ``cl_buffet`` (1.0 g
+    ``cl_max_landing`` (in ``takeoff_config`` and ``landing_config``, the latter times
+    ``k_cl_max_landing``), ``cl_buffet`` (1.0 g
     buffet-onset C_L at ``mach_cruise``, :func:`~mdo.aircraft.aero.buffet.buffet_cl` from the A320
     FCOM seed), ``cl_max_approach`` (in ``approach_config``) and ``cd0_low_speed`` (C_D0 at
     ``LOW_SPEED_MACH``, ISA sea level). ``ValueError`` of the geometry and aerodynamic functions
@@ -97,13 +101,19 @@ class AeroDiscipline(Discipline):
         Calibration factor on C_D0 (#28).
     takeoff_config, landing_config, approach_config : {"1", "1+F", "2", "3", "FULL"}
         High-lift configurations of the take-off, landing and approach-climb C_L,max.
+    kappa : float or None
+        Technology factor of :func:`~mdo.aircraft.aero.drag.korn_drag_divergence_mach`; None:
+        Torenbeek eq. 7-38 with ``m_star`` (questions 1 and 2).
+    k_cl_max_landing : float
+        Factor on ``cl_max_landing`` only (question 3, ``2.11-question3.md``).
     name : str or None
         Discipline name; default: the class name.
 
     Raises
     ------
     ValueError
-        Unknown engine or configuration, ``m_star <= 0`` or ``k_cd0 <= 0``.
+        Unknown engine or configuration, ``m_star <= 0``, ``k_cd0 <= 0``, ``kappa`` not None
+        and not positive and finite, ``k_cl_max_landing`` not positive and finite.
     """
 
     def __init__(
@@ -116,6 +126,8 @@ class AeroDiscipline(Discipline):
         landing_config: str = "FULL",
         approach_config: str = "3",
         name: str | None = None,
+        kappa: float | None = None,
+        k_cl_max_landing: float = 1.0,
     ) -> None:
         super().__init__(name)
         if engine not in get_args(EngineName):
@@ -133,6 +145,12 @@ class AeroDiscipline(Discipline):
             raise ValueError(f"m_star must be positive, got {m_star!r}")
         if not k_cd0 > 0.0:
             raise ValueError(f"k_cd0 must be positive, got {k_cd0!r}")
+        if kappa is not None and not (math.isfinite(kappa) and kappa > 0.0):
+            raise ValueError(f"kappa must be positive and finite, got {kappa!r}")
+        if not (math.isfinite(k_cl_max_landing) and k_cl_max_landing > 0.0):
+            raise ValueError(
+                f"k_cl_max_landing must be positive and finite, got {k_cl_max_landing!r}"
+            )
         directory = Path(reference_dir)
         identity_tree = load(directory / "a320_identity.yaml")
         design_data = load(directory / "a320_design_data.yaml")
@@ -143,6 +161,10 @@ class AeroDiscipline(Discipline):
         self.engine: str = engine
         self.m_star: float = float(m_star)
         self.k_cd0: float = float(k_cd0)
+        # Plain values only, so the instance pickles: kappa is nan with Torenbeek's law.
+        self.korn: bool = kappa is not None
+        self.kappa: float = math.nan if kappa is None else float(kappa)
+        self.k_cl_max_landing: float = float(k_cl_max_landing)
         self.takeoff_config: str = takeoff_config
         self.landing_config: str = landing_config
         self.approach_config: str = approach_config
@@ -222,9 +244,17 @@ class AeroDiscipline(Discipline):
             self.k_cd0,
         ).total
         oswald = oswald_factor(design_wing, self.airframe.fuselage_width_m)
-        mach_dd = drag_divergence_mach(
-            design_wing.thickness_mean, cl, design_wing.sweep_c4_rad, self.m_star
-        )
+        if not self.korn:
+            mach_dd = drag_divergence_mach(
+                design_wing.thickness_mean, cl, design_wing.sweep_c4_rad, self.m_star
+            )
+        else:
+            mach_dd = korn_drag_divergence_mach(
+                design_wing.thickness_mean, cl, design_wing.sweep_c4_rad, self.kappa
+            )
+        cl_max_landing = cl_max(self.high_lift, design_wing, self.landing_config)
+        if self.k_cl_max_landing != 1.0:  # 1: the product is skipped, every digit kept
+            cl_max_landing *= self.k_cl_max_landing
         cd_wave = wave_drag(mach, mach_dd)
         cd = drag_coefficient(cl, cd0, oswald, design_wing.aspect_ratio, cd_wave)
         return {
@@ -236,7 +266,7 @@ class AeroDiscipline(Discipline):
             "lift_to_drag": cl / cd,
             "cl_max_clean": cl_max(self.high_lift, design_wing, None),
             "cl_max_takeoff": cl_max(self.high_lift, design_wing, self.takeoff_config),
-            "cl_max_landing": cl_max(self.high_lift, design_wing, self.landing_config),
+            "cl_max_landing": cl_max_landing,
             "cl_buffet": buffet_cl(
                 self.buffet_seed,
                 BuffetWing.from_wing(design_wing, self.tip_to_mean_thickness),

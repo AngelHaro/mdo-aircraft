@@ -672,7 +672,14 @@ def build_aircraft(
             k_tsfc=knobs.k_tsfc * (knobs.k_tsfc_leap if engine == "leap_1a26" else 1.0),
         ),
         GeometryDiscipline(variant, directory),
-        AeroDiscipline(engine, directory, m_star=knobs.m_star, k_cd0=knobs.k_cd0),
+        AeroDiscipline(
+            engine,
+            directory,
+            m_star=knobs.m_star,
+            k_cd0=knobs.k_cd0,
+            kappa=settings.kappa,
+            k_cl_max_landing=settings.k_cl_max_landing,
+        ),
         weights_discipline,
         MissionDiscipline(
             point,
@@ -682,7 +689,9 @@ def build_aircraft(
             sizes_mtow=(mode == "remodelled"),
         ),
         SpeedsDiscipline(knobs.v2_factor),
-        PerformanceDiscipline(knobs.k_takeoff, knobs.k_landing),
+        PerformanceDiscipline(
+            knobs.k_takeoff, knobs.k_landing, k_climb_thrust=settings.k_climb_thrust
+        ),
     ]
 
     parameters: dict[str, Value] = {
