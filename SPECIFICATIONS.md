@@ -32,8 +32,10 @@ documentation, technical report).
   much fuel each centimetre of landing gear is worth. JFK–DEN (#36) is a sensitivity
   (`docs/knowledge/spec/2.11-question2.md`, #35, #105).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
-  the A320 identity of §1.5 (same fuselage, tail, gear and airports), with MDF and IDF
-  architectures and a fuel–time Pareto front.
+  the A320 identity of §1.5 (same fuselage, tail, gear and airports), under the requirements the neo
+  meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
+  gain is measured against the neo with only its engine optimised
+  (`docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
   report, the Sphinx documentation and a public repository.
@@ -65,8 +67,9 @@ OpenMDAO comparison and the publication are not conditions for it.
   a design-point cycle plus a thrust-lapse law (primer §3.4).
 - Higher-fidelity aerodynamics (VLM, panel, CFD) and structures (FEM). The interfaces leave room for
   a VLM aerodynamic discipline later (Ángel's TFG code).
-- Stability, trim and tail sizing; one-engine-inoperative control (VMC); noise and emissions;
-  costs other than the time–fuel trade-off. Listed as checks in the primer §7.7, not modelled.
+- Tail sizing, trim drag, dynamic stability; one-engine-inoperative control (VMC); noise and
+  emissions; costs other than the time–fuel trade-off. Listed as checks in the primer §7.7, not
+  modelled. The static balance is a constraint of question 3 with the tail fixed (#39).
 - Other aircraft than the A320 family. The A321 is used only as a cross-check (G6).
 - Any change to the A320 identity of §1.5 (fuselage, tail, gear, airfoil family, configuration,
   airport class).
@@ -95,7 +98,7 @@ on 15 Dec 2026 (decision 18; wing data in the table below).
 
 | Breguet factor | Variable | A320ceo / neo | Bounds | Q. |
 |------------|------------------------|---------------|------------------|---|
-| TSFC | engine BPR (FPR follows, primer §3.4) | 5.7 / 11 | 5.7–12 | 2, 3 |
+| TSFC | engine BPR (FPR follows, primer §3.4) | 5.7 / 11 | 5.7–12 (#36); 5.7–15 on the mix and in Q3 | 2, 3 |
 | L/D | wing aspect ratio (on the wing without tip devices) | 9.40 | $AR\le b_{max}^2/S$, $b_{max}$ = 34.11 m | 3 |
 | L/D and weight | wing reference area | 122.4 m² | 110–135 m² ($\pm$ 10 %) | 3 |
 | L/D and weight | quarter-chord sweep | 24.97° (24° 58 min) | 22–28° | 3 |
@@ -434,6 +437,9 @@ writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 
 `mdo.aircraft.question2_mix` on the mix of `stage_length_distribution.yaml` and writes
 `optimum.json` (with the G4 verdict), `clearance_sweep.json`, `bpr_sweep.json`,
 `sensitivities.json` and `bpr_trade.png` (#105).
+
+Question 3 (`q3_remodelled/`): formulation, constraints, reference and margin check in
+`docs/knowledge/spec/2.11-question3.md` (#39).
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 

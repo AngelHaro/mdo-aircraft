@@ -66,8 +66,10 @@ documentation, technical report).
   constraints; the clearance multiplier says how much fuel each centimetre of landing gear is
   worth (`docs/knowledge/spec/2.11-question2.md`, #35).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
-  the A320 identity of §1.5 (same fuselage, tail, gear and airports), with MDF and IDF
-  architectures and a fuel–time Pareto front.
+  the A320 identity of §1.5 (same fuselage, tail, gear and airports), under the requirements the neo
+  meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
+  gain is measured against the neo with only its engine optimised
+  (`docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
   report, the Sphinx documentation and a public repository.
@@ -99,8 +101,9 @@ OpenMDAO comparison and the publication are not conditions for it.
   a design-point cycle plus a thrust-lapse law (primer §3.4).
 - Higher-fidelity aerodynamics (VLM, panel, CFD) and structures (FEM). The interfaces leave room for
   a VLM aerodynamic discipline later (Ángel's TFG code).
-- Stability, trim and tail sizing; one-engine-inoperative control (VMC); noise and emissions;
-  costs other than the time–fuel trade-off. Listed as checks in the primer §7.7, not modelled.
+- Tail sizing, trim drag, dynamic stability; one-engine-inoperative control (VMC); noise and
+  emissions; costs other than the time–fuel trade-off. Listed as checks in the primer §7.7, not
+  modelled. The static balance is a constraint of question 3 with the tail fixed (#39).
 - Other aircraft than the A320 family. The A321 is used only as a cross-check (G6).
 - Any change to the A320 identity of §1.5 (fuselage, tail, gear, airfoil family, configuration,
   airport class).
@@ -129,7 +132,7 @@ on 15 Dec 2026 (decision 18; wing data in the table below).
 
 | Breguet factor | Variable | A320ceo / neo | Bounds | Q. |
 |------------|------------------------|---------------|------------------|---|
-| TSFC | engine BPR (FPR follows, primer §3.4) | 5.7 / 11 | 5.7–12 | 2, 3 |
+| TSFC | engine BPR (FPR follows, primer §3.4) | 5.7 / 11 | 5.7–12 (#36); 5.7–15 on the mix and in Q3 | 2, 3 |
 | L/D | wing aspect ratio (on the wing without tip devices) | 9.40 | $AR\le b_{max}^2/S$, $b_{max}$ = 34.11 m | 3 |
 | L/D and weight | wing reference area | 122.4 m² | 110–135 m² ($\pm$ 10 %) | 3 |
 | L/D and weight | quarter-chord sweep | 24.97° (24° 58 min) | 22–28° | 3 |
@@ -663,7 +666,10 @@ of total effort (design, build and review), not a commitment.
 | #37 | tk | MVP review: read Q1 and Q2 results; go or change before question 3 | #33, #36 | G4 | 1 |
 | | | **S8 Question 3: remodelled A320** | | | |
 | #39 | dt M | Question 3 formulation: final bounds, remodelled mode, $t_{bloque}\le t_{ref}$, DoE plan | #37 | G5 | 1.5 |
-| #40 | st | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #39 | G5 | 3 |
+| #116 | st | Question 3 problem: Korn's law, anchored weights, mission set with the wing free | #39 | G5 | 3 |
+| #117 | st | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | 2 |
+| #118 | st | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | 2 |
+| #40 | st | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #118 | G5 | 3 |
 | #41 | st | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | 2 |
 | #42 | st | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | 3 |
 | | | **S9 OpenMDAO check** | | | |
@@ -696,7 +702,7 @@ Freeze: from G4, `config/calibration/` and the airframe parameters only change t
 - **G1 to G2 (23 Dec):** #22 and #24 in parallel with #23; then #25 → #26; #28 while #26 is built;
   #29 → #30.
 - **G2 to G4 (31 Dec):** #32 → #33 and #35 in parallel → #36 → #37.
-- **G4 to G6 (17 Jan):** #39 → #40 → (#41, #42) and #44, #46 in parallel; then #47, #48 → #49 → #50.
+- **G4 to G6 (17 Jan):** #39 → #116 → #117 → #118 → #40 → (#41, #42) → #44 and #46 as checks of the final results; then #47, #48 → #49 → #50.
 
 Implementations with many design choices (their design task comes first): S1 (#8), S3 (#19),
 S5 (#28), S7 (#35), S8 (#39).
@@ -822,6 +828,14 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
     edge, and the neo's design range (AC point A, 79 t) is kept; BPR bounds 5.7–15.0 (15: lowest
     direct-drive FPR of Guynn et al. 2013). JFK–DEN (#36) becomes a sensitivity. 19 Dec 2026,
     design session (AH). Affects: ch. 1, 2.11.
+25. Question 3 formulation (#39): minimum weighted trip fuel on the mix with engine, wing and one
+    cruise point free; Korn's drag-divergence law with sweep instead of Torenbeek 7-38, only here;
+    MTOW 79 t with MLW and MZFW anchored on the neo; field lengths and block time no worse than the
+    neo; balance no worse than the neo with the tail fixed; the gain measured against the
+    engine-only optimum; a margin check decides how the question is stated. The neo's landing lift is
+    set on its published approach speed (it cancels in the gain). Contract
+    `docs/knowledge/spec/2.11-question3.md`. 21 Dec 2026, design session (AH: 1a–13a). Affects: ch. 1,
+    1.5, 2.6, 2.7, 2.11, 6.
 
 # Facts to re-check {-}
 | Fact | Status (checked 14 Dec 2026) | How to re-check |

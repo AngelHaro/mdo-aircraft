@@ -104,8 +104,11 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #39 | design (major) | Question 3 formulation: final bounds, remodelled mode, $t_{bloque}\le t_{ref}$, DoE plan | #37 | G5 | — | open |
-| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #39 | G5 | — | open |
+| #39 | design (major) | Question 3 formulation: Korn's law, anchored weights, balance, reference and margin check | #37 | G5 | [2.11-question3.md](docs/knowledge/spec/2.11-question3.md) | done |
+| #116 | step | Question 3 problem: Korn's law, anchored weights, mission set with the wing free | #39 | G5 | [plans/116-q3-problem.md](plans/116-q3-problem.md) | open |
+| #117 | step | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | [plans/117-q3-balance.md](plans/117-q3-balance.md) | open |
+| #118 | step | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | [plans/118-q3-margin.md](plans/118-q3-margin.md) | open |
+| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #118 | G5 | — | open |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | — | open |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | — | open |
 
@@ -115,7 +118,7 @@ Done when: comparison table produced. Depends on: S5. Touches: `src/mdo/omdao/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #44 | step | OpenMDAO components; Sellar and aircraft MDF; comparison table | #29, #12 | G5 | — | open |
+| #44 | step | OpenMDAO components; Sellar and aircraft MDF; comparison table (after #42: check of the final results) | #29, #12 | G5 | — | open |
 
 ## S10 · Report, documentation, publication (#45)
 
@@ -123,7 +126,7 @@ Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #46 | step | A321ceo/neo cross-check with the A320 calibration | #30 | G6 | — | open |
+| #46 | step | A321ceo/neo cross-check with the A320 calibration (after #42) | #30 | G6 | — | open |
 | #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
 | #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | open |
 | #49 | step | Technical report with figures from the studies | #48, #46 | G6 | — | open |
