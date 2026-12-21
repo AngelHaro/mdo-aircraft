@@ -31,7 +31,9 @@ from mdo.aircraft.question3 import (
     best_q3,
     neo_limits,
     question3_problem,
+    tropopause_optimum,
 )
+from mdo.common.atmosphere import H_TROPOPAUSE_M
 from mdo.core.drivers import MDF, DriverOptions, multistart
 from mdo.core.mda import GaussSeidel
 
@@ -55,6 +57,9 @@ RETRY_STARTS: int = 3
 
 NEAR_LIMIT: float = 0.0005
 """A gain within this distance (0.05 points) of ``-GAIN_THRESHOLD`` is solved again."""
+
+NEAR_TROPOPAUSE_M: float = 1.0
+"""An unconverged start that stops this close to the tropopause is judged from both sides."""
 
 TORENBEEK: str = "torenbeek"
 """The case with Torenbeek's drag divergence (kappa None): reported, outside gate and verdict."""
@@ -167,8 +172,11 @@ def _optimum(
 ) -> Q3Point:
     """Return the best of ``n_starts`` (``optimise_q3`` and ``best_q3``, balance rows included).
 
-    A neo start that does not converge is completed to :data:`RETRY_STARTS` starts; if none
-    converges the neo start is returned unconverged, for :func:`verdict` and the gate to see.
+    A neo start that does not converge is completed to :data:`RETRY_STARTS` starts. The first
+    unconverged start within :data:`NEAR_TROPOPAUSE_M` of the tropopause, where the model has a
+    kink, is judged by :func:`~mdo.aircraft.question3.tropopause_optimum` and its result joins the
+    starts. If none converges the neo start is returned unconverged, for :func:`verdict` and the
+    gate to see.
     """
     problem = question3_problem(knobs, mix, settings, free, fixed_values, reference_dir)
     driver = MDF(
@@ -180,6 +188,16 @@ def _optimum(
     starts = n_starts if results[0].converged else max(n_starts, RETRY_STARTS)
     if starts > 1:
         results.extend(multistart(driver, starts - 1, 0))
+    at_kink = [
+        result
+        for result in results
+        if not result.converged
+        and abs(result.x.get("altitude_cruise_m", 0.0) - H_TROPOPAUSE_M) <= NEAR_TROPOPAUSE_M
+    ]
+    if at_kink:
+        judged = tropopause_optimum(problem, at_kink[0].x)
+        if judged is not None:
+            results.append(judged)
     points = [_point(result, problem) for result in results]
     if not any(point.converged for point in points):
         return points[0]
@@ -202,7 +220,8 @@ def solve_case(
 
     Each optimum is :func:`~mdo.aircraft.question3.optimise_q3` with the balance rows of #117
     and :func:`~mdo.aircraft.question3.best_q3` of ``n_starts`` under ``case.settings``; one that
-    does not converge from the neo is solved again from :data:`RETRY_STARTS` starts. A gain
+    does not converge from the neo is solved again from :data:`RETRY_STARTS` starts, and from both
+    sides of the tropopause if it stops there. A gain
     within :data:`NEAR_LIMIT` of ``-GAIN_THRESHOLD`` gets its engine-only and full problems
     solved again from :data:`RETRY_STARTS` starts (``2.11-question3.md``, *Margin check*).
 

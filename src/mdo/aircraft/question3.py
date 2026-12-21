@@ -11,6 +11,7 @@ than the neo) come from :mod:`mdo.aircraft.balance`.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import os
 from collections.abc import Mapping, Sequence
@@ -45,6 +46,7 @@ from mdo.aircraft.model import (
 from mdo.aircraft.performance import stall_speed_mps
 from mdo.aircraft.question2 import BEST_TIE_REL, H_MIN_BASE_M, NEO_BPR, THRUST_TOC_BOUNDS
 from mdo.aircraft.question2_mix import MIX_BPR_BOUNDS, MIX_OBJECTIVE_REF_KG
+from mdo.common.atmosphere import H_TROPOPAUSE_M
 from mdo.common.data import load
 from mdo.core.discipline import Discipline
 from mdo.core.drivers import MDF, DriverOptions, multistart
@@ -82,6 +84,10 @@ REGISTRY_CONSTRAINTS: tuple[str, ...] = (
 )
 """Keys of the constraint registry in the problem, in this order (``2.11-question3.md``)."""
 
+TROPOPAUSE_LABEL: str = "altitude_cruise_m:tropopause"
+"""Label in ``active`` of an optimum held at the tropopause by :func:`tropopause_optimum`."""
+
+_ALTITUDE = "altitude_cruise_m"
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _MDA_MAX_ITER = 100
 
@@ -518,3 +524,87 @@ def best_q3(points: Sequence[Q3Point]) -> Q3Point:
         if point.weighted_trip_fuel_kg <= lowest_kg * (1.0 + BEST_TIE_REL)
     ]
     return min(tied, key=lambda point: point.kkt_residual)
+
+
+def _side_of_tropopause(problem: Problem, below: bool) -> Problem:
+    """Return ``problem`` with the cruise altitude kept on one side of the tropopause."""
+    variables = [
+        dataclasses.replace(
+            dv,
+            initial=H_TROPOPAUSE_M,
+            **{"upper" if below else "lower": H_TROPOPAUSE_M},
+        )
+        if dv.name == _ALTITUDE
+        else dv
+        for dv in problem.design_variables
+    ]
+    return Problem(
+        problem.disciplines,
+        variables,
+        problem.objective,
+        problem.constraints,
+        problem.parameters or None,
+        name=problem.name,
+    )
+
+
+def tropopause_optimum(
+    problem: Problem, start: Mapping[str, Value], fd_step: float | None = None
+) -> OptResult | None:
+    """Judge an optimum at the tropopause by solving the problem on each side of it.
+
+    The slope of the ISA temperature jumps at 11 000 m, so the functions of question 3 have a kink
+    there and one gradient, hence one KKT residual, does not exist. Each side is smooth: the
+    problem is solved with the altitude <= 11 000 m and with the altitude >= 11 000 m, from
+    ``start`` moved to 11 000 m, under the driver's own test (KKT residual <= 1e-6, feasible).
+
+    - Both sides stop at 11 000 m with the same objective: no feasible direction improves it to
+      first order on either side, so the design is a stationary point of the whole problem.
+      Returned with the larger of the two residuals and :data:`TROPOPAUSE_LABEL` in ``active``.
+    - A side goes on to an optimum away from 11 000 m: that one is an ordinary optimum of the
+      whole problem; the better one is returned as the driver gives it.
+
+    Parameters
+    ----------
+    problem : Problem
+        A problem of :func:`question3_problem`.
+    start : Mapping[str, Value]
+        Design (SI) from which both sides start, e.g. where the driver stopped.
+    fd_step : float or None
+        As :func:`optimise_q3`.
+
+    Returns
+    -------
+    OptResult or None
+        None when the altitude is not free on both sides of the tropopause, a side does not
+        converge, or both stop at 11 000 m with objectives further apart than ``BEST_TIE_REL``.
+    """
+    bounds = {dv.name: (dv.lower, dv.upper) for dv in problem.design_variables}
+    if _ALTITUDE not in bounds or not bounds[_ALTITUDE][0] < H_TROPOPAUSE_M < bounds[_ALTITUDE][1]:
+        return None
+    x0 = {**{name: start[name] for name in bounds}, _ALTITUDE: H_TROPOPAUSE_M}
+    held: list[OptResult] = []  # stopped at the tropopause
+    away: list[OptResult] = []
+    for below in (True, False):
+        side = _side_of_tropopause(problem, below)
+        mda = GaussSeidel(side, tol=_MDA_TOL, max_iter=_MDA_MAX_ITER)
+        result = MDF(side, mda, DriverOptions(fd_step=fd_step)).run(x0)
+        if not result.converged:
+            return None
+        label = f"{_ALTITUDE}:{'ub' if below else 'lb'}"
+        (held if label in result.active else away).append(result)
+    if away:
+        return min(away, key=lambda result: result.objective)
+    lower, upper = held
+    if not math.isclose(lower.objective, upper.objective, rel_tol=BEST_TIE_REL):
+        return None
+    multipliers = (lower.multipliers[f"{_ALTITUDE}:ub"], upper.multipliers[f"{_ALTITUDE}:lb"])
+    return dataclasses.replace(
+        lower,
+        active=tuple(TROPOPAUSE_LABEL if a == f"{_ALTITUDE}:ub" else a for a in lower.active),
+        kkt_residual=max(lower.kkt_residual, upper.kkt_residual),
+        message=(
+            "Optimum at the tropopause, from both sides; multipliers of the altitude limit "
+            f"{multipliers[0]:.3e} (below) and {multipliers[1]:.3e} (above)"
+        ),
+    )

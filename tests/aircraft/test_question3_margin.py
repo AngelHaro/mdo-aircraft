@@ -198,8 +198,9 @@ def test_three_starts_agree(knobs, mix, cases, nominal_result):
 class _Run:
     """Stand-in for an OptResult: only what ``_optimum`` reads through ``_point``."""
 
-    def __init__(self, fuel_kg, converged):
+    def __init__(self, fuel_kg, converged, altitude_m=10_800.0):
         self.fuel_kg, self.converged = fuel_kg, converged
+        self.x = {"altitude_cruise_m": altitude_m}
 
 
 def _fake_driver(monkeypatch, neo, others):
@@ -249,6 +250,37 @@ def test_optimum_retry(monkeypatch):
     calls = _fake_driver(monkeypatch, _Run(3300.0, True), [_Run(3280.0, True)] * 2)
     assert _optimum(3).weighted_trip_fuel_kg == 3280.0
     assert calls == [(2, 0)]
+
+
+def test_optimum_at_the_tropopause(monkeypatch):
+    """Only an unconverged start at the tropopause is judged from both sides."""
+    judged = []
+
+    def fake(answer):
+        def tropopause_optimum(problem, start):
+            judged.append(start["altitude_cruise_m"])
+            return answer
+
+        judged.clear()
+        monkeypatch.setattr(margin, "tropopause_optimum", tropopause_optimum)
+
+    stuck = [_Run(3237.2, False, 10_999.99), *[_Run(3237.1, False, 10_999.999)] * 2]
+    _fake_driver(monkeypatch, stuck[0], stuck[1:])
+    fake(_Run(3237.1, True, 11_000.0))
+    best = _optimum(1)
+    assert judged == [10_999.99]
+    assert (best.weighted_trip_fuel_kg, best.converged) == (3237.1, True)
+    # The two sides do not settle it: still unconverged, for the gate to see.
+    fake(None)
+    assert not _optimum(1).converged
+    assert judged == [10_999.99]
+    # Away from the tropopause, or converged at it: not used.
+    fake(_Run(1.0, True))
+    _fake_driver(monkeypatch, _Run(3300.0, False, 10_998.0), [_Run(3300.0, False)] * 2)
+    assert not _optimum(1).converged
+    _fake_driver(monkeypatch, _Run(3300.0, True, 11_000.0), [])
+    assert _optimum(1).weighted_trip_fuel_kg == 3300.0
+    assert judged == []
 
 
 @pytest.mark.parametrize(
