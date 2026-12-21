@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #42 · Branch: created by the queue
 Type: measurement
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 How much fuel a faster aircraft costs: the Pareto front of weighted trip fuel and block time of the
