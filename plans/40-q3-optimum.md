@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #40 · Branch: created by the queue
 Type: measurement
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 The answer of question 3: how the fuel of the remodelled A320 depends on its eight variables, the final
