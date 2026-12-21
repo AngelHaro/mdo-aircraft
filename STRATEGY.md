@@ -110,8 +110,8 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 | #118 | step | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | [plans/118-q3-margin.md](plans/118-q3-margin.md) | done |
 | #126 | step | Flap moment of each wing (Scholz), tropopause in `optimise_q3`, margin check run again | none | G5 | [plans/126-q3-flap-moment-tropopause.md](plans/126-q3-flap-moment-tropopause.md) | open |
 | #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | open |
-| #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | — | open |
-| #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | — | open |
+| #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #126 | G5 | [plans/41-q3-mdf-idf.md](plans/41-q3-mdf-idf.md) | open |
+| #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index against published ones | #40 | G5 | [plans/42-q3-pareto.md](plans/42-q3-pareto.md) | open |
 
 ## S9 · OpenMDAO check (#43)
 
