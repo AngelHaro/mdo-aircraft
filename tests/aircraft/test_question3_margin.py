@@ -196,7 +196,7 @@ def test_three_starts_agree(knobs, mix, cases, nominal_result):
 
 
 class _Run:
-    """Stand-in for an OptResult: only what ``_optimum`` reads through ``_point``."""
+    """Stand-in for an OptResult: what ``solve_starts`` reads and ``_point`` is faked to read."""
 
     def __init__(self, fuel_kg, converged, altitude_m=10_800.0):
         self.fuel_kg, self.converged = fuel_kg, converged
@@ -204,10 +204,10 @@ class _Run:
 
 
 def _fake_driver(monkeypatch, neo, others):
-    """Make ``_optimum`` run a fake driver: ``neo`` first, then ``others`` from multistart."""
+    """Make ``_optimum`` run a fake driver inside ``solve_starts``: ``neo``, then ``others``."""
     calls = []
     monkeypatch.setattr(margin, "question3_problem", lambda *args: "problem")
-    monkeypatch.setattr(margin, "GaussSeidel", lambda *args, **kw: None)
+    monkeypatch.setattr(question3, "GaussSeidel", lambda *args, **kw: None)
 
     class Driver:
         def __init__(self, *args):
@@ -220,9 +220,11 @@ def _fake_driver(monkeypatch, neo, others):
         calls.append((n, seed))
         return list(others[:n])
 
-    monkeypatch.setattr(margin, "MDF", Driver)
-    monkeypatch.setattr(margin, "multistart", fake_multistart)
-    monkeypatch.setattr(margin, "_point", lambda run, problem: _point(run.fuel_kg, run.converged))
+    monkeypatch.setattr(question3, "MDF", Driver)
+    monkeypatch.setattr(question3, "multistart", fake_multistart)
+    monkeypatch.setattr(
+        question3, "_point", lambda run, problem: _point(run.fuel_kg, run.converged)
+    )
     return calls
 
 
@@ -257,12 +259,12 @@ def test_optimum_at_the_tropopause(monkeypatch):
     judged = []
 
     def fake(answer):
-        def tropopause_optimum(problem, start):
+        def tropopause_optimum(problem, start, fd_step=None):
             judged.append(start["altitude_cruise_m"])
             return answer
 
         judged.clear()
-        monkeypatch.setattr(margin, "tropopause_optimum", tropopause_optimum)
+        monkeypatch.setattr(question3, "tropopause_optimum", tropopause_optimum)
 
     stuck = [_Run(3237.2, False, 10_999.99), *[_Run(3237.1, False, 10_999.999)] * 2]
     _fake_driver(monkeypatch, stuck[0], stuck[1:])

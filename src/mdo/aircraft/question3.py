@@ -87,6 +87,9 @@ REGISTRY_CONSTRAINTS: tuple[str, ...] = (
 TROPOPAUSE_LABEL: str = "altitude_cruise_m:tropopause"
 """Label in ``active`` of an optimum held at the tropopause by :func:`tropopause_optimum`."""
 
+NEAR_TROPOPAUSE_M: float = 1.0
+"""An unconverged start that stops this close to the tropopause is judged from both sides."""
+
 _ALTITUDE = "altitude_cruise_m"
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _MDA_MAX_ITER = 100
@@ -456,32 +459,26 @@ def optimise_q3(
     fd_step: float | None = None,
     reference_dir: str | os.PathLike[str] = "config/reference",
     balance: bool = True,
+    retry_starts: int = 0,
 ) -> tuple[Q3Point, ...]:
-    """Run MDF on :func:`question3_problem`: the first start at the neo, the rest a hypercube.
+    """Run MDF on :func:`question3_problem` through :func:`solve_starts`.
 
     Parameters
     ----------
     knobs, mix, settings, free, fixed_values, reference_dir, balance
         As :func:`question3_problem`.
-    n_starts : int
-        Number of starts, >= 1: the neo point, then ``n_starts - 1`` Latin-hypercube starts of
-        :func:`~mdo.core.drivers.multistart` with ``seed``.
-    seed : int
-        Seed of the hypercube.
-    fd_step : float or None
-        Finite-difference step as a fraction of each range; None: the step study of
-        ``multistart``, at the neo (the problem's initial design).
+    n_starts, seed, fd_step, retry_starts
+        As :func:`solve_starts`.
 
     Returns
     -------
     tuple[Q3Point, ...]
-        The starts in order (a hypercube start whose MDA fails at the start is skipped); the
-        caller takes the best with :func:`best_q3`.
+        The points of :func:`solve_starts`; the caller takes the best with :func:`best_q3`.
 
     Raises
     ------
     ValueError
-        ``n_starts < 1``, no start converged, or an argument refused by
+        ``n_starts < 1``, no point converged, or an argument refused by
         :func:`question3_problem`.
     MDANotConverged
         The MDA fails at the neo.
@@ -489,18 +486,77 @@ def optimise_q3(
     if n_starts < 1:
         raise ValueError(f"n_starts must be >= 1, got {n_starts!r}")
     problem = question3_problem(knobs, mix, settings, free, fixed_values, reference_dir, balance)
+    points = solve_starts(problem, n_starts, seed, fd_step, retry_starts)
+    if not any(point.converged for point in points):
+        raise ValueError(f"no start of {n_starts} converged")
+    return points
+
+
+def solve_starts(
+    problem: Problem,
+    n_starts: int = 1,
+    seed: int = 0,
+    fd_step: float | None = None,
+    retry_starts: int = 0,
+) -> tuple[Q3Point, ...]:
+    """Run MDF on a problem of question 3 from several starts, the tropopause judged apart.
+
+    The problem's initial design first, then ``n_starts - 1`` Latin-hypercube starts of
+    :func:`~mdo.core.drivers.multistart` with ``seed``. If the first run does not converge, at
+    least ``retry_starts`` starts are run. The first unconverged run that stops within
+    :data:`NEAR_TROPOPAUSE_M` of the tropopause, where the model has a kink, is judged by
+    :func:`tropopause_optimum` (D-AH-20261221-1500-1); its result, if any, is appended as one
+    more point.
+
+    Parameters
+    ----------
+    problem : Problem
+        A problem of :func:`question3_problem`.
+    n_starts : int
+        Number of starts, >= 1.
+    seed : int
+        Seed of the hypercube.
+    fd_step : float or None
+        Finite-difference step as a fraction of each range; None: the step study of
+        ``multistart``, at the problem's initial design.
+    retry_starts : int
+        Smallest number of starts when the first run does not converge.
+
+    Returns
+    -------
+    tuple[Q3Point, ...]
+        The runs in order (a hypercube start whose MDA fails at the start is skipped), then the
+        tropopause point; unconverged points included.
+
+    Raises
+    ------
+    ValueError
+        ``n_starts < 1``.
+    MDANotConverged
+        The MDA fails at the initial design.
+    """
+    if n_starts < 1:
+        raise ValueError(f"n_starts must be >= 1, got {n_starts!r}")
     driver = MDF(
         problem,
         GaussSeidel(problem, tol=_MDA_TOL, max_iter=_MDA_MAX_ITER),
         DriverOptions(fd_step=fd_step),
     )
     results = [driver.run()]
-    if n_starts > 1:
-        results.extend(multistart(driver, n_starts - 1, seed))
-    points = tuple(_point(result, problem) for result in results)
-    if not any(point.converged for point in points):
-        raise ValueError(f"no start of {n_starts} converged")
-    return points
+    starts = n_starts if results[0].converged else max(n_starts, retry_starts)
+    if starts > 1:
+        results.extend(multistart(driver, starts - 1, seed))
+    at_kink = [
+        result
+        for result in results
+        if not result.converged
+        and abs(result.x.get(_ALTITUDE, 0.0) - H_TROPOPAUSE_M) <= NEAR_TROPOPAUSE_M
+    ]
+    if at_kink:
+        judged = tropopause_optimum(problem, at_kink[0].x, fd_step)
+        if judged is not None:
+            results.append(judged)
+    return tuple(_point(result, problem) for result in results)
 
 
 def best_q3(points: Sequence[Q3Point]) -> Q3Point:
