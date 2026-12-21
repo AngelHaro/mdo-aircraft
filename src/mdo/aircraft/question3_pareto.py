@@ -291,7 +291,10 @@ def pareto_front(
                 time_factor=float(factor),
                 mean_time_min=mean_time_min(mix, point.outputs[_TIME]),
                 point=point,
-                cost_index_kg_per_min=cost_index_kg_per_min(limited, result, mix),
+                # Multipliers away from an optimum are not the slope of the front.
+                cost_index_kg_per_min=(
+                    cost_index_kg_per_min(limited, result, mix) if result.converged else math.nan
+                ),
             )
         )
     return tuple(front)

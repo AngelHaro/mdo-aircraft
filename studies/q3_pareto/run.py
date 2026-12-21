@@ -10,6 +10,7 @@ files of that part alone, without the gate: give it another ``--out``.
 import argparse
 import dataclasses
 import importlib.metadata
+import importlib.util
 import json
 import math
 import os
@@ -321,6 +322,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, default=REPO_DIR / outputs["directory"])
     parser.add_argument("--only", choices=("front", "reference", "nsga2", "all"), default="all")
     arguments = parser.parse_args(argv)
+    if arguments.only in ("nsga2", "all") and importlib.util.find_spec("pymoo") is None:
+        parser.error("NSGA-II needs pymoo: pip install -e .[moo]")  # before the fronts are solved
 
     reference_dir = REPO_DIR / study["reference_dir"]
     calibration = REPO_DIR / study["calibration"]

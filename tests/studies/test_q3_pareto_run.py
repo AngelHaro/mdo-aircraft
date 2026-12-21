@@ -4,8 +4,10 @@ The committed ``results/q3_pareto/`` against its own gate, the optimum of #40, i
 points of the front and three polished individuals solved again.
 """
 
+import importlib.util
 import json
 import math
+import sys
 from pathlib import Path
 
 import pytest
@@ -151,3 +153,19 @@ def test_keys():
     assert nsga2["settings"].items() >= {"population": 80, "generations": 100, "seed": 0}.items()
     for figure in ("front.png", "cost_index.png"):
         assert (RESULTS_DIR / "q3_pareto" / figure).read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_missing_pymoo(monkeypatch, tmp_path, capsys):
+    """Without pymoo the study stops before solving anything and names the extra."""
+    path = REPO_DIR / "studies" / "q3_pareto" / "run.py"
+    spec = importlib.util.spec_from_file_location("q3_pareto_run", path)
+    study = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(study)
+    monkeypatch.setitem(sys.modules, "pymoo", None)
+    out = tmp_path / "out"
+    for only in ("nsga2", "all"):
+        with pytest.raises(SystemExit) as stop:
+            study.main(["--out", str(out), "--only", only])
+        assert stop.value.code == 2
+        assert "[moo]" in capsys.readouterr().err
+    assert not out.exists()

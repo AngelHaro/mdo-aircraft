@@ -158,10 +158,7 @@ def test_front_prototype(problem, mix):
 
 @pytest.mark.slow
 def test_reference_front(knobs, mix, settings):
-    """The fixed aircraft against the prototype; at the neo's time it is the engine-only optimum.
-
-    0.975 does not converge from the neo: it needs the hypercube starts.
-    """
+    """The fixed aircraft against the prototype; at the neo's time it is the engine-only optimum."""
     front = pareto.reference_front(knobs, mix, settings, tuple(REFERENCE), REFERENCE_DIR)
     for point, fuel_kg in zip(front, REFERENCE.values(), strict=True):
         assert point.point.converged and point.point.kkt_residual <= 1e-6
@@ -342,3 +339,93 @@ def test_polish_candidates():
     gaps = {inside.index(b) - inside.index(a) for a, b in zip(chosen, chosen[1:], strict=False)}
     assert max(gaps) - min(gaps) <= 1
     assert pareto.polish_candidates(individuals[:15]) == tuple(inside[:5])
+
+
+@pytest.mark.slow
+def test_reference_retry(knobs, mix, settings, monkeypatch):
+    """At 0.970 the run from the neo fails and the hypercube starts reach the prototype."""
+    calls = []
+    original = pareto.multistart
+
+    def counted(driver, n_starts, seed):
+        calls.append((n_starts, seed))
+        return original(driver, n_starts, seed)
+
+    monkeypatch.setattr(pareto, "multistart", counted)
+    problem = pareto.reference_problem(knobs, mix, settings, REFERENCE_DIR)
+    (point,) = pareto.pareto_front(problem, mix, (0.970,))
+    assert calls == [(2, 0)]
+    assert point.point.converged
+    assert point.point.weighted_trip_fuel_kg == pytest.approx(3409.309, rel=REL_FUEL)
+    # Without the retry the point is reported unconverged, with no cost index.
+    (alone,) = pareto.pareto_front(problem, mix, (0.970,), retry_starts=1)
+    assert not alone.point.converged and math.isnan(alone.cost_index_kg_per_min)
+
+
+@pytest.fixture
+def stubbed(monkeypatch):
+    """Return a function that runs ``_optimum`` on scripted driver results; the calls it made."""
+    toy = _toy([Constraint("block_time_s", upper=1.25)])
+    solved = MDF(toy, GaussSeidel(toy), DriverOptions(fd_step=1e-6)).run()
+
+    def result(fuel_kg, converged, altitude_m=10000.0, multiplier=0.0):
+        return dataclasses.replace(
+            solved,
+            objective=fuel_kg,
+            converged=converged,
+            x={"altitude_cruise_m": altitude_m},
+            multipliers={"block_time_s:upper": multiplier},
+        )
+
+    def run(first, others=(), judged=None):
+        calls = []
+
+        class Driver:
+            def __init__(self, *args):
+                pass
+
+            def run(self, x0):
+                calls.append("run")
+                return first
+
+        def starts(driver, n_starts, seed):
+            calls.append(("multistart", n_starts, seed))
+            return list(others)
+
+        def tropopause(problem, start, fd_step):
+            calls.append(("tropopause", start["altitude_cruise_m"]))
+            return judged
+
+        monkeypatch.setattr(pareto, "MDF", Driver)
+        monkeypatch.setattr(pareto, "multistart", starts)
+        monkeypatch.setattr(pareto, "tropopause_optimum", tropopause)
+        monkeypatch.setattr(
+            pareto,
+            "_point",
+            lambda r, _: question3.Q3Point(r.x, r.objective, r.converged, 0.0, (), {}, ""),
+        )
+        return pareto._optimum(toy), calls
+
+    return result, run
+
+
+def test_optimum_rules(stubbed):
+    """The rules of ``solve_starts``: when to retry or judge the tropopause, and what to return."""
+    result, run = stubbed
+    good = result(3300.0, True)
+    assert run(good) == (good, ["run"])
+
+    failed = result(3290.0, False)
+    better, worse = result(3295.0, True), result(3310.0, True)
+    best, calls = run(failed, [worse, better])
+    assert best is better and calls == ["run", ("multistart", 2, 0)]
+
+    at_kink = result(3290.0, False, altitude_m=10999.5)
+    judged = result(3291.0, True, altitude_m=11000.0, multiplier=0.7)
+    best, calls = run(at_kink, [failed, worse], judged)
+    assert best is judged and best.multipliers["block_time_s:upper"] == 0.7
+    assert calls[-1] == ("tropopause", 10999.5)
+
+    for judged in (None, result(3291.0, False)):
+        assert run(at_kink, [failed], judged)[0] is at_kink  # nothing converged: the first run
+    assert run(result(3290.0, False, altitude_m=10998.0), [failed])[1][-1][0] == "multistart"
