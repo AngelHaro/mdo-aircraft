@@ -9,6 +9,7 @@ import dataclasses
 import math
 from pathlib import Path
 
+import numpy
 import pytest
 
 from mdo.aircraft import balance, question3
@@ -231,3 +232,137 @@ def test_bad_arguments_raise(ref, neo_values):
             balance.forward_tolerance(ref, bad)
     with pytest.raises(ValueError, match="wing_shift_m"):
         balance.static_margin(ref, a320, wing_kg, prop_kg, 0.2, math.nan)
+
+
+def _neo_inputs(ref):
+    a320 = ref.neo_wing
+    return {
+        "wing_area_m2": a320.area_m2,
+        "aspect_ratio": a320.aspect_ratio,
+        "sweep_c4_rad": a320.sweep_c4_rad,
+        "thickness_mean": a320.thickness_mean,
+        "wing_weight_kg": ref.neo_wing_weight_kg,
+        "propulsion_weight_kg": ref.neo_propulsion_weight_kg,
+        "cl_max_landing": ref.neo_cl_max_landing,
+    }
+
+
+def test_rows_in_question3(knobs, mix, settings, ref):
+    """The balance discipline after the mission set and its three rows; none without balance."""
+    problem = question3.question3_problem(
+        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR
+    )
+    assert [type(d).__name__ for d in problem.disciplines] == ["MissionSet", "BalanceDiscipline"]
+    tolerance = balance.forward_tolerance(ref, ref.neo_cl_max_landing)
+    rows = {row.name: (row.lower, row.upper, row.ref) for row in problem.constraints[-3:]}
+    assert rows == {
+        "static_margin_change_low": (pytest.approx(-0.005), None, 0.01),
+        "static_margin_change_cruise": (pytest.approx(-0.005), None, 0.01),
+        "tail_load_ratio": (None, pytest.approx(1.0 + tolerance, rel=1e-12), 0.05),
+    }
+    discipline = problem.disciplines[1]
+    assert discipline.reference == ref  # the neo point of the problem, same settings
+    assert discipline.compute(_neo_inputs(ref)) == {
+        "static_margin_change_low": 0.0,
+        "static_margin_change_cruise": 0.0,
+        "tail_load_ratio": 1.0,
+    }
+    # Negative control: the 134.6 m2 wing breaks the three rows.
+    larger = discipline.compute({**_neo_inputs(ref), "wing_area_m2": 134.6, "aspect_ratio": 8.644})
+    assert larger["static_margin_change_low"] < -0.005
+    assert larger["static_margin_change_cruise"] < -0.005
+    assert larger["tail_load_ratio"] > 1.0 + tolerance
+    plain = question3.question3_problem(
+        knobs,
+        mix,
+        settings,
+        question3.ENGINE_VARIABLES,
+        reference_dir=REFERENCE_DIR,
+        balance=False,
+    )
+    assert [type(d).__name__ for d in plain.disciplines] == ["MissionSet"]
+    assert [row.name for row in plain.constraints] == [row.name for row in problem.constraints[:-3]]
+
+
+def test_wing_shift_range(ref):
+    """At the neo -28 to +26 mm (prototype, +- 2 mm); the ends are the limits of the rows."""
+    a320 = ref.neo_wing
+    args = (ref, a320, *_weights(ref), ref.neo_cl_max_landing)
+    forward_m, aft_m = balance.wing_shift_range_m(*args)
+    print(f"\nrange at the neo: {forward_m * 1e3:.1f} to {aft_m * 1e3:.1f} mm")
+    assert forward_m == pytest.approx(-0.028, abs=0.002)
+    assert aft_m == pytest.approx(0.026, abs=0.002)
+    assert balance._rows_met(*args, forward_m) and balance._rows_met(*args, aft_m)
+    assert not balance._rows_met(*args, forward_m - 2e-4)
+    assert not balance._rows_met(*args, aft_m + 2e-4)
+    # Forward end: the lower margin change (the cruise one) at its limit; aft end: the trim row.
+    changes = _changes(ref, a320, *_weights(ref), forward_m)
+    assert min(changes) == pytest.approx(-0.005, abs=1e-4 * 0.2)
+    tolerance = balance.forward_tolerance(ref, ref.neo_cl_max_landing)
+    ratio = balance.tail_load_ratio(*args, aft_m)
+    assert ratio == pytest.approx(1.0 + tolerance, abs=1e-4)
+    # Negative control: no shift in [-0.3, 0.3] m rescues the 134.6 m2 wing.
+    larger = wing(134.6, 8.644, a320.sweep_c4_rad, a320.thickness_mean, ref.identity)
+    with pytest.raises(ValueError, match="no wing shift"):
+        balance.wing_shift_range_m(ref, larger, *_weights(ref), ref.neo_cl_max_landing)
+    with pytest.raises(ValueError, match="cl_max_landing"):
+        balance.wing_shift_range_m(ref, a320, *_weights(ref), math.nan)
+
+
+def _violations(problem, outputs):
+    """Return {label: amount} of the rows a Q3Point's flat outputs violate."""
+    violated = {}
+    for row in problem.constraints:
+        if row.name in outputs:
+            values = [outputs[row.name]]
+        else:
+            values = [v for k, v in outputs.items() if k.startswith(f"{row.name}[")]
+        for side, sign in (("lower", 1.0), ("upper", -1.0)):
+            limit = getattr(row, side)
+            if limit is None:
+                continue
+            limits = numpy.broadcast_to(numpy.asarray(limit, dtype=float), (len(values),))
+            for value, lim in zip(values, limits, strict=True):
+                if sign * (value - lim) < 0.0:
+                    violated[f"{row.name}:{side}"] = value - lim
+    return violated
+
+
+@pytest.mark.slow
+def test_optimum_with_balance(knobs, mix, settings, ref):
+    """Full optimum, one start at the neo: the balance costs < 0.02 % of fuel (spec #117 P2)."""
+    plain = question3.best_q3(
+        question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR, balance=False)
+    )
+    best = question3.best_q3(
+        question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    )
+    design, outputs = best.design, best.outputs
+    optimum = wing(
+        design["wing_area_m2"],
+        design["aspect_ratio"],
+        design["sweep_c4_rad"],
+        design["thickness_mean"],
+        ref.identity,
+    )
+    shifts_m = balance.wing_shift_range_m(
+        ref,
+        optimum,
+        outputs["wing_weight_kg"],
+        outputs["propulsion_weight_kg"],
+        outputs["cl_max_landing"],
+    )
+    problem = question3.question3_problem(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    violated = _violations(problem, outputs)
+    print(
+        f"\nwithout balance {plain.weighted_trip_fuel_kg!r} kg, with {best.weighted_trip_fuel_kg!r}"
+        f" kg; design {dict(design)}; balance "
+        f"{ {name: outputs[name] for name in balance.BALANCE_OUTPUTS} }; active {best.active}; "
+        f"kkt {best.kkt_residual}; range {shifts_m} m; violated {violated}"
+    )
+    assert plain.converged and best.converged
+    assert best.weighted_trip_fuel_kg == pytest.approx(plain.weighted_trip_fuel_kg, rel=2e-4)
+    assert best.kkt_residual <= 1e-6
+    assert all(abs(amount) <= 1e-6 * max(1.0, abs(amount)) for amount in violated.values())
+    assert outputs["static_margin_change_low"] == pytest.approx(-0.0037, abs=0.0025)
+    assert shifts_m[0] <= 0.0 <= shifts_m[1]

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,8 @@ from typing import Any
 from mdo.aircraft.aero.highlift import APPROACH_FACTOR
 from mdo.aircraft.geometry import AirframeIdentity, WingGeometry, sweep_at_chord, wing
 from mdo.common.data import load
+from mdo.core.discipline import Discipline
+from mdo.core.variables import Value, Variable
 
 BALANCE_FILE: str = "config/question3/a320_balance.yaml"
 """Balance data of question 3, outside ``config/reference/`` (2.11-question3.md, *Data files*)."""
@@ -455,3 +458,160 @@ def forward_tolerance(ref: BalanceReference, cl_max_landing_neo: float) -> float
     cl = _require_positive("cl_max_landing_neo", cl_max_landing_neo) / APPROACH_FACTOR**2
     neo_load = _tail_load(ref, ref.neo_wing, 0.0, cl_max_landing_neo, 0.0) / ref.neo_wing.area_m2
     return cl * ref.document_tolerance * ref.reference_chord_m / neo_load
+
+
+def _rows_met(
+    ref: BalanceReference,
+    wing: WingGeometry,
+    wing_weight_kg: float,
+    propulsion_weight_kg: float,
+    cl_max_landing: float,
+    shift_m: float,
+) -> bool:
+    """Whether a shifted design meets the three balance rows of question 3."""
+    neo_weights = (ref.neo_wing_weight_kg, ref.neo_propulsion_weight_kg)
+    for mach in STABILITY_MACHS:
+        change = static_margin(
+            ref, wing, wing_weight_kg, propulsion_weight_kg, mach, shift_m
+        ) - static_margin(ref, ref.neo_wing, *neo_weights, mach)
+        if change < -ref.document_tolerance:
+            return False
+    ratio = tail_load_ratio(
+        ref, wing, wing_weight_kg, propulsion_weight_kg, cl_max_landing, shift_m
+    )
+    return ratio <= 1.0 + forward_tolerance(ref, ref.neo_cl_max_landing)
+
+
+def wing_shift_range_m(
+    ref: BalanceReference,
+    wing: WingGeometry,
+    wing_weight_kg: float,
+    propulsion_weight_kg: float,
+    cl_max_landing: float,
+) -> tuple[float, float]:
+    """Shifts of the MAC quarter chord (aft positive) that meet the three balance rows.
+
+    The rows: static margin changes at :data:`STABILITY_MACHS` no lower than minus the document
+    tolerance, tail load ratio no higher than 1 + :func:`forward_tolerance`. Searched in
+    [-0.3, 0.3] m on a 0.01 m grid, each end of the feasible span then bisected to 1e-4 m (the
+    returned ends are feasible). The feasible span is taken as one interval: an aft shift raises
+    both the static margin and the tail load.
+
+    Parameters
+    ----------
+    ref, wing, wing_weight_kg, propulsion_weight_kg, cl_max_landing
+        As :func:`tail_load_ratio`.
+
+    Returns
+    -------
+    tuple[float, float]
+        Forward and aft ends, m.
+
+    Raises
+    ------
+    ValueError
+        No shift in [-0.3, 0.3] m meets the rows; an argument refused by :func:`static_margin`
+        or :func:`tail_load_ratio`.
+    """
+    wing_kg, prop_kg, _ = _check_design(wing_weight_kg, propulsion_weight_kg, 0.0)
+    cl_max = _require_positive("cl_max_landing", cl_max_landing)
+
+    def met(shift_m: float) -> bool:
+        return _rows_met(ref, wing, wing_kg, prop_kg, cl_max, shift_m)
+
+    low_m, high_m = _SHIFT_BOUNDS_M
+    n = round((high_m - low_m) / _SHIFT_GRID_M)
+    grid = [low_m + i * (high_m - low_m) / n for i in range(n + 1)]
+    feasible = [i for i, shift_m in enumerate(grid) if met(shift_m)]
+    if not feasible:
+        raise ValueError(f"no wing shift in [{low_m}, {high_m}] m meets the balance rows")
+
+    def end(inside_m: float, outside_m: float) -> float:
+        while abs(outside_m - inside_m) > _SHIFT_TOL_M:
+            middle_m = 0.5 * (inside_m + outside_m)
+            if met(middle_m):
+                inside_m = middle_m
+            else:
+                outside_m = middle_m
+        return inside_m
+
+    first, last = feasible[0], feasible[-1]
+    forward_m = grid[first] if first == 0 else end(grid[first], grid[first - 1])
+    aft_m = grid[last] if last == n else end(grid[last], grid[last + 1])
+    return forward_m, aft_m
+
+
+BALANCE_OUTPUTS: tuple[str, ...] = (
+    "static_margin_change_low",
+    "static_margin_change_cruise",
+    "tail_load_ratio",
+)
+"""Outputs of :class:`BalanceDiscipline`, the rows of question 3 in this order."""
+
+
+class BalanceDiscipline(Discipline):
+    """Balance of a design against the neo of ``reference``; the wing station is fixed.
+
+    Inputs: ``wing_area_m2`` (m2), ``aspect_ratio``, ``sweep_c4_rad`` (rad), ``thickness_mean``,
+    ``wing_weight_kg``, ``propulsion_weight_kg`` (kg, both engines), ``cl_max_landing``. Outputs
+    (dimensionless): ``static_margin_change_low`` and ``static_margin_change_cruise`` (design
+    minus neo at Mach 0.2 and 0.78, :func:`static_margin`) and ``tail_load_ratio``
+    (:func:`tail_load_ratio`).
+
+    Parameters
+    ----------
+    reference : BalanceReference
+    name : str or None
+        Discipline name; default the class name.
+    """
+
+    def __init__(self, reference: BalanceReference, name: str | None = None) -> None:
+        super().__init__(name)
+        self.reference = reference
+        neo = (reference.neo_wing_weight_kg, reference.neo_propulsion_weight_kg)
+        self._neo_margins = tuple(
+            static_margin(reference, reference.neo_wing, *neo, mach) for mach in STABILITY_MACHS
+        )
+        self._inputs = (
+            Variable("wing_area_m2", "m**2", ref=120.0),
+            Variable("aspect_ratio", "1", ref=10.0),
+            Variable("sweep_c4_rad", "rad", ref=0.4),
+            Variable("thickness_mean", "1", ref=0.12),
+            Variable("wing_weight_kg", "kg", ref=8.0e3),
+            Variable("propulsion_weight_kg", "kg", ref=7.0e3),
+            Variable("cl_max_landing", "1", ref=2.7),
+        )
+        self._outputs = tuple(Variable(name, "1") for name in BALANCE_OUTPUTS)
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """The wing planform, the two weights and the landing C_L,max."""
+        return self._inputs
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """:data:`BALANCE_OUTPUTS`."""
+        return self._outputs
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return the static margin changes and the tail load ratio of the design."""
+        ref = self.reference
+        design = wing(
+            float(inputs["wing_area_m2"]),
+            float(inputs["aspect_ratio"]),
+            float(inputs["sweep_c4_rad"]),
+            float(inputs["thickness_mean"]),
+            ref.identity,
+        )
+        weights = (float(inputs["wing_weight_kg"]), float(inputs["propulsion_weight_kg"]))
+        low, cruise = (
+            static_margin(ref, design, *weights, mach) - neo
+            for mach, neo in zip(STABILITY_MACHS, self._neo_margins, strict=True)
+        )
+        return {
+            "static_margin_change_low": low,
+            "static_margin_change_cruise": cruise,
+            "tail_load_ratio": tail_load_ratio(
+                ref, design, *weights, float(inputs["cl_max_landing"])
+            ),
+        }

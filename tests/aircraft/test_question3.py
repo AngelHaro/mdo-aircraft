@@ -320,7 +320,13 @@ def test_constraint_rows(knobs, mix, settings):
     assert limits.takeoff_field_length_m == pytest.approx(2008.6, abs=0.05)
     assert limits.weighted_trip_fuel_kg == pytest.approx(3300.6668, rel=1e-6)
     problem = question3.question3_problem(
-        knobs, mix, settings, question3.ENGINE_VARIABLES, {"mach_cruise": 0.79}, REFERENCE_DIR
+        knobs,
+        mix,
+        settings,
+        question3.ENGINE_VARIABLES,
+        {"mach_cruise": 0.79},
+        REFERENCE_DIR,
+        balance=False,
     )
 
     def plain(limit):
@@ -354,7 +360,9 @@ def test_constraint_rows(knobs, mix, settings):
         **{name: neo[name] for name in question3.Q3_VARIABLES[1:-1]},
         "mach_cruise": 0.79,
     }
-    full = question3.question3_problem(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    full = question3.question3_problem(
+        knobs, mix, settings, reference_dir=REFERENCE_DIR, balance=False
+    )
     assert [dv.name for dv in full.design_variables] == list(question3.Q3_VARIABLES)
     assert full.parameters == {}
     assert full.design_variables[2].upper == pytest.approx(34.11**2 / 110.0)
@@ -364,11 +372,11 @@ def test_engine_only(knobs, mix, settings):
     """Reference problem: the engine alone on the A320 wing (prototype 3 300.88 kg, BPR 10.99)."""
     start = time.perf_counter()
     points = question3.optimise_q3(
-        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR
+        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR, balance=False
     )
     best = question3.best_q3(points)
     problem = question3.question3_problem(
-        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR
+        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR, balance=False
     )
     at_neo = _violations(problem, solve_aircraft(problem).values)
     print(
@@ -398,7 +406,7 @@ def _vectors(outputs):
 def test_full_optimum(knobs, mix, settings):
     """Wing and engine together, one start at the neo (prototype 3 260.57 kg, 2.11-question3.md)."""
     start = time.perf_counter()
-    points = question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    points = question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR, balance=False)
     best = question3.best_q3(points)
     design = best.design
     print(
