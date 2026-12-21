@@ -4,6 +4,7 @@ Oracles: the prototype of the design session for the aircraft, hand-worked toy p
 starts that raise and for the optimum at the tropopause, and ``multistart`` for the starts.
 """
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -14,7 +15,12 @@ from mdo.aircraft import question3_architectures as q3a
 from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.mission_set import load_mission_mix
 from mdo.aircraft.model import DESIGN_VARIABLES, solve_aircraft
-from mdo.aircraft.question3 import _neo_design, default_settings, neo_limits
+from mdo.aircraft.question3 import (
+    TROPOPAUSE_LABEL,
+    _neo_design,
+    default_settings,
+    neo_limits,
+)
 from mdo.common.atmosphere import H_TROPOPAUSE_M
 from mdo.core.discipline import Discipline
 from mdo.core.drivers import MDF, DriverOptions, multistart
@@ -219,19 +225,90 @@ def test_optimum_at_the_tropopause():
 
 
 def test_side_that_does_not_converge(monkeypatch):
-    """A side that fails or raises: the start stays unconverged, with the cost of the side."""
+    """A side that does not converge or raises: the start stands as it stopped, unconverged."""
     options = DriverOptions(fd_step=1e-8)
     problem = _kink_problem(-0.3, 0.2)
     plain = MDF(problem, GaussSeidel(problem), options).run()
+
+    # The "side" is the whole problem, which has no KKT point at the kink: it runs once more
+    # from the same point, and its calls are added to the start.
+    monkeypatch.setattr(q3a, "_side_of_tropopause", lambda problem, below: problem)
+    run = q3a.compare(problem, options, n_starts=1)["mdf_gauss_seidel"]
+    assert run.converged == (False,) and run.design == {}
+    assert run.objective == (plain.objective,)
+    assert run.evaluations == ({name: 2 * n for name, n in plain.n_evaluations.items()},)
 
     def no_side(problem, below):
         raise ValueError("no side")
 
     monkeypatch.setattr(q3a, "_side_of_tropopause", no_side)
     run = q3a.compare(problem, options, n_starts=1)["mdf_gauss_seidel"]
-    assert run.converged == (False,) and run.design == {}
+    assert run.converged == (False,)
     assert run.objective == (plain.objective,)
-    assert run.evaluations == (plain.n_evaluations,)
+    assert run.evaluations == (plain.n_evaluations,)  # no side ran
+
+
+def _judge(sides, driver_class=q3a.MDF):
+    """Judge a stopped run with chosen results ``(objective, kkt, held, converged)`` per side.
+
+    Returns the judged result, the starts the sides received and the stopped run.
+    """
+    problem = _kink_problem(-0.3, 0.2)
+    options = DriverOptions(fd_step=1e-8)
+    stopped = MDF(problem, GaussSeidel(problem), options).run(
+        {"altitude_cruise_m": H_TROPOPAUSE_M - 0.5, "y": 2.5}
+    )
+    received = []
+
+    class Stub(driver_class):
+        def run(self, x0=None):
+            i = len(received)
+            received.append(dict(x0))
+            objective, kkt, held, converged = sides[i]
+            label = f"altitude_cruise_m:{('ub', 'lb')[i]}"
+            return dataclasses.replace(
+                stopped,
+                objective=objective,
+                kkt_residual=kkt,
+                converged=converged,
+                active=(label,) if held else (),
+            )
+
+    def driver_of(side):
+        if driver_class is q3a.IDF:
+            return Stub(side, options)
+        return Stub(side, GaussSeidel(side), options)
+
+    return q3a._judge_both_sides(problem, stopped, driver_of), received, stopped
+
+
+def test_rule_of_the_two_sides():
+    """Each branch of D-AH-20261221-1500-1, with the results of the sides chosen."""
+    held = _judge([(1.0, 2e-8, True, True), (1.0, 5e-8, True, True)])[0]
+    assert (held.objective, held.kkt_residual) == (1.0, 5e-8)  # the larger residual
+    assert held.active == (TROPOPAUSE_LABEL,)
+    swapped = _judge([(1.0, 5e-8, True, True), (1.0, 2e-8, True, True)])[0]
+    assert swapped.kkt_residual == 5e-8
+    # Two held objectives further apart than 1e-9 relative are not one optimum.
+    assert _judge([(1.0, 0.0, True, True), (1.0 + 1e-8, 0.0, True, True)])[0] is None
+    # An unconverged side, whichever it is.
+    assert _judge([(1.0, 0.0, True, False), (1.0, 0.0, True, True)])[0] is None
+    assert _judge([(1.0, 0.0, True, True), (1.0, 0.0, True, False)])[0] is None
+    # An optimum away from the tropopause is kept, the better of two.
+    assert _judge([(1.0, 0.0, True, True), (0.9, 0.0, False, True)])[0].objective == 0.9
+    assert _judge([(0.8, 0.0, False, True), (0.9, 0.0, False, True)])[0].objective == 0.8
+    assert _judge([(0.9, 0.0, False, True), (0.8, 0.0, False, True)])[0].objective == 0.8
+
+
+def test_start_of_the_two_sides():
+    """Both sides start where the run stopped, at 11 000 m; IDF with its copies at the outputs."""
+    sides = [(1.0, 0.0, True, True)] * 2
+    _, received, stopped = _judge(sides)
+    design = {"altitude_cruise_m": H_TROPOPAUSE_M, "y": stopped.x["y"]}
+    assert received == [design] * 2
+    _, received, stopped = _judge(sides, q3a.IDF)
+    assert received == [{**design, "s": stopped.outputs["s"]}] * 2
+    assert stopped.outputs["s"] != 1.0  # the default start of the copy, its ref
 
 
 PAIR_OPTIONS = DriverOptions(fd_step=1e-5, fd_scheme="central")

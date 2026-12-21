@@ -62,12 +62,14 @@ def _differences(committed, fresh):
 
 
 @pytest.mark.slow
-def test_committed_reproducible(study, tmp_path):
-    """One start of everything gives the committed objectives."""
+def test_committed_reproducible(study, tmp_path, capsys):
+    """One start of everything gives the committed objectives, and misses the gate of ten."""
     study.main(["--out", str(tmp_path), "--n-starts", "1"])
     committed, fresh = _tree(COMMITTED_DIR), _tree(tmp_path)
     assert len(committed["commit"]) == 40, "the results must come from a clean tree"
     assert _differences(committed, fresh) == []
+    assert fresh["gate"] == "missed"
+    assert capsys.readouterr().out.endswith("Gate: missed\n")
     assert (tmp_path / "coupling.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     # Negative controls of the comparison.
     moved = copy.deepcopy(fresh)
@@ -140,3 +142,11 @@ def test_partial_runs(study, tmp_path, capsys):
     tree = _tree(tmp_path)
     assert tree["aircraft"] is None and tree["gate"] is None
     assert "Gate: not evaluated" in capsys.readouterr().out
+
+
+def test_no_starts_refused(study, tmp_path):
+    """``--n-starts 0`` is a usage error and writes nothing."""
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit) as error:
+        study.main(["--out", str(out), "--n-starts", "0"])
+    assert error.value.code == 2 and not out.exists()
