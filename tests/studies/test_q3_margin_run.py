@@ -259,3 +259,36 @@ def test_prototype_values(name, gain, gain_fixed):
     assert case["gain"] == pytest.approx(gain, abs=0.0005)
     if gain_fixed is not None:
         assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=0.0005)
+
+
+def _synthetic(name, gain, converged=True, kkt=0.0):
+    from mdo.aircraft import question3
+    from mdo.aircraft import question3_margin as margin
+    from mdo.aircraft.model import RemodelSettings
+
+    def point(fuel_kg, ok=True, residual=0.0):
+        return question3.Q3Point({}, fuel_kg, ok, residual, (), {}, "")
+
+    full = point(1000.0 * (1.0 + gain), converged, kkt)
+    return margin.MarginResult(
+        margin.MarginCase(name, RemodelSettings()),
+        question3.NeoLimits(0.0, 0.0, 0.0, 0.0),
+        point(1000.0),
+        full,
+        point(1000.0 * (1.0 + gain)),
+        gain,
+        gain,
+    )
+
+
+def test_gate_and_tree(study):
+    """The run's gate sees an unconverged or loose optimum and then writes no verdict."""
+    good = [_synthetic("nominal", -0.015), _synthetic("kappa_plus", -0.012)]
+    assert study.gate_failures(good) == []
+    assert study.margin_tree(good)["verdict"] == "simultaneous_design"
+    assert study.margin_tree(good)["smallest_gain_case"] == "kappa_plus"
+    for bad in (_synthetic("lhs_00", -0.02, kkt=2e-6), _synthetic("lhs_00", -0.02, False)):
+        assert study.gate_failures([*good, bad]) == ["lhs_00/full"]
+        assert study.margin_tree([*good, bad])["verdict"] is None
+    loose_torenbeek = _synthetic("torenbeek", -0.02, False, 1.0)
+    assert study.gate_failures([*good, loose_torenbeek]) == []

@@ -193,3 +193,87 @@ def test_three_starts_agree(knobs, mix, cases, nominal_result):
         three_kg = getattr(three, label).weighted_trip_fuel_kg
         print(f"\n{label}: one start {one_kg!r} kg, three starts {three_kg!r} kg")
         assert three_kg == pytest.approx(one_kg, rel=1e-5), label
+
+
+class _Run:
+    """Stand-in for an OptResult: only what ``_optimum`` reads through ``_point``."""
+
+    def __init__(self, fuel_kg, converged):
+        self.fuel_kg, self.converged = fuel_kg, converged
+
+
+def _fake_driver(monkeypatch, neo, others):
+    """Make ``_optimum`` run a fake driver: ``neo`` first, then ``others`` from multistart."""
+    calls = []
+    monkeypatch.setattr(margin, "question3_problem", lambda *args: "problem")
+    monkeypatch.setattr(margin, "GaussSeidel", lambda *args, **kw: None)
+
+    class Driver:
+        def __init__(self, *args):
+            pass
+
+        def run(self):
+            return neo
+
+    def fake_multistart(driver, n, seed):
+        calls.append((n, seed))
+        return list(others[:n])
+
+    monkeypatch.setattr(margin, "MDF", Driver)
+    monkeypatch.setattr(margin, "multistart", fake_multistart)
+    monkeypatch.setattr(margin, "_point", lambda run, problem: _point(run.fuel_kg, run.converged))
+    return calls
+
+
+def _optimum(n_starts):
+    return margin._optimum(None, None, None, (), None, n_starts, REFERENCE_DIR)
+
+
+def test_optimum_retry(monkeypatch):
+    """A neo start that converges is kept alone; one that does not gets two hypercube starts."""
+    calls = _fake_driver(monkeypatch, _Run(3300.0, True), [_Run(3200.0, True)] * 2)
+    assert _optimum(1).weighted_trip_fuel_kg == 3300.0
+    assert calls == []
+    calls = _fake_driver(
+        monkeypatch, _Run(3300.0, False), [_Run(3290.0, False), _Run(3250.0, True)]
+    )
+    best = _optimum(1)
+    assert calls == [(2, 0)]
+    assert (best.weighted_trip_fuel_kg, best.converged) == (3250.0, True)
+    # None converges: the neo start is returned unconverged, for the gate and the verdict.
+    calls = _fake_driver(monkeypatch, _Run(3300.0, False), [_Run(3200.0, False)] * 2)
+    best = _optimum(1)
+    assert calls == [(2, 0)]
+    assert (best.weighted_trip_fuel_kg, best.converged) == (3300.0, False)
+    # Asked for three starts, the neo converging: three starts, the best kept.
+    calls = _fake_driver(monkeypatch, _Run(3300.0, True), [_Run(3280.0, True)] * 2)
+    assert _optimum(3).weighted_trip_fuel_kg == 3280.0
+    assert calls == [(2, 0)]
+
+
+@pytest.mark.parametrize(
+    ("gain", "solved_again"),
+    [(-0.0098, True), (-0.0104, True), (-0.0094, False), (-0.0106, False), (-0.015, False)],
+)
+def test_near_limit_rule(monkeypatch, gain, solved_again):
+    """A gain within 0.05 points of -1 %: engine-only and full problems solved from 3 starts."""
+    calls = []
+
+    def fake_optimum(knobs, mix, settings, free, fixed, n_starts, reference_dir):
+        calls.append((tuple(free), n_starts))
+        if tuple(free) == question3.ENGINE_VARIABLES:
+            return _point(1000.0)
+        return _point(1000.0 * (1.0 + gain) - (0.5 if n_starts == 3 else 0.0))
+
+    monkeypatch.setattr(margin, "_optimum", fake_optimum)
+    monkeypatch.setattr(margin, "neo_limits", lambda *args: question3.NeoLimits(0.0, 0.0, 0.0, 0.0))
+    case = margin.MarginCase("nominal", RemodelSettings())
+    result = margin.solve_case(None, None, case, reference_dir=REFERENCE_DIR)
+    starts = [n for _, n in calls]  # engine, full, [engine, full again,] t/c fixed
+    if solved_again:
+        assert starts == [1, 1, 3, 3, 1]
+        assert result.gain == pytest.approx(gain - 0.0005, abs=1e-12)  # the three-start optimum
+    else:
+        assert starts == [1, 1, 1]
+        assert result.gain == pytest.approx(gain, abs=1e-12)
+    assert calls[-1][0] == tuple(n for n in question3.Q3_VARIABLES if n != "thickness_mean")
