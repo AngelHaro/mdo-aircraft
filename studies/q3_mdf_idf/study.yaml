@@ -9,6 +9,11 @@ aircraft:
   fd_step: 1.0e-6
   fd_scheme: forward
   mda_max_iter: 100
+pair:
+  fd_step: 1.0e-5
+  fd_scheme: central
+  mda_max_iter: 2000
 outputs:
   directory: results/q3_mdf_idf
   comparison: comparison.json
+  figure: coupling.png

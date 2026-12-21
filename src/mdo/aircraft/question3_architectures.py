@@ -4,7 +4,9 @@
 so question 3 has nothing to decouple outside. :func:`open_mission_problem` opens one mission: the
 1 500 NM requirement mission with its seven disciplines exposed. :func:`compare` solves a problem
 with MDF on Gauss-Seidel, MDF on Newton and IDF, from the same starts, and counts the discipline
-calls of each. Contract: ``docs/knowledge/spec/2.11-question3.md``, *MDF against IDF (#41)*.
+calls of each. :func:`coupled_pair_problem` is a pair of affine disciplines with a known optimum
+whose coupling strength can be chosen. Contract: ``docs/knowledge/spec/2.11-question3.md``,
+*MDF against IDF (#41)*.
 """
 
 from __future__ import annotations
@@ -37,12 +39,17 @@ from mdo.aircraft.question3 import (
     neo_limits,
 )
 from mdo.common.atmosphere import H_TROPOPAUSE_M
+from mdo.core.discipline import Discipline
 from mdo.core.drivers import IDF, MDF, DriverOptions
 from mdo.core.errors import DisciplineEvaluationError, MDANotConverged
+from mdo.core.examples.toys import Affine
 from mdo.core.mda import MDA, GaussSeidel, MDAResult, Newton
-from mdo.core.problem import Problem
+from mdo.core.problem import DesignVariable, Objective, Problem
 from mdo.core.result import OptResult
-from mdo.core.variables import Value
+from mdo.core.variables import Value, Variable
+
+COUPLING_STRENGTHS: tuple[float, ...] = (0.0, 0.1, 0.3, 0.5, 0.7, 0.9, 0.975)
+"""Coupling coefficients k of the analytical pair; Gauss-Seidel contracts it by k**2."""
 
 ARCHITECTURES: tuple[str, ...] = ("mdf_gauss_seidel", "mdf_newton", "idf")
 """The architectures compared, in this order."""
@@ -56,6 +63,8 @@ _MDA_OF_ARCHITECTURE: Mapping[str, type[MDA]] = {
     "mdf_gauss_seidel": GaussSeidel,
     "mdf_newton": Newton,
 }
+_Y1_CONSTANT = 0.5  # of the analytical pair, step spec #41
+_Y2_CONSTANT = 0.3
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _ALTITUDE = "altitude_cruise_m"
 _RUN_ERRORS = (MDANotConverged, DisciplineEvaluationError, ValueError)
@@ -146,6 +155,97 @@ def open_mission_problem(
             "block_time": float(neo["block_time_s"]),
         },
     )
+
+
+class QuadraticObjective(Discipline):
+    """``f = (x - 1)**2 + y1**2 + y2**2``; inputs ``x``, ``y1``, ``y2``; output ``f``."""
+
+    @property
+    def inputs(self) -> tuple[Variable, ...]:
+        """The design variable and the two coupled outputs."""
+        return (Variable("x", "1"), Variable("y1", "1"), Variable("y2", "1"))
+
+    @property
+    def outputs(self) -> tuple[Variable, ...]:
+        """The objective."""
+        return (Variable("f", "1"),)
+
+    def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+        """Return ``{"f": (x - 1)**2 + y1**2 + y2**2}``."""
+        return {"f": (inputs["x"] - 1.0) ** 2 + inputs["y1"] ** 2 + inputs["y2"] ** 2}
+
+
+def _check_coupling(k: float) -> None:
+    if not 0.0 <= k < 1.0:
+        raise ValueError(f"the coupling strength k must be in [0, 1), got {k!r}")
+
+
+def coupled_pair_problem(k: float) -> Problem:
+    """Return the analytical pair: ``y1 = 0.5 + x + k y2``, ``y2 = 0.3 + k y1``.
+
+    Two :class:`~mdo.core.examples.toys.Affine` disciplines and :class:`QuadraticObjective`,
+    minimised over x in [-5, 5] from 3. One Gauss-Seidel iteration multiplies the error by
+    ``k**2``. The optimum is :func:`coupled_pair_optimum`.
+
+    Parameters
+    ----------
+    k : float
+        Coupling strength, in [0, 1).
+
+    Returns
+    -------
+    Problem
+
+    Raises
+    ------
+    ValueError
+        ``k`` outside [0, 1).
+    """
+    _check_coupling(k)
+    return Problem(
+        [
+            Affine("y1", {"x": 1.0, "y2": k}, _Y1_CONSTANT, name="pair_1"),
+            Affine("y2", {"y1": k}, _Y2_CONSTANT, name="pair_2"),
+            QuadraticObjective("objective"),
+        ],
+        [DesignVariable("x", -5.0, 5.0, initial=3.0)],
+        Objective("f"),
+        name=f"coupled_pair_{k:g}",
+    )
+
+
+def coupled_pair_optimum(k: float) -> tuple[float, float]:
+    """Return the exact ``(x, f)`` of :func:`coupled_pair_problem`, by hand.
+
+    With ``d = 1 - k**2`` the coupled outputs are ``y1 = (0.5 + 0.3 k + x)/d = b1 + a1 x`` and
+    ``y2 = 0.3 + k y1 = b2 + a2 x``, so f is a parabola in x and ``df/dx = 0`` gives
+    ``x = (1 - a1 b1 - a2 b2)/(1 + a1**2 + a2**2)``, inside [-5, 5] for every k in [0, 1).
+
+    Parameters
+    ----------
+    k : float
+        Coupling strength, in [0, 1).
+
+    Returns
+    -------
+    tuple[float, float]
+
+    Raises
+    ------
+    ValueError
+        ``k`` outside [0, 1).
+
+    Examples
+    --------
+    >>> coupled_pair_optimum(0.0)
+    (0.25, 1.215)
+    """
+    _check_coupling(k)
+    a1 = 1.0 / (1.0 - k**2)
+    b1 = (_Y1_CONSTANT + _Y2_CONSTANT * k) * a1
+    a2, b2 = k * a1, _Y2_CONSTANT + k * b1
+    x = (1.0 - a1 * b1 - a2 * b2) / (1.0 + a1**2 + a2**2)
+    return x, (x - 1.0) ** 2 + (b1 + a1 * x) ** 2 + (b2 + a2 * x) ** 2
 
 
 class _CountedMDA:

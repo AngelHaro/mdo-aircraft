@@ -7,6 +7,7 @@ starts that raise and for the optimum at the tropopause, and ``multistart`` for 
 import math
 from pathlib import Path
 
+import numpy
 import pytest
 
 from mdo.aircraft import question3_architectures as q3a
@@ -231,3 +232,47 @@ def test_side_that_does_not_converge(monkeypatch):
     assert run.converged == (False,) and run.design == {}
     assert run.objective == (plain.objective,)
     assert run.evaluations == (plain.n_evaluations,)
+
+
+PAIR_OPTIONS = DriverOptions(fd_step=1e-5, fd_scheme="central")
+
+
+def _pair_objective(k, x):
+    """Return f at x from the 2 x 2 linear system of the pair."""
+    y1, y2 = numpy.linalg.solve([[1.0, -k], [-k, 1.0]], [0.5 + x, 0.3])
+    return (x - 1.0) ** 2 + y1**2 + y2**2
+
+
+def test_pair_exact():
+    """The hand optimum is the minimum of the solved pair, and the architectures reach it."""
+    assert q3a.coupled_pair_optimum(0.0) == pytest.approx((0.25, 1.215), rel=1e-12)
+    for k in q3a.COUPLING_STRENGTHS:
+        x, f = q3a.coupled_pair_optimum(k)
+        assert -5.0 < x < 5.0
+        assert f == pytest.approx(_pair_objective(k, x), rel=1e-10)
+        # The central difference of a parabola is exact: zero slope up to round-off.
+        above, below = _pair_objective(k, x + 0.1), _pair_objective(k, x - 0.1)
+        assert above > f and below > f
+        assert above == pytest.approx(below, rel=1e-9)
+    for k in (0.0, 0.1, 0.3, 0.5, 0.7):
+        x, f = q3a.coupled_pair_optimum(k)
+        runs = q3a.compare(q3a.coupled_pair_problem(k), PAIR_OPTIONS, 1, mda_max_iter=2000)
+        for run in runs.values():
+            assert run.converged == (True,)
+            assert run.objective[0] == pytest.approx(f, rel=1e-6)
+    for k in (-0.1, 1.0, math.nan):
+        with pytest.raises(ValueError, match="k must be"):
+            q3a.coupled_pair_problem(k)
+        with pytest.raises(ValueError, match="k must be"):
+            q3a.coupled_pair_optimum(k)
+
+
+def test_gauss_seidel_cost_grows():
+    """Gauss-Seidel pays for the coupling (more than 5 times from k 0.3 to 0.9); IDF does not."""
+    calls = {}
+    for k in (0.3, 0.9):
+        runs = q3a.compare(q3a.coupled_pair_problem(k), PAIR_OPTIONS, 1, mda_max_iter=2000)
+        calls[k] = {name: sum(run.evaluations[0].values()) for name, run in runs.items()}
+    assert calls[0.9]["mdf_gauss_seidel"] > 5 * calls[0.3]["mdf_gauss_seidel"]
+    assert calls[0.9]["idf"] == calls[0.3]["idf"]
+    assert calls[0.9]["mdf_newton"] == calls[0.3]["mdf_newton"]
