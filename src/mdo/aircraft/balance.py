@@ -14,6 +14,9 @@ measured from the quarter chord of the mean aerodynamic chord (station 18.85 m),
 - Trim at the forward limit (AAF tema 15): tail lift coefficient proportional to
   S [abs(C_m0) c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_wing + W_prop)/W_aft)], C_L the landing
   C_L,max / 1.23**2 (V_REF = 1.23 V_S, CS 25.125); the weight cancels.
+- Zero-lift moment with landing flaps C_m0 of each wing: the A320 section moment with flaps
+  (Scholz, *Aircraft Design*, ch. 11, eqs. 11.30-11.31, after DATCOM) carried to the wing by
+  eq. 11.33 without twist (:func:`flapped_section_moment`, :func:`wing_zero_lift_moment`).
 
 ``c`` is the design's trapezoid MAC (:func:`~mdo.aircraft.geometry.wing`); the certified
 reference chord 4.1935 m only places the certified CG limits and the 0.5 % MAC tolerance.
@@ -28,7 +31,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from mdo.aircraft.aero.highlift import APPROACH_FACTOR
+from mdo.aircraft.aero.highlift import (
+    APPROACH_FACTOR,
+    DELTA_CL_FOWLER,
+    calibrate_high_lift,
+    flapped_area_ratios,
+)
 from mdo.aircraft.geometry import AirframeIdentity, WingGeometry, sweep_at_chord, wing
 from mdo.common.data import load
 from mdo.core.discipline import Discipline
@@ -152,6 +160,109 @@ def downwash_gradient(
     return incompressible * slope_ratio
 
 
+def flapped_section_moment(
+    airfoil_moment: float,
+    flap_lift_increment: float,
+    centre_of_pressure: float,
+    chord_extension: float,
+) -> float:
+    """Zero-lift pitching moment of a section with flaps, about its quarter chord.
+
+    ``c_m0 + dc_l (0.25 - x_cp c'/c)`` (Scholz, *Aircraft Design*, ch. 11, eqs. 11.30 and 11.31,
+    after DATCOM): the flap lift acts at ``x_cp`` of the extended chord ``c'``.
+
+    Parameters
+    ----------
+    airfoil_moment : float
+        Zero-lift moment of the clean airfoil, c_m0.
+    flap_lift_increment : float
+        Section lift increment of the flap, dc_l >= 0.
+    centre_of_pressure : float
+        Centre of pressure of the flap lift, fraction of the extended chord, in (0, 1).
+    chord_extension : float
+        Extended over clean chord, c'/c >= 1.
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        A value not finite, dc_l < 0, x_cp outside (0, 1), c'/c < 1.
+
+    Examples
+    --------
+    >>> round(flapped_section_moment(-0.1, 1.0, 0.44, 1.0), 12)
+    -0.29
+    """
+    moment = _require_finite("airfoil_moment", airfoil_moment)
+    increment = _require_finite("flap_lift_increment", flap_lift_increment)
+    if increment < 0.0:
+        raise ValueError(f"flap_lift_increment must be >= 0, got {increment!r}")
+    centre = float(centre_of_pressure)
+    if not (math.isfinite(centre) and 0.0 < centre < 1.0):
+        raise ValueError(f"centre_of_pressure must be in (0, 1), got {centre!r}")
+    extension = _require_finite("chord_extension", chord_extension)
+    if extension < 1.0:
+        raise ValueError(f"chord_extension must be >= 1, got {extension!r}")
+    return moment + increment * (_QUARTER - centre * extension)
+
+
+def wing_zero_lift_moment(section_moment: float, wing: WingGeometry) -> float:
+    """Zero-lift pitching moment of a wing from that of its sections.
+
+    ``c_m0 A cos(L)**2 / (A + 2 cos L)``, L the quarter-chord sweep (Scholz, *Aircraft Design*,
+    ch. 11, eq. 11.33, without the twist term and with the Mach factor 1).
+
+    Parameters
+    ----------
+    section_moment : float
+        Section zero-lift moment, e.g. :func:`flapped_section_moment`.
+    wing : WingGeometry
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        ``section_moment`` not finite.
+    """
+    moment = _require_finite("section_moment", section_moment)
+    aspect, cos_sweep = wing.aspect_ratio, math.cos(wing.sweep_c4_rad)
+    return moment * aspect * cos_sweep**2 / (aspect + 2.0 * cos_sweep)
+
+
+def _a320_section_moment(tree: Any, identity_tree: Any, design_data: Any) -> float:
+    """Section moment with landing flaps of the A320 (2.11-question3.md, *Balance*).
+
+    ``dc_l`` = :data:`DELTA_CL_FOWLER` times the calibrated FULL factor; ``c'/c`` = 1 + flap area
+    over the flapped wing area (the whole flap chord beyond the trailing edge).
+    """
+    airfoil = _require_finite(
+        "airfoil_zero_lift_moment", _get(tree, "flap_moment.airfoil_zero_lift_moment_nd")
+    )
+    centre = _require_finite(
+        "flap_centre_of_pressure", _get(tree, "flap_moment.flap_centre_of_pressure_nd")
+    )
+    high_lift = calibrate_high_lift(identity_tree, design_data)
+    w = identity_tree.wing
+    a320 = wing(
+        w.area_m2,
+        w.aspect_ratio_nd,
+        w.sweep_c4_rad,
+        w.thickness_mean_nd,
+        AirframeIdentity.from_reference(identity_tree),
+    )
+    flap_ratio = flapped_area_ratios(a320, high_lift.fuselage_width_m, high_lift.flap_span_ratio)[0]
+    flap_area_m2 = _require_positive("flap_area_m2", design_data.jenkinson.high_lift.flap_area_m2)
+    extension = 1.0 + flap_area_m2 / (flap_ratio * a320.area_m2)
+    increment = DELTA_CL_FOWLER * high_lift.factors["FULL"]
+    return flapped_section_moment(airfoil, increment, centre, extension)
+
+
 @dataclass(frozen=True)
 class HorizontalTail:
     """The fixed A320 horizontal tail (Jenkinson, Data A, ``a320_design_data.yaml``)."""
@@ -192,7 +303,7 @@ class BalanceReference:
     aft_limit: float
     aft_weight_kg: float
     engine_arm_m: float  # engine CG from the MAC quarter chord, aft positive
-    zero_lift_moment_flaps: float
+    flapped_section_moment: float  # of the A320, the same for every wing
     wing_cg_chord: float
     tail_efficiency: float
     tail_height_m: float
@@ -239,10 +350,10 @@ class BalanceReference:
         ValueError
             A missing key in the file, a non-positive length or weight, a limit outside
             (0, 100) %, a status other than ``verified`` or ``estimate``, a non-positive or
-            non-finite neo value.
+            non-finite neo value, a flap moment value refused by :func:`flapped_section_moment`.
         """
         tree = load(balance_file)
-        for group in ("certified_cg", "aft_limit", "engine_position", "estimates"):
+        for group in ("certified_cg", "aft_limit", "engine_position", "flap_moment", "estimates"):
             status = _get(tree, group).source.status
             if status not in _STATUSES:
                 raise ValueError(f"balance file: {group} has status {status!r}, not in {_STATUSES}")
@@ -282,7 +393,8 @@ class BalanceReference:
         identity = AirframeIdentity.from_reference(identity_tree)
         w = identity_tree.wing
         neo_wing = wing(w.area_m2, w.aspect_ratio_nd, w.sweep_c4_rad, w.thickness_mean_nd, identity)
-        ht = load(directory / "a320_design_data.yaml").jenkinson.horizontal_tail
+        design_data = load(directory / "a320_design_data.yaml")
+        ht = design_data.jenkinson.horizontal_tail
         return cls(
             reference_chord_m=reference_chord_m,
             forward_limit=forward,
@@ -292,9 +404,7 @@ class BalanceReference:
             aft_limit=aft_limit,
             aft_weight_kg=lengths["aft_limit.aft_weight_kg"],
             engine_arm_m=engine_station_m - quarter_station_m,
-            zero_lift_moment_flaps=_require_finite(
-                "zero_lift_moment_flaps", _get(tree, "estimates.zero_lift_moment_flaps_nd")
-            ),
+            flapped_section_moment=_a320_section_moment(tree, identity_tree, design_data),
             wing_cg_chord=_require_fraction(
                 "wing_cg_chord", _get(tree, "estimates.wing_cg_chord_nd")
             ),
@@ -401,10 +511,14 @@ def _tail_load(
     cl_max_landing: float,
     shift_m: float,
 ) -> float:
-    """S [abs(C_m0) c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_w + W_p)/W_aft)] (tema 15)."""
+    """S [abs(C_m0) c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_w + W_p)/W_aft)] (tema 15).
+
+    C_m0 is the wing's own (:func:`wing_zero_lift_moment` of the A320 flapped section).
+    """
     cl = cl_max_landing / APPROACH_FACTOR**2
     arm_m = (_QUARTER - ref.forward_limit) * ref.reference_chord_m + shift_m * (1.0 - weight_ratio)
-    return wing.area_m2 * (abs(ref.zero_lift_moment_flaps) * wing.mac_m + cl * arm_m)
+    moment = abs(wing_zero_lift_moment(ref.flapped_section_moment, wing))
+    return wing.area_m2 * (moment * wing.mac_m + cl * arm_m)
 
 
 def tail_load_ratio(
@@ -447,7 +561,8 @@ def forward_tolerance(ref: BalanceReference, cl_max_landing_neo: float) -> float
     """Increase of :func:`tail_load_ratio` equal to moving the neo's forward CG 0.5 % MAC forward.
 
     ``C_L tol c_ref / (abs(C_m0) c_neo + C_L (0.25 - x_fwd) c_ref)``, ``tol`` the document tolerance
-    of the certified chord (*Getting to Grips with Weight and Balance*, p. 139).
+    of the certified chord (*Getting to Grips with Weight and Balance*, p. 139), C_m0 the neo wing's
+    (:func:`wing_zero_lift_moment`).
 
     Raises
     ------
