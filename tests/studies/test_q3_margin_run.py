@@ -243,24 +243,23 @@ def test_gate():
 @pytest.mark.parametrize(
     ("name", "gain", "gain_fixed"),
     [
-        ("nominal", -0.0122, -0.0056),
-        ("kappa_plus", -0.0106, None),
-        ("kappa_minus", -0.0187, None),
-        ("wing_weight_low", -0.0134, None),
-        ("wing_weight_high", -0.0111, None),
-        ("climb_thrust_low", -0.0129, -0.0064),
-        ("climb_thrust_high", -0.0176, -0.0100),
-        ("corner_hi_hi_lo", -0.0097, -0.0039),
-        ("corner_lo_lo_hi", -0.0225, -0.0113),
-        ("torenbeek", -0.0230, None),
+        ("nominal", -0.01221, -0.00580),
+        ("kappa_plus", -0.01059, -0.00474),
+        ("kappa_minus", -0.01871, -0.01037),
+        ("wing_weight_low", -0.01344, -0.00656),
+        ("wing_weight_high", -0.01106, -0.00509),
+        ("climb_thrust_low", -0.01290, -0.00660),
+        ("climb_thrust_high", -0.01766, -0.01091),
+        ("corner_hi_hi_lo", -0.00966, -0.00392),
+        ("corner_lo_lo_hi", -0.02315, -0.01364),
+        ("lhs_01", -0.01634, -0.00992),
     ],
 )
 def test_prototype_values(name, gain, gain_fixed):
-    """The design-session prototype (spec #118 *Validation*), +/- 0.05 points of gain."""
+    """The design-session prototype of #126 (flap moment by Scholz), +/- 0.01 points of gain."""
     case = _tree(COMMITTED_DIR / "margin.json")["cases"][name]
-    assert case["gain"] == pytest.approx(gain, abs=0.0005)
-    if gain_fixed is not None:
-        assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=0.0005)
+    assert case["gain"] == pytest.approx(gain, abs=1e-4)
+    assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=1e-4)
 
 
 def _synthetic(name, gain, converged=True, kkt=0.0):
