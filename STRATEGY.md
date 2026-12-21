@@ -112,14 +112,15 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 | #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | open |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #126 | G5 | [plans/41-q3-mdf-idf.md](plans/41-q3-mdf-idf.md) | open |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index against published ones | #40 | G5 | [plans/42-q3-pareto.md](plans/42-q3-pareto.md) | open |
+| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | open |
 
 ## S9 · OpenMDAO check (#43)
 
-Done when: comparison table produced. Depends on: S5. Touches: `src/mdo/omdao/`.
+Done when: comparison table produced. Depends on: S8. Touches: `src/mdo/omdao/`, `studies/x_openmdao/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #44 | step | OpenMDAO components; Sellar and aircraft MDF; comparison table (after #42: check of the final results) | #29, #12 | G5 | — | open |
+| #44 | step | OpenMDAO check of Sellar, the open mission of #41 and question 3, with SLSQP and COBYLA (after #129) | #40, #41 | G5 | [plans/44-openmdao-check.md](plans/44-openmdao-check.md) | open |
 
 ## S10 · Report, documentation, publication (#45)
 
@@ -127,7 +128,7 @@ Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #46 | step | A321ceo/neo cross-check with the A320 calibration (after #42) | #30 | G6 | — | open |
+| #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | open |
 | #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
 | #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | open |
 | #49 | step | Technical report with figures from the studies | #48, #46 | G6 | — | open |
