@@ -4,7 +4,9 @@ Oracles: a two-variable problem whose front is known by hand, the mean time by h
 mission mix, the envelope theorem and the prototype of the design session.
 """
 
+import dataclasses
 import math
+import sys
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,8 @@ from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.mission_set import MissionMix, MixMission, load_mission_mix
 from mdo.core.discipline import Discipline
 from mdo.core.drivers import MDF, DriverOptions
-from mdo.core.mda import GaussSeidel
+from mdo.core.errors import MDANotConverged
+from mdo.core.mda import GaussSeidel, MDAResult
 from mdo.core.problem import Constraint, DesignVariable, Objective, Problem
 from mdo.core.variables import Variable
 
@@ -212,3 +215,130 @@ def test_mach_cost_index(knobs, mix, settings):
         knobs, mix, settings, (0.775, 0.790), reference_dir=REFERENCE_DIR
     )
     assert index == pytest.approx((18.604, 34.425), rel=REL_PROTOTYPE_COST_INDEX)
+
+
+def test_nsga2_toy():
+    """Every individual within 0.02 of the known front, the time limit not being a constraint."""
+    pytest.importorskip("pymoo")
+    toy = _toy([Constraint("block_time_s", upper=1.0)])
+    individuals = pareto.nsga2_front(toy)
+    assert len(individuals) >= 40
+    for one in individuals:
+        x, y = one.design["x"], one.design["y"]
+        assert one.weighted_trip_fuel_kg == pytest.approx(x**2 + y**2 + 1.0, rel=1e-12)
+        roots = math.sqrt(one.weighted_trip_fuel_kg - 1.0) + math.sqrt(one.time_factor - 1.0)
+        assert roots == pytest.approx(1.0, abs=0.02)
+    times = [one.time_factor for one in individuals]
+    assert times == sorted(times)
+    assert times[0] < 1.1 and times[-1] > 1.8  # both ends of 1 to 2; the limit 1.0 is ignored
+
+
+class _FailingToy(Toy):
+    """The toy, its analysis failing for x > 0.5."""
+
+    def compute(self, inputs):
+        """Return the two objectives or fail."""
+        if inputs["x"] > 0.5:
+            raise MDANotConverged("x > 0.5", MDAResult({}, False, 1, (), {}))
+        return super().compute(inputs)
+
+
+def test_nsga2_constraints_and_failures():
+    """The other rows hold, a failed analysis is never feasible, and nothing feasible is ()."""
+    pytest.importorskip("pymoo")
+    time_row = Constraint("block_time_s", upper=1.0)
+    rows = [time_row, Constraint("weighted_trip_fuel_kg", lower=1.04)]  # x >= 0.2 at y = 0
+    individuals, counts = pareto.nsga2_run(_toy(rows, discipline=_FailingToy()), 20, 15)
+    assert individuals
+    assert all(one.weighted_trip_fuel_kg >= 1.04 for one in individuals)
+    assert all(one.design["x"] <= 0.5 for one in individuals)
+    assert counts["evaluations"] == 20 * 15 and counts["mda_failures"] > 0
+    impossible = _toy([time_row, Constraint("weighted_trip_fuel_kg", upper=0.5)])
+    assert pareto.nsga2_front(impossible, 10, 3) == ()
+
+
+def test_missing_pymoo(monkeypatch):
+    """Without pymoo the error names the extra to install."""
+    monkeypatch.setitem(sys.modules, "pymoo", None)
+    with pytest.raises(ImportError, match=r"\[moo\]"):
+        pareto.nsga2_front(_toy([Constraint("block_time_s", upper=1.0)]), 4, 1)
+
+
+def _gate_inputs():
+    """Return inputs that meet the gate: a straight front of 10 kg per step of time factor."""
+    front = [_front_point(f, 3300.0 - 2000.0 * (f - 0.97), 20.0) for f in pareto.TIME_FACTORS]
+    individuals = [
+        pareto.Individual({}, 1.005 * (3300.0 - 2000.0 * (f - 0.97)), f)
+        for f in (0.972 + 0.005 * i for i in range(11))
+    ]
+    optimum = front[0].point
+    polished = [(dataclasses.replace(optimum, weighted_trip_fuel_kg=3300.02), optimum)] * 10
+    return {
+        "front": front,
+        "reference": front,
+        "individuals": individuals,
+        "polished": polished,
+        "slopes_kg_per_min": {0.985: 20.1, 1.000: 20.0, 1.015: 19.9},
+    }
+
+
+def test_gate_failures():
+    """The gate passes good inputs and refuses each altered one, by name."""
+    good = _gate_inputs()
+    assert pareto.gate_failures(**good) == []
+    front, individuals, polished = good["front"], good["individuals"], good["polished"]
+
+    def refused(**change):
+        return pareto.gate_failures(**{**good, **change})
+
+    def moved(index, **change):
+        point = dataclasses.replace(front[index].point, **change)
+        return [*front[:index], dataclasses.replace(front[index], point=point), *front[index + 1 :]]
+
+    raised = moved(6, weighted_trip_fuel_kg=1.01 * front[6].point.weighted_trip_fuel_kg)
+    assert "front 1.000: fuel does not decrease with time" in refused(front=raised)
+    assert refused(reference=raised) == ["reference 1.000: fuel does not decrease with time"]
+    for loose in ({"converged": False}, {"kkt_residual": 2e-6}):
+        assert refused(front=moved(3, **loose)) == ["front 0.985: not converged"]
+        assert refused(reference=moved(3, **loose)) == ["reference 0.985: not converged"]
+    assert "reference: its points are not the 13 time factors" in refused(reference=front[:-1])
+
+    one = individuals[4]
+    on_front_kg = one.weighted_trip_fuel_kg / 1.005
+    below = dataclasses.replace(one, weighted_trip_fuel_kg=0.997 * on_front_kg)
+    assert refused(individuals=[*individuals, below]) == ["nsga2 0.9920: below the front"]
+    within = dataclasses.replace(one, weighted_trip_fuel_kg=0.9995 * on_front_kg)
+    assert refused(individuals=[*individuals, within]) == []
+    outside = dataclasses.replace(below, time_factor=1.04)
+    assert refused(individuals=[*individuals, outside]) == []
+    assert refused(individuals=[*individuals[:9], outside]) == [
+        "nsga2: 9 feasible individuals, fewer than 10"
+    ]
+
+    point, optimum = polished[0]
+    assert refused(polished=polished[:9]) == ["polished: 9 points, fewer than 10"]
+    for fuel_kg in (3300.04, 3299.96):  # 1.2e-5 relative, either side
+        far = (dataclasses.replace(point, weighted_trip_fuel_kg=fuel_kg), optimum)
+        assert refused(polished=[*polished[:9], far]) == [
+            f"polished 9: {fuel_kg:.3f} kg against 3300.000 kg"
+        ]
+    unsolved = dataclasses.replace(point, converged=False)
+    for pair in ((unsolved, optimum), (point, unsolved)):
+        assert refused(polished=[pair, *polished[1:]]) == ["polished 0: not converged"]
+
+    slopes = good["slopes_kg_per_min"]
+    failure = ["cost index 1.000: not the slope of the front"]
+    for slope in (20.3, 19.7, math.nan):
+        assert refused(slopes_kg_per_min={**slopes, 1.0: slope}) == failure
+    assert refused(slopes_kg_per_min={0.985: 20.0, 1.015: 20.0}) == failure
+
+
+def test_polish_candidates():
+    """Evenly spaced in rank, both ends included, and only in the range of the front."""
+    individuals = [pareto.Individual({}, 0.0, 0.960 + 0.001 * i) for i in range(80)]
+    inside = [i for i in individuals if 0.970 <= i.time_factor <= 1.030]
+    chosen = pareto.polish_candidates(individuals)
+    assert len(chosen) == 10 and (chosen[0], chosen[-1]) == (inside[0], inside[-1])
+    gaps = {inside.index(b) - inside.index(a) for a, b in zip(chosen, chosen[1:], strict=False)}
+    assert max(gaps) - min(gaps) <= 1
+    assert pareto.polish_candidates(individuals[:15]) == tuple(inside[:5])

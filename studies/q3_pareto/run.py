@@ -1,38 +1,49 @@
 """Fuel-time front of question 3 and the cost index of each point.
 
-Usage: ``python studies/q3_pareto/run.py [--out DIR] [--only {front,reference,all}]``.
+Usage: ``python studies/q3_pareto/run.py [--out DIR] [--only {front,reference,nsga2,all}]``.
 Contract: ``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front (#42)*. Inputs and file names:
 ``study.yaml``. The optimisations do not depend on each other (each starts from the initial design),
-so they run in ``workers`` processes; the results are those of one process.
+so they run in ``workers`` processes; the results are those of one process. ``--only`` writes the
+files of that part alone, without the gate: give it another ``--out``.
 """
 
 import argparse
 import dataclasses
+import importlib.metadata
 import json
 import math
 import os
 import time
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Executor, ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
+import numpy
 import yaml
 from matplotlib.figure import Figure
 
 from mdo.aircraft.calibration import load_knobs
 from mdo.aircraft.mission_set import MissionMix, load_mission_mix
-from mdo.aircraft.question3 import default_settings, neo_limits, question3_problem
+from mdo.aircraft.question3 import Q3Point, default_settings, neo_limits, question3_problem
 from mdo.aircraft.question3_pareto import (
+    GENERATIONS,
+    POPULATION,
     SLOPE_FACTORS,
     TIME_FACTORS,
     FrontPoint,
+    Individual,
     airline_cost_index,
     front_slopes,
+    gate_failures,
     mach_cost_index,
     mean_time_min,
+    nsga2_run,
     operating_point,
     pareto_front,
+    polish,
+    polish_candidates,
     reference_problem,
 )
 from mdo.common.data import _UniqueKeyLoader
@@ -42,6 +53,7 @@ from mdo.core.problem import Problem
 REPO_DIR = Path(__file__).resolve().parents[2]
 STUDY_FILE = Path(__file__).with_name("study.yaml")
 FIGURE_DPI = 150
+NSGA2_CHUNK = 5  # individuals per task
 NEO_MACH = 0.78  # cruise Mach of the neo, 2.11-question3.md
 
 
@@ -85,6 +97,63 @@ def _front_task(problem: Problem, mix: MissionMix, factor: float) -> FrontPoint:
 
 def _slope_task(problem: Problem, mix: MissionMix, factor: float) -> float:
     return front_slopes(problem, mix, (factor,))[factor]
+
+
+def solve_nsga2(
+    executor: Executor, problem: Problem, mix: MissionMix, seed: int
+) -> tuple[tuple[Individual, ...], list[tuple[Q3Point, Q3Point]], dict[str, Any]]:
+    """Individuals, (polished point, optimum from the neo at the same time), ``nsga2.json``."""
+    individuals, counts = nsga2_run(
+        problem, seed=seed, evaluate_map=partial(executor.map, chunksize=NSGA2_CHUNK)
+    )
+    chosen = polish_candidates(individuals)
+    n = len(chosen)
+    points = executor.map(polish, [problem] * n, chosen)
+    optima = solve_front(executor, problem, mix, [i.time_factor for i in chosen])
+    polished = [(point, optimum.point) for point, optimum in zip(points, optima, strict=True)]
+    tree = {
+        "settings": {
+            "population": POPULATION,
+            "generations": GENERATIONS,
+            "seed": seed,
+            "pymoo": importlib.metadata.version("pymoo"),
+        },
+        "counts": counts,
+        "individuals": individuals,
+        "polished": [
+            {
+                "individual": individuals.index(individual),
+                "time_factor": individual.time_factor,
+                "polished": point,
+                "from_neo": optimum,
+                "relative_difference": point.weighted_trip_fuel_kg / optimum.weighted_trip_fuel_kg
+                - 1.0,
+            }
+            for individual, (point, optimum) in zip(chosen, polished, strict=True)
+        ],
+    }
+    return individuals, polished, tree
+
+
+def distance_to_front(
+    individuals: Sequence[Individual], front: Sequence[FrontPoint]
+) -> dict[str, float] | None:
+    """Fuel of the unpolished individuals over the front at the same time, minus 1, in its range."""
+    factors = [p.time_factor for p in front]
+    fuels_kg = [p.point.weighted_trip_fuel_kg for p in front]
+    above = [
+        i.weighted_trip_fuel_kg / float(numpy.interp(i.time_factor, factors, fuels_kg)) - 1.0
+        for i in individuals
+        if factors[0] <= i.time_factor <= factors[-1]
+    ]
+    if not above:
+        return None
+    return {
+        "count": len(above),
+        "min": min(above),
+        "median": float(numpy.median(above)),
+        "max": max(above),
+    }
 
 
 def solve_front(
@@ -183,6 +252,7 @@ def plot_front(
     reference: Sequence[FrontPoint],
     neo: Mapping[str, float],
     airline: Mapping[str, Any] | None,
+    individuals: Sequence[Individual],
     path: Path,
 ) -> None:
     """Weighted trip fuel against mean block time, with the cost index of each point."""
@@ -212,6 +282,16 @@ def plot_front(
         color="tab:orange",
         label="Neo with its engine re-optimised, flown at other speeds",
     )
+    inside = [i for i in individuals if TIME_FACTORS[0] <= i.time_factor <= TIME_FACTORS[-1]]
+    if inside:
+        axes.plot(
+            [i.time_factor * neo["mean_time_min"] for i in inside],
+            [i.weighted_trip_fuel_kg for i in inside],
+            "x",
+            ms=5,
+            color="tab:gray",
+            label="Genetic algorithm (NSGA-II), before polishing",
+        )
     axes.plot(neo["mean_time_min"], neo["weighted_trip_fuel_kg"], "k*", ms=12, label="Neo as built")
     if airline is not None:
         points = [p["base"] for p in airline["operating_points"].values() if p["base"] is not None]
@@ -239,7 +319,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     outputs = study["outputs"]
     parser = argparse.ArgumentParser(description="Fuel-time front of question 3")
     parser.add_argument("--out", type=Path, default=REPO_DIR / outputs["directory"])
-    parser.add_argument("--only", choices=("front", "reference", "all"), default="all")
+    parser.add_argument("--only", choices=("front", "reference", "nsga2", "all"), default="all")
     arguments = parser.parse_args(argv)
 
     reference_dir = REPO_DIR / study["reference_dir"]
@@ -274,6 +354,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     reference: tuple[FrontPoint, ...] = ()
     envelope: dict[float, dict[str, float]] | None = None
     airline: dict[str, Any] | None = None
+    individuals: tuple[Individual, ...] = ()
+    failures: list[str] | None = None
     workers = min(study["workers"], os.cpu_count() or 1)
     with ProcessPoolExecutor(workers) as executor:
         if arguments.only in ("front", "all"):
@@ -298,7 +380,20 @@ def main(argv: Sequence[str] | None = None) -> None:
             *model, at_neo = mach_cost_index(knobs, mix, settings, machs, altitude_m, reference_dir)
             airline = airline_tree(data, front, reference, study["machs"], model, at_neo)
             plot_cost_index(airline, out / outputs["cost_index_figure"])
-    print(f"fronts: {time.perf_counter() - start:.1f} s", flush=True)
+        print(f"fronts: {time.perf_counter() - start:.1f} s", flush=True)
+        if arguments.only in ("nsga2", "all"):
+            individuals, polished, nsga2 = solve_nsga2(executor, problem, mix, study["seed"])
+            nsga2["above_front"] = distance_to_front(individuals, front) if front else None
+            _write_json(provenance | nsga2, out / outputs["nsga2"])
+            print(f"nsga2: {nsga2['counts']}, above the front {nsga2['above_front']}")
+            for entry in nsga2["polished"]:
+                print(f"polished {entry['time_factor']:.4f}: {entry['relative_difference']:+.1e}")
+            print(f"nsga2: {time.perf_counter() - start:.1f} s", flush=True)
+    if arguments.only == "nsga2":
+        print("Gate: not evaluated (--only)")
+        return
+    if arguments.only == "all":
+        failures = gate_failures(front, reference, individuals, polished, slopes)
     tree = {
         "neo": neo,
         "front": front or None,
@@ -306,9 +401,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         "redesign_gain": redesign_gain(front, reference) if front and reference else None,
         "envelope": envelope,
         "airline": airline,
+        "gate": None if failures is None else {"met": not failures, "failures": failures},
     }
     _write_json(provenance | tree, out / outputs["front"])
-    plot_front(front, reference, neo, airline, out / outputs["front_figure"])
+    plot_front(front, reference, neo, airline, individuals, out / outputs["front_figure"])
+    if failures is None:
+        print("Gate: not evaluated (--only)")
+        return
+    print(f"Gate: not met ({'; '.join(failures)})" if failures else "Gate: met")
 
 
 if __name__ == "__main__":
