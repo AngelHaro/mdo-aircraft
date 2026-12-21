@@ -10,14 +10,23 @@ is set by the neo's approach speed (:class:`~mdo.aircraft.model.RemodelSettings`
 
 from __future__ import annotations
 
+import math
 import os
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.aero.drag import korn_kappa
 from mdo.aircraft.aero.highlift import APPROACH_FACTOR, cl_max
+from mdo.aircraft.constraints import constraints
 from mdo.aircraft.geometry import wing
-from mdo.aircraft.mission_set import MissionMix, MissionSet
+from mdo.aircraft.mission_set import (
+    PER_MISSION_OUTPUTS,
+    SHARED_OUTPUTS,
+    MissionMix,
+    MissionSet,
+)
 from mdo.aircraft.model import (
     DESIGN_VARIABLES,
     ModelKnobs,
@@ -26,8 +35,14 @@ from mdo.aircraft.model import (
     toc_thrust_n,
 )
 from mdo.aircraft.performance import stall_speed_mps
-from mdo.aircraft.question2 import NEO_BPR, THRUST_TOC_BOUNDS
+from mdo.aircraft.question2 import BEST_TIE_REL, H_MIN_BASE_M, NEO_BPR, THRUST_TOC_BOUNDS
+from mdo.aircraft.question2_mix import MIX_BPR_BOUNDS, MIX_OBJECTIVE_REF_KG
 from mdo.common.data import load
+from mdo.core.drivers import MDF, DriverOptions, multistart
+from mdo.core.mda import GaussSeidel
+from mdo.core.problem import Constraint, DesignVariable, Objective, Problem
+from mdo.core.result import OptResult
+from mdo.core.variables import Value
 
 Q3_VARIABLES: tuple[str, ...] = (*DESIGN_VARIABLES, "thrust_toc_n")
 """The design variables of question 3, in this order."""
@@ -45,8 +60,54 @@ EXTRA_OUTPUTS: tuple[str, ...] = (
 )
 """Outputs of the design-range mission added to those of question 2."""
 
+REGISTRY_CONSTRAINTS: tuple[str, ...] = (
+    "second_segment",
+    "approach_climb",
+    "landing_climb",
+    "takeoff_field_length",
+    "landing_field_length",
+    "approach_speed",
+    "nacelle_clearance",
+    "span",
+    "block_time",
+)
+"""Keys of the constraint registry in the problem, in this order (``2.11-question3.md``)."""
+
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _MDA_MAX_ITER = 100
+
+
+@dataclass(frozen=True)
+class NeoLimits:
+    """The modelled neo (BPR 11, LEAP thrust, A320 wing, M 0.78, FL350) under the settings.
+
+    Lengths in m; ``block_time_s`` of the design-range mission; ``weighted_trip_fuel_kg`` the
+    objective at the neo.
+    """
+
+    takeoff_field_length_m: float
+    landing_field_length_m: float
+    block_time_s: float  # of the design-range mission
+    weighted_trip_fuel_kg: float
+
+
+@dataclass(frozen=True)
+class Q3Point:
+    """One run of question 3: the design, its weighted trip fuel and its optimality report.
+
+    ``design`` has every name of :data:`Q3_VARIABLES` (SI, thrust per engine); ``active`` the
+    labels of the driver (constraint outputs and bounds, as ``Q2Point.active``); ``outputs`` the
+    scalar outputs of the mission set, each element of the per-mission ones as
+    ``"<name>[<i>]"``, and :data:`EXTRA_OUTPUTS`.
+    """
+
+    design: Mapping[str, float]
+    weighted_trip_fuel_kg: float
+    converged: bool
+    kkt_residual: float
+    active: tuple[str, ...]
+    outputs: Mapping[str, float]
+    message: str
 
 
 def _neo_design(reference_dir: str | os.PathLike[str]) -> dict[str, float]:
@@ -125,3 +186,269 @@ def default_settings(
     return RemodelSettings(
         kappa=kappa, k_cl_max_landing=(model_mps / float(approach.vapp_mps)) ** 2
     )
+
+
+def neo_limits(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> NeoLimits:
+    """Return the limits "no worse than the neo" of question 3: the neo under ``settings``.
+
+    Parameters
+    ----------
+    knobs : ModelKnobs
+        Calibrated knobs (``load_knobs`` with the neo file).
+    mix : MissionMix
+        Missions of the objective, requirement and design-range missions.
+    settings : RemodelSettings
+        Options of the model (:func:`default_settings`).
+    reference_dir : str or os.PathLike
+        Directory of the reference YAML files.
+
+    Returns
+    -------
+    NeoLimits
+
+    Raises
+    ------
+    MDANotConverged
+        The MDA of a mission fails at the neo; propagates unchanged.
+    """
+    values = _mission_set(knobs, mix, settings, reference_dir).compute(_neo_design(reference_dir))
+    return NeoLimits(
+        takeoff_field_length_m=float(values["takeoff_field_length_m"]),
+        landing_field_length_m=float(values["landing_field_length_m"]),
+        block_time_s=float(values["block_time_s"]),
+        weighted_trip_fuel_kg=float(values["weighted_trip_fuel_kg"]),
+    )
+
+
+def _bounds(name: str, reference_dir: str | os.PathLike[str]) -> tuple[float, float]:
+    """Bounds of a variable: MIX_BPR_BOUNDS, the thrust of question 2, else DesignBox."""
+    if name == "bpr":
+        return MIX_BPR_BOUNDS
+    if name == "thrust_toc_n":
+        return _thrust_bounds_n(reference_dir)
+    return _reference_values(str(Path(reference_dir).resolve()))[2].bounds(name)
+
+
+def _checked_free(
+    free: Sequence[str], fixed_values: Mapping[str, float]
+) -> tuple[tuple[str, ...], dict[str, float]]:
+    """Return the free names and the fixed values as floats, or raise ``ValueError``."""
+    chosen = tuple(free)
+    unknown = [name for name in (*chosen, *fixed_values) if name not in Q3_VARIABLES]
+    if unknown:
+        raise ValueError(f"names {unknown} are not in {Q3_VARIABLES}")
+    if len(set(chosen)) != len(chosen):
+        raise ValueError(f"free variables repeated in {list(chosen)}")
+    if not chosen:
+        raise ValueError("question 3 needs at least one free variable")
+    both = [name for name in fixed_values if name in chosen]
+    if both:
+        raise ValueError(f"fixed_values {both} are free variables")
+    fixed = {name: float(value) for name, value in fixed_values.items()}
+    not_finite = [name for name, value in fixed.items() if not math.isfinite(value)]
+    if not_finite:
+        raise ValueError(f"fixed_values {not_finite} must be finite")
+    return chosen, fixed
+
+
+def question3_problem(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    free: Sequence[str] = Q3_VARIABLES,
+    fixed_values: Mapping[str, float] | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> Problem:
+    """Return question 3 without the balance constraints: minimum weighted trip fuel.
+
+    One discipline, the anchored :class:`~mdo.aircraft.mission_set.MissionSet` with every name
+    of :data:`Q3_VARIABLES` an input. The free ones are design variables, starting at the neo,
+    with bounds ``MIX_BPR_BOUNDS`` (BPR), 0.85-1.25 x LEAP (TOC thrust) and :class:`DesignBox`
+    (the rest); the others are parameters at ``fixed_values`` or at the neo value. Constraints,
+    in order: :data:`REGISTRY_CONSTRAINTS` (take-off and landing lengths and block time no worse
+    than :func:`neo_limits`, nacelle clearance 0.457 m), the ceiling of the requirement mission,
+    buffet margin, fuel volume and landing weight of every mission of the mix, and the design
+    range (``2.11-question3.md``, *Constraints*).
+
+    Parameters
+    ----------
+    knobs, mix, settings, reference_dir
+        As :func:`neo_limits`.
+    free : Sequence[str]
+        Names of :data:`Q3_VARIABLES` that are design variables; :data:`ENGINE_VARIABLES` for the
+        reference problem.
+    fixed_values : Mapping[str, float] or None
+        Values (SI) of names that are not free, replacing their neo value.
+
+    Returns
+    -------
+    Problem
+
+    Raises
+    ------
+    ValueError
+        An unknown or repeated name, a fixed value of a free variable or not finite, no free
+        variable.
+    MDANotConverged
+        The MDA fails at the neo (the limits); propagates unchanged.
+    """
+    chosen, fixed = _checked_free(free, fixed_values or {})
+    limits = neo_limits(knobs, mix, settings, reference_dir)
+    neo = _neo_design(reference_dir)
+    n = len(mix.missions)
+    rows = [
+        *constraints(
+            REGISTRY_CONSTRAINTS,
+            {
+                "takeoff_field_length": limits.takeoff_field_length_m,
+                "landing_field_length": limits.landing_field_length_m,
+                "nacelle_clearance": H_MIN_BASE_M,
+                "block_time": limits.block_time_s,
+            },
+        ),
+        Constraint(
+            "thrust_ceiling_ratio_requirement",
+            lower=1.0,
+            source="Airbus GtG §G.2.1.3 (300 ft/min) at the edge of the ceiling coverage",
+        ),
+        *(
+            Constraint(f"{name}_missions", source=source, **{side: [1.0] * n})
+            for name, side, source in (
+                ("buffet_margin_ratio", "lower", "1.3 g margin, primer Table tab:crucero"),
+                ("fuel_volume_ratio", "upper", "primer §7 fuel volume"),
+                ("landing_weight_ratio", "upper", "MLW, AAF tema 8 (MLW >= LW)"),
+            )
+        ),
+        Constraint("design_range_tow_ratio", upper=1.0, source="Airbus AC, A320neo point A"),
+    ]
+    variables = [
+        DesignVariable(name, *_bounds(name, reference_dir), initial=neo[name])
+        for name in Q3_VARIABLES
+        if name in chosen
+    ]
+    parameters: dict[str, Value] = {
+        name: fixed.get(name, neo[name]) for name in Q3_VARIABLES if name not in chosen
+    }
+    return Problem(
+        [_mission_set(knobs, mix, settings, reference_dir)],
+        variables,
+        Objective("weighted_trip_fuel_kg", ref=MIX_OBJECTIVE_REF_KG),
+        rows,
+        parameters or None,
+        name="question3",
+    )
+
+
+def _reported(values: Mapping[str, Value]) -> dict[str, float]:
+    """Flatten the outputs of a :class:`Q3Point`: one float per scalar and per mission."""
+    scalars = (
+        "weighted_trip_fuel_kg",
+        "thrust_ceiling_ratio_requirement",
+        "design_range_tow_ratio",
+        *SHARED_OUTPUTS,
+        *EXTRA_OUTPUTS,
+    )
+    reported = {name: float(values[name]) for name in scalars}
+    for base in PER_MISSION_OUTPUTS:
+        name = f"{base}_missions"
+        reported |= {f"{name}[{i}]": float(value) for i, value in enumerate(values[name])}
+    return reported
+
+
+def _point(result: OptResult, problem: Problem) -> Q3Point:
+    """Return the :class:`Q3Point` of a driver result of ``problem``."""
+    design = {**problem.parameters, **result.x}
+    return Q3Point(
+        design={name: float(design[name]) for name in Q3_VARIABLES},
+        weighted_trip_fuel_kg=float(result.objective),
+        converged=result.converged,
+        kkt_residual=result.kkt_residual,
+        active=result.active,
+        outputs=_reported(result.outputs),
+        message=result.message,
+    )
+
+
+def optimise_q3(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    free: Sequence[str] = Q3_VARIABLES,
+    fixed_values: Mapping[str, float] | None = None,
+    n_starts: int = 1,
+    seed: int = 0,
+    fd_step: float | None = None,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> tuple[Q3Point, ...]:
+    """Run MDF on :func:`question3_problem`: the first start at the neo, the rest a hypercube.
+
+    Parameters
+    ----------
+    knobs, mix, settings, free, fixed_values, reference_dir
+        As :func:`question3_problem`.
+    n_starts : int
+        Number of starts, >= 1: the neo point, then ``n_starts - 1`` Latin-hypercube starts of
+        :func:`~mdo.core.drivers.multistart` with ``seed``.
+    seed : int
+        Seed of the hypercube.
+    fd_step : float or None
+        Finite-difference step as a fraction of each range; None: the step study of
+        ``multistart``, at the neo (the problem's initial design).
+
+    Returns
+    -------
+    tuple[Q3Point, ...]
+        The starts in order (a hypercube start whose MDA fails at the start is skipped); the
+        caller takes the best with :func:`best_q3`.
+
+    Raises
+    ------
+    ValueError
+        ``n_starts < 1``, no start converged, or an argument refused by
+        :func:`question3_problem`.
+    MDANotConverged
+        The MDA fails at the neo.
+    """
+    if n_starts < 1:
+        raise ValueError(f"n_starts must be >= 1, got {n_starts!r}")
+    problem = question3_problem(knobs, mix, settings, free, fixed_values, reference_dir)
+    driver = MDF(
+        problem,
+        GaussSeidel(problem, tol=_MDA_TOL, max_iter=_MDA_MAX_ITER),
+        DriverOptions(fd_step=fd_step),
+    )
+    results = [driver.run()]
+    if n_starts > 1:
+        results.extend(multistart(driver, n_starts - 1, seed))
+    points = tuple(_point(result, problem) for result in results)
+    if not any(point.converged for point in points):
+        raise ValueError(f"no start of {n_starts} converged")
+    return points
+
+
+def best_q3(points: Sequence[Q3Point]) -> Q3Point:
+    """Return the best converged point, by the rule of :func:`~mdo.aircraft.question2.best_start`.
+
+    The converged points within ``BEST_TIE_REL`` (relative) of the lowest weighted trip fuel are
+    the same optimum; among them the smallest KKT residual is kept, the first on a tie.
+
+    Raises
+    ------
+    ValueError
+        No converged point.
+    """
+    converged = [point for point in points if point.converged]
+    if not converged:
+        raise ValueError("best_q3 needs at least one converged point")
+    lowest_kg = min(point.weighted_trip_fuel_kg for point in converged)
+    tied = [
+        point
+        for point in converged
+        if point.weighted_trip_fuel_kg <= lowest_kg * (1.0 + BEST_TIE_REL)
+    ]
+    return min(tied, key=lambda point: point.kkt_residual)

@@ -8,6 +8,7 @@ lengths of the neo; the prototype optima of the design session (``2.11-question3
 import dataclasses
 import json
 import math
+import time
 from pathlib import Path
 
 import numpy
@@ -255,3 +256,167 @@ def test_landing_lengths_of_the_neo(knobs):
     # Negative control: question 1's checks.landing_neo_sl_* without the factor.
     assert plain == pytest.approx([0.0855, 0.0904, 0.0939], abs=1e-4)
     assert all(abs(r) <= 0.01 for r in residuals(settings.k_cl_max_landing))
+
+
+def _violations(problem, values):
+    """Return {label: amount} of the rows the state violates, in the units of each output."""
+    violated = {}
+    for row in problem.constraints:
+        value = numpy.atleast_1d(numpy.asarray(values[row.name], dtype=float))
+        for side, sign in (("lower", 1.0), ("upper", -1.0)):
+            limit = getattr(row, side)
+            if limit is None:
+                continue
+            limit = numpy.broadcast_to(numpy.asarray(limit, dtype=float), value.shape)
+            for i, (v, lim) in enumerate(zip(value, limit, strict=True)):
+                if sign * (v - lim) < 0.0:
+                    label = row.name if value.size == 1 else f"{row.name}[{i}]"
+                    violated[f"{label}:{side}"] = float(v - lim)
+    return violated
+
+
+@pytest.fixture(scope="module")
+def settings(knobs):
+    return question3.default_settings(knobs, REFERENCE_DIR)
+
+
+def test_problem_arguments(knobs, mix, settings):
+    for free, fixed, match in (
+        (("bpr", "wing_span_m"), None, "not in"),
+        (("bpr",), {"nope": 1.0}, "not in"),
+        (("bpr", "bpr"), None, "repeated"),
+        ((), None, "at least one"),
+        (("bpr",), {"bpr": 11.0}, "free variables"),
+        (("bpr",), {"mach_cruise": math.nan}, "finite"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            question3.question3_problem(knobs, mix, settings, free, fixed, REFERENCE_DIR)
+    with pytest.raises(ValueError, match="n_starts"):
+        question3.optimise_q3(knobs, mix, settings, n_starts=0, reference_dir=REFERENCE_DIR)
+    with pytest.raises(ValueError, match="converged"):
+        question3.best_q3(())
+
+
+def test_best_q3():
+    def point(fuel_kg, kkt, converged=True):
+        return question3.Q3Point({}, fuel_kg, converged, kkt, (), {}, "")
+
+    a, b, c, d = (
+        point(3300.0, 1e-7),
+        point(3300.0 * (1 + 1e-10), 1e-9),
+        point(3200.0, 0.0, False),
+        point(3301.0, 0.0),
+    )
+    assert question3.best_q3((a, b, c, d)) is b
+    assert question3.best_q3((d, a)) is a
+    with pytest.raises(ValueError, match="converged"):
+        question3.best_q3((c,))
+
+
+def test_constraint_rows(knobs, mix, settings):
+    """Limits of 2.11-question3.md: the neo's lengths and block time, CS-25, span, clearance."""
+    limits = question3.neo_limits(knobs, mix, settings, REFERENCE_DIR)
+    print(f"\n{limits}")
+    assert limits.takeoff_field_length_m == pytest.approx(2008.6, abs=0.05)
+    assert limits.weighted_trip_fuel_kg == pytest.approx(3300.6668, rel=1e-6)
+    problem = question3.question3_problem(
+        knobs, mix, settings, question3.ENGINE_VARIABLES, {"mach_cruise": 0.79}, REFERENCE_DIR
+    )
+
+    def plain(limit):
+        return None if limit is None else numpy.asarray(limit, dtype=float).tolist()
+
+    rows = {row.name: (plain(row.lower), plain(row.upper)) for row in problem.constraints}
+    n = len(mix.missions)
+    assert rows == {
+        "gradient_second_segment": (0.024, None),
+        "gradient_approach_climb": (0.021, None),
+        "gradient_landing_climb": (0.032, None),
+        "takeoff_field_length_m": (None, limits.takeoff_field_length_m),
+        "landing_field_length_m": (None, limits.landing_field_length_m),
+        "approach_speed_mps": (None, pytest.approx(141.0 * 1852.0 / 3600.0)),
+        "nacelle_clearance_m": (0.457, None),
+        "span_total_m": (None, 36.0),
+        "block_time_s": (None, limits.block_time_s),
+        "thrust_ceiling_ratio_requirement": (1.0, None),
+        "buffet_margin_ratio_missions": ([1.0] * n, None),
+        "fuel_volume_ratio_missions": (None, [1.0] * n),
+        "landing_weight_ratio_missions": (None, [1.0] * n),
+        "design_range_tow_ratio": (None, 1.0),
+    }
+    leap_n = question3._neo_design(REFERENCE_DIR)["thrust_toc_n"]
+    assert [(dv.name, dv.lower, dv.upper, dv.initial) for dv in problem.design_variables] == [
+        ("bpr", 5.7, 15.0, 11.0),
+        ("thrust_toc_n", pytest.approx(0.85 * leap_n), pytest.approx(1.25 * leap_n), leap_n),
+    ]
+    neo = question3._neo_design(REFERENCE_DIR)
+    assert problem.parameters == {
+        **{name: neo[name] for name in question3.Q3_VARIABLES[1:-1]},
+        "mach_cruise": 0.79,
+    }
+    full = question3.question3_problem(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    assert [dv.name for dv in full.design_variables] == list(question3.Q3_VARIABLES)
+    assert full.parameters == {}
+    assert full.design_variables[2].upper == pytest.approx(34.11**2 / 110.0)
+
+
+def test_engine_only(knobs, mix, settings):
+    """Reference problem: the engine alone on the A320 wing (prototype 3 300.88 kg, BPR 10.99)."""
+    start = time.perf_counter()
+    points = question3.optimise_q3(
+        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR
+    )
+    best = question3.best_q3(points)
+    problem = question3.question3_problem(
+        knobs, mix, settings, question3.ENGINE_VARIABLES, reference_dir=REFERENCE_DIR
+    )
+    at_neo = _violations(problem, solve_aircraft(problem).values)
+    print(
+        f"\nengine only ({time.perf_counter() - start:.0f} s): {best.weighted_trip_fuel_kg!r} kg, "
+        f"design {dict(best.design)}, active {best.active}, kkt {best.kkt_residual}, "
+        f"{best.message}\nrows violated at the neo: {at_neo}"
+    )
+    assert len(points) == 1
+    assert best.converged
+    assert best.kkt_residual <= 1e-6
+    assert best.weighted_trip_fuel_kg == pytest.approx(3300.88, rel=5e-4)
+    assert best.design["bpr"] == pytest.approx(10.99, abs=0.05)
+    final = _violations(problem, {**best.outputs, **_vectors(best.outputs)})
+    assert all(abs(amount) <= 1e-6 * max(1.0, abs(amount)) for amount in final.values()), final
+
+
+def _vectors(outputs):
+    """Rebuild the per-mission vectors of a Q3Point's flat outputs."""
+    vectors = {}
+    for label, value in outputs.items():
+        if "[" in label:
+            vectors.setdefault(label.split("[", 1)[0], []).append(value)
+    return vectors
+
+
+@pytest.mark.slow
+def test_full_optimum(knobs, mix, settings):
+    """Wing and engine together, one start at the neo (prototype 3 260.57 kg, 2.11-question3.md)."""
+    start = time.perf_counter()
+    points = question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    best = question3.best_q3(points)
+    design = best.design
+    print(
+        f"\nfull ({time.perf_counter() - start:.0f} s): {best.weighted_trip_fuel_kg!r} kg, "
+        f"design {dict(design)}, active {best.active}, kkt {best.kkt_residual}, {best.message}"
+    )
+    assert best.converged
+    assert best.kkt_residual <= 1e-6
+    assert best.weighted_trip_fuel_kg == pytest.approx(3260.57, rel=5e-4)
+    assert design["bpr"] == pytest.approx(10.74, abs=0.1)
+    assert design["wing_area_m2"] == pytest.approx(123.7, abs=0.5)
+    assert math.degrees(design["sweep_c4_rad"]) == pytest.approx(25.9, abs=0.5)
+    assert design["thickness_mean"] == pytest.approx(0.109, abs=1e-9)
+    assert set(best.active) >= {
+        "takeoff_field_length_m:upper",
+        "thrust_ceiling_ratio_requirement:lower",
+        "span_total_m:upper",
+        "block_time_s:upper",
+        "landing_field_length_m:upper",
+        "thickness_mean:lb",
+    }
