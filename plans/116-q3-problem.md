@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #116 · Branch: created by the queue
 Type: code
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 The aircraft model and the optimisation problem of question 3, following
