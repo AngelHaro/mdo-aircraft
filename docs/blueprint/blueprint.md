@@ -68,8 +68,10 @@ documentation, technical report).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
   the A320 identity of §1.5 (same fuselage, tail, gear and airports), under the requirements the neo
   meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
-  gain is measured against the neo with only its engine optimised
-  (`docs/knowledge/spec/2.11-question3.md`, #39).
+  gain is measured against the neo with only its engine optimised, and is stated as **the distance
+  of the neo to its constrained optimum**: −1.22 % of weighted trip fuel at the nominal model,
+  −0.97 to −2.25 % within its uncertainty (margin check #118;
+  `docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
   report, the Sphinx documentation and a public repository.
@@ -836,6 +838,11 @@ Kreisselmeier–Steinhauser aggregate. Full notation in the primer.
     set on its published approach speed (it cancels in the gain). Contract
     `docs/knowledge/spec/2.11-question3.md`. 21 Dec 2026, design session (AH: 1a–13a). Affects: ch. 1,
     1.5, 2.6, 2.7, 2.11, 6.
+
+26. Verdict of the margin check (#118): one case of 47 saves less than 1 % (−0.966 %), so by the rule
+    of decision 25 question 3 is stated as the distance of the neo to its constrained optimum. An
+    optimum at the tropopause, where the ISA has a kink, is judged from both sides, also in #40
+    (`D-AH-20261221-1500-1`). 21 Dec 2026, AH (PR #124 accepted). Affects: ch. 1, 2.11.
 
 # Facts to re-check {-}
 | Fact | Status (checked 14 Dec 2026) | How to re-check |
