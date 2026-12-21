@@ -30,6 +30,8 @@ FRONT = {  # prototype: time factor -> fuel (kg), cost index (kg/min)
     1.015: (3240.180, 13.22),
 }
 
+REFERENCE = {0.975: 3385.525, 1.000: 3300.875, 1.030: 3256.580}  # prototype: fuel (kg)
+
 
 @pytest.fixture(scope="module")
 def knobs():
@@ -148,3 +150,19 @@ def test_front_prototype(problem, mix):
     assert front[1].mean_time_min == pytest.approx(90.813, abs=1e-3)
     slope = pareto.front_slopes(problem, mix, (1.0,))[1.0]
     assert front[1].cost_index_kg_per_min == pytest.approx(slope, rel=1e-2)  # gate of Run
+
+
+@pytest.mark.slow
+def test_reference_front(knobs, mix, settings):
+    """The fixed aircraft against the prototype; at the neo's time it is the engine-only optimum.
+
+    0.975 does not converge from the neo: it needs the hypercube starts.
+    """
+    front = pareto.reference_front(knobs, mix, settings, tuple(REFERENCE), REFERENCE_DIR)
+    for point, fuel_kg in zip(front, REFERENCE.values(), strict=True):
+        assert point.point.converged and point.point.kkt_residual <= 1e-6
+        assert point.point.weighted_trip_fuel_kg == pytest.approx(fuel_kg, rel=REL_FUEL)
+    fixed = [name for name in question3.Q3_VARIABLES if name not in pareto.OPERATION_VARIABLES]
+    for name in fixed:
+        assert len({point.point.design[name] for point in front}) == 1, name
+    assert front[1].point.design["mach_cruise"] == pytest.approx(0.78, abs=1e-3)

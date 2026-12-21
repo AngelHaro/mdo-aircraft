@@ -1,7 +1,7 @@
 """Fuel-time front of question 3 and the cost index of each point.
 
-Usage: ``python studies/q3_pareto/run.py [--out DIR] [--only {front,all}]``. Contract:
-``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front (#42)*. Inputs and file names:
+Usage: ``python studies/q3_pareto/run.py [--out DIR] [--only {front,reference,all}]``.
+Contract: ``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front (#42)*. Inputs and file names:
 ``study.yaml``. The optimisations do not depend on each other (each starts from the initial design),
 so they run in ``workers`` processes; the results are those of one process.
 """
@@ -30,6 +30,7 @@ from mdo.aircraft.question3_pareto import (
     front_slopes,
     mean_time_min,
     pareto_front,
+    reference_problem,
 )
 from mdo.common.provenance import config_hash, git_commit
 from mdo.core.problem import Problem
@@ -100,7 +101,22 @@ def _print_front(label: str, front: Sequence[FrontPoint]) -> None:
         )
 
 
-def plot_front(front: Sequence[FrontPoint], neo: Mapping[str, float], path: Path) -> None:
+def redesign_gain(
+    front: Sequence[FrontPoint], reference: Sequence[FrontPoint]
+) -> dict[float, float]:
+    """Fuel of the redesigned aircraft over the reference at the same time, minus 1, by factor."""
+    fuel_kg = {p.time_factor: p.point.weighted_trip_fuel_kg for p in reference}
+    return {
+        p.time_factor: p.point.weighted_trip_fuel_kg / fuel_kg[p.time_factor] - 1.0 for p in front
+    }
+
+
+def plot_front(
+    front: Sequence[FrontPoint],
+    reference: Sequence[FrontPoint],
+    neo: Mapping[str, float],
+    path: Path,
+) -> None:
     """Weighted trip fuel against mean block time, with the cost index of each point."""
     figure = Figure(figsize=(9.0, 6.0), layout="constrained")
     axes = figure.subplots()
@@ -121,6 +137,13 @@ def plot_front(front: Sequence[FrontPoint], neo: Mapping[str, float], path: Path
             fontsize=8,
             color="tab:blue",
         )
+    axes.plot(
+        [p.mean_time_min for p in reference],
+        [p.point.weighted_trip_fuel_kg for p in reference],
+        "s--",
+        color="tab:orange",
+        label="Neo with its engine re-optimised, flown at other speeds",
+    )
     axes.plot(neo["mean_time_min"], neo["weighted_trip_fuel_kg"], "k*", ms=12, label="Neo as built")
     axes.set(
         xlabel="Mean block time over the departures (min)",
@@ -138,7 +161,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     outputs = study["outputs"]
     parser = argparse.ArgumentParser(description="Fuel-time front of question 3")
     parser.add_argument("--out", type=Path, default=REPO_DIR / outputs["directory"])
-    parser.add_argument("--only", choices=("front", "all"), default="all")
+    parser.add_argument("--only", choices=("front", "reference", "all"), default="all")
     arguments = parser.parse_args(argv)
 
     reference_dir = REPO_DIR / study["reference_dir"]
@@ -168,21 +191,34 @@ def main(argv: Sequence[str] | None = None) -> None:
     problem = question3_problem(knobs, mix, settings, reference_dir=reference_dir)
 
     start = time.perf_counter()
+    front: tuple[FrontPoint, ...] = ()
+    reference: tuple[FrontPoint, ...] = ()
+    envelope: dict[float, dict[str, float]] | None = None
     workers = min(study["workers"], os.cpu_count() or 1)
     with ProcessPoolExecutor(workers) as executor:
-        n = len(SLOPE_FACTORS)
-        slope_tasks = executor.map(_slope_task, [problem] * n, [mix] * n, SLOPE_FACTORS)
-        front = solve_front(executor, problem, mix)
-        slopes = dict(zip(SLOPE_FACTORS, slope_tasks, strict=True))
-    _print_front("front", front)
-    envelope = envelope_tree(front, slopes)
-    for factor, check in envelope.items():
-        print(f"envelope {factor:.3f}: {check['relative_difference']:+.2e}", flush=True)
-    print(f"front: {time.perf_counter() - start:.1f} s", flush=True)
-    _write_json(
-        provenance | {"neo": neo, "front": front, "envelope": envelope}, out / outputs["front"]
-    )
-    plot_front(front, neo, out / outputs["front_figure"])
+        if arguments.only in ("front", "all"):
+            n = len(SLOPE_FACTORS)
+            slope_tasks = executor.map(_slope_task, [problem] * n, [mix] * n, SLOPE_FACTORS)
+            front = solve_front(executor, problem, mix)
+            slopes = dict(zip(SLOPE_FACTORS, slope_tasks, strict=True))
+            envelope = envelope_tree(front, slopes)
+            _print_front("front", front)
+            for factor, check in envelope.items():
+                print(f"envelope {factor:.3f}: {check['relative_difference']:+.2e}", flush=True)
+        if arguments.only in ("reference", "all"):
+            operated = reference_problem(knobs, mix, settings, reference_dir)
+            reference = solve_front(executor, operated, mix)
+            _print_front("reference", reference)
+    print(f"fronts: {time.perf_counter() - start:.1f} s", flush=True)
+    tree = {
+        "neo": neo,
+        "front": front or None,
+        "reference": reference or None,
+        "redesign_gain": redesign_gain(front, reference) if front and reference else None,
+        "envelope": envelope,
+    }
+    _write_json(provenance | tree, out / outputs["front"])
+    plot_front(front, reference, neo, out / outputs["front_figure"])
 
 
 if __name__ == "__main__":

@@ -11,18 +11,23 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from mdo.aircraft.mission_set import MissionMix
+from mdo.aircraft.model import ModelKnobs, RemodelSettings
 from mdo.aircraft.question3 import (
     _ALTITUDE,
     _MDA_MAX_ITER,
     _MDA_TOL,
+    ENGINE_VARIABLES,
     NEAR_TROPOPAUSE_M,
+    Q3_VARIABLES,
     Q3Point,
     _point,
     best_q3,
+    question3_problem,
     tropopause_optimum,
 )
 from mdo.common.atmosphere import H_TROPOPAUSE_M
@@ -43,6 +48,9 @@ SLOPE_FACTORS: tuple[float, ...] = (0.985, 1.000, 1.015)
 
 SLOPE_HALF_STEP: float = 5e-4
 """Half step, in time factor, of the central difference of that check."""
+
+OPERATION_VARIABLES: tuple[str, ...] = ("mach_cruise", _ALTITUDE)
+"""The variables an operator chooses on a given aircraft."""
 
 _TIME = "block_time_s"
 _TIME_ROW = f"{_TIME}:upper"
@@ -284,3 +292,78 @@ def front_slopes(
         step_min = mean_time_min(mix, 2.0 * half_step * _time_limit_s(problem))
         slopes[float(factor)] = drop_kg / step_min if converged else math.nan
     return slopes
+
+
+def engine_only_design(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> dict[str, float]:
+    """Return the design (SI) of the engine-only optimum at the neo's block time.
+
+    BPR and TOC thrust free on the A320 wing at M 0.78, FL350: the reference of the gains of
+    question 3 (``2.11-question3.md``, *What the gain is measured against*).
+
+    Raises
+    ------
+    ValueError
+        The optimisation does not converge.
+    MDANotConverged
+        The MDA fails at the neo.
+    """
+    problem = question3_problem(knobs, mix, settings, ENGINE_VARIABLES, reference_dir=reference_dir)
+    result = _optimum(problem)
+    if not result.converged:
+        raise ValueError(f"the engine-only optimum did not converge: {result.message}")
+    return dict(_point(result, problem).design)
+
+
+def reference_problem(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> Problem:
+    """Return question 3 on the engine-only optimum aircraft, only its cruise point free.
+
+    The aircraft of :func:`engine_only_design`, fixed; :data:`OPERATION_VARIABLES` are the design
+    variables. Raises as :func:`engine_only_design`.
+    """
+    design = engine_only_design(knobs, mix, settings, reference_dir)
+    fixed = {name: design[name] for name in Q3_VARIABLES if name not in OPERATION_VARIABLES}
+    return question3_problem(knobs, mix, settings, OPERATION_VARIABLES, fixed, reference_dir)
+
+
+def reference_front(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    factors: Sequence[float] = TIME_FACTORS,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> tuple[FrontPoint, ...]:
+    """Return the front of the reference aircraft flown at other speeds.
+
+    The engine-only optimum aircraft (A320 wing) with only cruise Mach and altitude free: its
+    distance to :func:`pareto_front` at each time is what the redesign gives.
+
+    Parameters
+    ----------
+    knobs, mix, settings, reference_dir
+        As :func:`~mdo.aircraft.question3.neo_limits`.
+    factors : Sequence[float]
+        Time factors, > 0.
+
+    Returns
+    -------
+    tuple[FrontPoint, ...]
+        In the order of ``factors``.
+
+    Raises
+    ------
+    ValueError
+        As :func:`with_time_factor`, or the engine-only optimum does not converge.
+    MDANotConverged
+        The MDA fails at the neo.
+    """
+    return pareto_front(reference_problem(knobs, mix, settings, reference_dir), mix, factors)
