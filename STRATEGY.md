@@ -108,7 +108,8 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 | #116 | step | Question 3 problem: Korn's law, anchored weights, mission set with the wing free | #39 | G5 | [plans/116-q3-problem.md](plans/116-q3-problem.md) | done |
 | #117 | step | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | [plans/117-q3-balance.md](plans/117-q3-balance.md) | done |
 | #118 | step | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | [plans/118-q3-margin.md](plans/118-q3-margin.md) | done |
-| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #118 | G5 | — | open |
+| #126 | step | Flap moment of each wing (Scholz), tropopause in `optimise_q3`, margin check run again | none | G5 | [plans/126-q3-flap-moment-tropopause.md](plans/126-q3-flap-moment-tropopause.md) | open |
+| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | open |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | — | open |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | — | open |
 
