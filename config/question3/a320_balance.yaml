@@ -1,0 +1,53 @@
+# Balance data of question 3 (step spec #117, 2.11-question3.md *Balance*). Outside
+# config/reference/ on purpose: the studies of questions 1 and 2 hash every YAML of that folder.
+# Units in the key suffix: _m metres, _kg kilograms, _pct percent, _nd dimensionless.
+# Lengths in m from the nose datum unless stated; "MAC" here is the certified reference chord.
+
+certified_cg:
+  source:
+    document: "Airbus, Getting to Grips with Weight and Balance"
+    read_on: 2026-12-21
+    locator: "p. 177, A320-200 take-off forward limits; p. 139, A320 example"
+    url: https://theairlinepilots.com/forumarchive/concepts-procedures/weight-and-balance-airbus.pdf
+  status: verified
+  reference_chord_m: 4.1935
+  lemac_station_m: 17.8015
+  forward_limit_pct: 17.0        # 63 000 to 72 000 kg, the landing weights
+  document_tolerance_pct: 0.5    # accepted CG deviation, p. 139
+
+aft_limit:
+  source:
+    document: "Airbus A320 AC, rev. May 01/23"
+    read_on: 2026-12-21
+    locator: "FIGURE-7-2-0-991-036-A01 sheet 3 (p. 372 of the PDF), A320neo WV078, CG 40 % at MRW 72 900 kg"
+    url: https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf
+  status: verified
+  aft_limit_pct: 40.0
+  aft_weight_kg: 72900
+
+engine_position:
+  # Engine CG station from the nose: 11.14 m (inlet lip) + 0.67 (nose cowl) + 1.352 (fan case to the
+  # HPC case flange) + 0.320 (that flange, station 5080 mm, to the CG, station 5400 mm) = 13.482 m.
+  source:
+    document: "Airbus A320 AC, rev. May 01/23; FAA TCDS E00089EN rev. 1 (LEAP-1A26 centre of gravity)"
+    read_on: 2026-12-21
+    locator: "AC FIGURE-2-2-0-991-009-A01, -2-12-0-991-054-A01, -2-12-0-991-055-A01 (pp. 46, 138, 139); TCDS p. 3"
+  status: verified
+  inlet_to_nose_m: 11.14
+  nose_cowl_length_m: 0.67
+  fan_module_length_m: 1.352
+  hpc_flange_to_cg_m: 0.320
+  nose_gear_to_nose_m: 5.07
+  wheelbase_m: 12.64
+  # Balance datum ahead of the nose: the main gear is at 17.71 m from the nose and at
+  # x_cg + 12.64 (1 - f), f the share of weight on the main gear; seven weight variants of AC 7-2-0
+  # and 7-3-0 give 2.527-2.561 m (design session of #39), so 2.53 m.
+  nose_station_m: 2.53
+
+estimates:
+  source: {document: "design session of #39", read_on: 2026-12-21, locator: "2.11-question3.md, Open"}
+  status: estimate
+  zero_lift_moment_flaps_nd: -0.35   # landing flaps; -0.2 and -0.5 give the same optimum
+  wing_cg_chord_nd: 0.40             # wing-structure CG, fraction of the MAC
+  tail_efficiency_nd: 0.9            # Scholz ch. 11 eq. 11.6
+  tail_height_m: 0.0                 # tail plane over the wing plane

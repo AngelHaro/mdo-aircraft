@@ -1,0 +1,233 @@
+"""Balance of question 3 against step spec #117 *Validation*.
+
+Oracles: Polhamus' formula at its unswept incompressible limit, the elliptic downwash 2a/(pi A),
+the neutral point written out by hand, and the prototype values of the design session of #39
+(``2.11-question3.md``, *Balance*).
+"""
+
+import dataclasses
+import math
+from pathlib import Path
+
+import pytest
+
+from mdo.aircraft import balance, question3
+from mdo.aircraft.calibration import load_knobs
+from mdo.aircraft.geometry import wing
+from mdo.aircraft.mission_set import load_mission_mix
+
+REPO_DIR = Path(__file__).resolve().parents[2]
+CONFIG_DIR = REPO_DIR / "config"
+REFERENCE_DIR = CONFIG_DIR / "reference"
+BALANCE_PATH = REPO_DIR / balance.BALANCE_FILE
+SM_TOL = 0.005  # 0.5 % MAC, the rows' tolerance
+
+
+@pytest.fixture(scope="module")
+def knobs():
+    calibration = CONFIG_DIR / "calibration"
+    return load_knobs(calibration / "ceo.yaml", neo_path=calibration / "neo.yaml")
+
+
+@pytest.fixture(scope="module")
+def mix():
+    return load_mission_mix(REFERENCE_DIR)
+
+
+@pytest.fixture(scope="module")
+def settings(knobs):
+    return question3.default_settings(knobs, REFERENCE_DIR)
+
+
+@pytest.fixture(scope="module")
+def neo_values(knobs, mix, settings):
+    """Wing weight, propulsion weight and landing C_L,max of the neo of question 3."""
+    values = question3._mission_set(knobs, mix, settings, REFERENCE_DIR).compute(
+        question3._neo_design(REFERENCE_DIR)
+    )
+    return {
+        "neo_wing_weight_kg": float(values["wing_weight_kg"]),
+        "neo_propulsion_weight_kg": float(values["propulsion_weight_kg"]),
+        "neo_cl_max_landing": float(values["cl_max_landing"]),
+    }
+
+
+@pytest.fixture(scope="module")
+def ref(neo_values):
+    return balance.BalanceReference.from_reference(BALANCE_PATH, REFERENCE_DIR, **neo_values)
+
+
+def _weights(ref):
+    return ref.neo_wing_weight_kg, ref.neo_propulsion_weight_kg
+
+
+def _changes(ref, design, wing_kg, prop_kg, shift_m=0.0):
+    """Return the static margin changes (low, cruise) of a design against the neo."""
+    return [
+        balance.static_margin(ref, design, wing_kg, prop_kg, mach, shift_m)
+        - balance.static_margin(ref, ref.neo_wing, *_weights(ref), mach)
+        for mach in balance.STABILITY_MACHS
+    ]
+
+
+def test_lift_slopes(ref):
+    """A320 wing and tail by Polhamus; the unswept incompressible limit 2 pi A/(2 + sqrt(A^2+4))."""
+    a320, tail = ref.neo_wing, ref.tail
+    expected = {0.2: (4.8598, 4.0680), 0.78: (6.3707, 4.9822)}
+    for mach, (wing_slope, tail_slope) in expected.items():
+        got_wing = balance.lift_slope_polhamus(a320.aspect_ratio, a320.sweep_c2_rad, mach)
+        got_tail = balance.lift_slope_polhamus(tail.aspect_ratio, tail.sweep_c2_rad, mach)
+        assert got_wing == pytest.approx(wing_slope, abs=1e-3)
+        assert got_tail == pytest.approx(tail_slope, abs=1e-3)
+    for aspect in (1.0, 5.0, 9.4, 20.0):
+        limit = 2.0 * math.pi * aspect / (2.0 + math.sqrt(aspect**2 + 4.0))
+        assert balance.lift_slope_polhamus(aspect, 0.0, 0.0) == pytest.approx(limit, rel=1e-12)
+    # Compressibility and sweep move the slope the known way.
+    assert balance.lift_slope_polhamus(9.4, 0.0, 0.5) > balance.lift_slope_polhamus(9.4, 0.0, 0.0)
+    assert balance.lift_slope_polhamus(9.4, 0.4, 0.0) < balance.lift_slope_polhamus(9.4, 0.0, 0.0)
+
+
+def test_downwash(ref):
+    """DATCOM de/da of the A320 wing; within 10 % of the elliptic 2a/(pi A)."""
+    a320 = ref.neo_wing
+    for mach, expected in zip(balance.STABILITY_MACHS, (0.3430, 0.4496), strict=True):
+        got = balance.downwash_gradient(a320, ref.tail.arm_m, ref.tail_height_m, mach)
+        slope = balance.lift_slope_polhamus(a320.aspect_ratio, a320.sweep_c2_rad, mach)
+        elliptic = 2.0 * slope / (math.pi * a320.aspect_ratio)
+        print(f"\nM {mach}: de/da {got}, elliptic {elliptic}")
+        assert got == pytest.approx(expected, abs=1e-3)
+        assert got == pytest.approx(elliptic, rel=0.10)
+    # A longer arm and a higher tail see less downwash.
+    base = balance.downwash_gradient(a320, ref.tail.arm_m, 0.0, 0.2)
+    assert balance.downwash_gradient(a320, ref.tail.arm_m + 2.0, 0.0, 0.2) < base
+    assert balance.downwash_gradient(a320, ref.tail.arm_m, 2.0, 0.2) < base
+
+
+def test_neo_is_the_reference(ref):
+    """At the neo the static margin changes are 0 and the tail load ratio is 1."""
+    assert _changes(ref, ref.neo_wing, *_weights(ref)) == [0.0, 0.0]
+    ratio = balance.tail_load_ratio(ref, ref.neo_wing, *_weights(ref), ref.neo_cl_max_landing)
+    assert ratio == 1.0
+    assert ref.engine_arm_m == pytest.approx(-2.84, abs=0.005)
+    assert ref.neo_wing.mac_m == pytest.approx(4.0415, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("area_m2", "aspect_ratio", "low", "cruise", "load"),
+    [(134.6, 8.644, -0.0550, -0.0459, 0.170), (110.0, 10.5, 0.0799, 0.0677, -0.165)],
+)
+def test_area_trend(ref, area_m2, aspect_ratio, low, cruise, load):
+    """Prototype values at the neo weights; the larger wing breaks all three rows."""
+    a320 = ref.neo_wing
+    design = wing(area_m2, aspect_ratio, a320.sweep_c4_rad, a320.thickness_mean, ref.identity)
+    changes = _changes(ref, design, *_weights(ref))
+    ratio = balance.tail_load_ratio(ref, design, *_weights(ref), ref.neo_cl_max_landing)
+    print(f"\nS {area_m2}: changes {changes}, tail load {ratio - 1.0:+.4f}")
+    assert changes == pytest.approx([low, cruise], abs=1e-3)
+    assert ratio - 1.0 == pytest.approx(load, abs=1e-3)
+    # Negative control: the 134.6 m2 wing violates the two margin rows and the trim row.
+    tolerance = balance.forward_tolerance(ref, ref.neo_cl_max_landing)
+    broken = [change < -SM_TOL for change in changes] + [ratio > 1.0 + tolerance]
+    assert broken == ([True] * 3 if area_m2 > a320.area_m2 else [False] * 3)
+
+
+def test_hand_neutral_point(ref):
+    """N0 = k (l_h - d)/(a_w + k) + d and the aft CG written out, 1e-9 relative."""
+    a320, tail = ref.neo_wing, ref.tail
+    wing_kg, prop_kg = 7000.0, 6500.0
+    for mach in balance.STABILITY_MACHS:
+        for shift_m in (0.0, 0.1):
+            arm_m = 13.53 - shift_m
+            a_w = balance.lift_slope_polhamus(a320.aspect_ratio, a320.sweep_c2_rad, mach)
+            a_h = balance.lift_slope_polhamus(tail.aspect_ratio, tail.sweep_c2_rad, mach)
+            downwash = balance.downwash_gradient(a320, arm_m, 0.0, mach)
+            k = a_h * (1.0 - downwash) * 0.9 * 31.0 / 122.4
+            neutral_m = k * arm_m / (a_w + k) + shift_m
+            aft_m = (
+                (0.40 - 0.25) * 4.1935
+                + (
+                    (wing_kg - ref.neo_wing_weight_kg) * (0.40 - 0.25) * a320.mac_m
+                    + (prop_kg - ref.neo_propulsion_weight_kg) * (-2.837875)
+                )
+                / 72900.0
+                + shift_m * (wing_kg + prop_kg) / 72900.0
+            )
+            got = balance.static_margin(ref, a320, wing_kg, prop_kg, mach, shift_m)
+            assert got == pytest.approx((neutral_m - aft_m) / a320.mac_m, rel=1e-9)
+
+
+def test_forward_tolerance(ref, settings):
+    """0.5 % MAC of forward CG on the neo's tail load: 0.0196 (C_L,max 2.6772 x 1.088646)."""
+    hand = balance.forward_tolerance(ref, 2.6772 * 1.088646)
+    model = balance.forward_tolerance(ref, ref.neo_cl_max_landing)
+    print(f"\nforward tolerance: hand C_L,max {hand}, model {model}")
+    assert hand == pytest.approx(0.0196, abs=1e-4)
+    assert model == pytest.approx(0.0196, abs=1e-4)
+    assert ref.neo_cl_max_landing == pytest.approx(2.6772 * settings.k_cl_max_landing, rel=1e-4)
+    # Equal to the change of the neo's tail load, written out, when its forward CG moves
+    # 0.5 % of c_ref forward (17 % -> 16.5 %).
+    cl = ref.neo_cl_max_landing / 1.23**2
+    mac_m = ref.neo_wing.mac_m
+
+    def load(forward):
+        return 0.35 * mac_m + cl * (0.25 - forward) * 4.1935
+
+    assert load(0.165) / load(0.17) - 1.0 == pytest.approx(model, rel=1e-12)
+    # A design whose tail load grows by the tolerance sits exactly on the row's limit: the
+    # landing C_L,max that adds it.
+    bigger = ref.neo_cl_max_landing * (1.0 + model * load(0.17) / (cl * 0.08 * 4.1935))
+    ratio = balance.tail_load_ratio(ref, ref.neo_wing, *_weights(ref), bigger)
+    assert ratio == pytest.approx(1.0 + model, rel=1e-12)
+    moved = dataclasses.replace(ref, forward_limit=0.165)
+    assert balance.forward_tolerance(moved, ref.neo_cl_max_landing) != model
+
+
+def _edited(tmp_path, old, new):
+    text = BALANCE_PATH.read_text(encoding="utf-8")
+    assert old in text, old
+    path = tmp_path / "a320_balance.yaml"
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "match"),
+    [
+        ("  wheelbase_m: 12.64\n", "", "missing key"),
+        ("reference_chord_m: 4.1935", "reference_chord_m: 0.0", "reference_chord_m"),
+        ("inlet_to_nose_m: 11.14", "inlet_to_nose_m: -11.14", "inlet_to_nose_m"),
+        ("aft_weight_kg: 72900", "aft_weight_kg: 0", "aft_weight_kg"),
+        ("aft_limit_pct: 40.0", "aft_limit_pct: 100.0", "aft_limit"),
+        ("forward_limit_pct: 17.0", "forward_limit_pct: 0.0", "forward_limit"),
+        ("  status: estimate\n", "  status: to_check\n", "status"),
+    ],
+)
+def test_bad_data_raises(tmp_path, neo_values, old, new, match):
+    path = _edited(tmp_path, old, new)
+    with pytest.raises(ValueError, match=match):
+        balance.BalanceReference.from_reference(path, REFERENCE_DIR, **neo_values)
+
+
+def test_bad_arguments_raise(ref, neo_values):
+    for name in neo_values:
+        for bad in (0.0, -1.0, math.nan):
+            with pytest.raises(ValueError, match=name):
+                balance.BalanceReference.from_reference(
+                    BALANCE_PATH, REFERENCE_DIR, **{**neo_values, name: bad}
+                )
+    a320 = ref.neo_wing
+    wing_kg, prop_kg = _weights(ref)
+    for mach in (-0.1, 1.0, math.nan):
+        with pytest.raises(ValueError, match="mach"):
+            balance.static_margin(ref, a320, wing_kg, prop_kg, mach)
+    for bad in (0.0, -5.0, math.inf):
+        with pytest.raises(ValueError, match="wing_weight_kg"):
+            balance.static_margin(ref, a320, bad, prop_kg, 0.2)
+        with pytest.raises(ValueError, match="propulsion_weight_kg"):
+            balance.tail_load_ratio(ref, a320, wing_kg, bad, 2.9)
+        with pytest.raises(ValueError, match="cl_max_landing"):
+            balance.tail_load_ratio(ref, a320, wing_kg, prop_kg, bad)
+        with pytest.raises(ValueError, match="cl_max_landing_neo"):
+            balance.forward_tolerance(ref, bad)
+    with pytest.raises(ValueError, match="wing_shift_m"):
+        balance.static_margin(ref, a320, wing_kg, prop_kg, 0.2, math.nan)
