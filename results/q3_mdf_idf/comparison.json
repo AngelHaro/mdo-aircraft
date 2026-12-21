@@ -1,0 +1,3252 @@
+{
+ "aircraft": {
+  "idf": {
+   "architecture": "idf",
+   "converged": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "design": {
+    "altitude_cruise_m": 10739.916357861137,
+    "aspect_ratio": 9.403333216625622,
+    "bpr": 11.033040782423392,
+    "mach_cruise": 0.7808345243183522,
+    "sweep_c4_rad": 0.4505727301206127,
+    "thickness_mean": 0.10900000000000001,
+    "thrust_toc_n": 21817.916807663,
+    "wing_area_m2": 123.73188030206434
+   },
+   "evaluations": [
+    {
+     "AeroDiscipline": 494,
+     "GeometryDiscipline": 494,
+     "MissionDiscipline": 494,
+     "PerformanceDiscipline": 494,
+     "PropulsionDiscipline": 494,
+     "SpeedsDiscipline": 494,
+     "WeightsDiscipline": 494
+    },
+    {
+     "AeroDiscipline": 608,
+     "GeometryDiscipline": 608,
+     "MissionDiscipline": 608,
+     "PerformanceDiscipline": 608,
+     "PropulsionDiscipline": 608,
+     "SpeedsDiscipline": 608,
+     "WeightsDiscipline": 608
+    },
+    {
+     "AeroDiscipline": 647,
+     "GeometryDiscipline": 647,
+     "MissionDiscipline": 647,
+     "PerformanceDiscipline": 647,
+     "PropulsionDiscipline": 647,
+     "SpeedsDiscipline": 647,
+     "WeightsDiscipline": 647
+    },
+    {
+     "AeroDiscipline": 570,
+     "GeometryDiscipline": 570,
+     "MissionDiscipline": 570,
+     "PerformanceDiscipline": 570,
+     "PropulsionDiscipline": 570,
+     "SpeedsDiscipline": 570,
+     "WeightsDiscipline": 570
+    },
+    {
+     "AeroDiscipline": 570,
+     "GeometryDiscipline": 570,
+     "MissionDiscipline": 570,
+     "PerformanceDiscipline": 570,
+     "PropulsionDiscipline": 570,
+     "SpeedsDiscipline": 570,
+     "WeightsDiscipline": 570
+    },
+    {
+     "AeroDiscipline": 646,
+     "GeometryDiscipline": 646,
+     "MissionDiscipline": 646,
+     "PerformanceDiscipline": 646,
+     "PropulsionDiscipline": 646,
+     "SpeedsDiscipline": 646,
+     "WeightsDiscipline": 646
+    },
+    {
+     "AeroDiscipline": 608,
+     "GeometryDiscipline": 608,
+     "MissionDiscipline": 608,
+     "PerformanceDiscipline": 608,
+     "PropulsionDiscipline": 608,
+     "SpeedsDiscipline": 608,
+     "WeightsDiscipline": 608
+    },
+    {
+     "AeroDiscipline": 647,
+     "GeometryDiscipline": 647,
+     "MissionDiscipline": 647,
+     "PerformanceDiscipline": 647,
+     "PropulsionDiscipline": 647,
+     "SpeedsDiscipline": 647,
+     "WeightsDiscipline": 647
+    },
+    {
+     "AeroDiscipline": 608,
+     "GeometryDiscipline": 608,
+     "MissionDiscipline": 608,
+     "PerformanceDiscipline": 608,
+     "PropulsionDiscipline": 608,
+     "SpeedsDiscipline": 608,
+     "WeightsDiscipline": 608
+    },
+    {
+     "AeroDiscipline": 570,
+     "GeometryDiscipline": 570,
+     "MissionDiscipline": 570,
+     "PerformanceDiscipline": 570,
+     "PropulsionDiscipline": 570,
+     "SpeedsDiscipline": 570,
+     "WeightsDiscipline": 570
+    }
+   ],
+   "kkt_residual": [
+    5.8345405208604095e-09,
+    2.5906589772722866e-08,
+    2.254974643817187e-08,
+    7.97993003273656e-09,
+    1.0689561751389687e-08,
+    1.7313510583538694e-08,
+    5.8791980103722885e-09,
+    5.0071374668031465e-09,
+    5.683724220439945e-09,
+    2.2565063637070004e-09
+   ],
+   "mda_iterations": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "median": {
+    "calls": 4256.0,
+    "evaluations": {
+     "AeroDiscipline": 608.0,
+     "GeometryDiscipline": 608.0,
+     "MissionDiscipline": 608.0,
+     "PerformanceDiscipline": 608.0,
+     "PropulsionDiscipline": 608.0,
+     "SpeedsDiscipline": 608.0,
+     "WeightsDiscipline": 608.0
+    },
+    "mda_iterations": 0.0,
+    "wall_time_s": 1.0135534000291955
+   },
+   "objective": [
+    6778.156049636957,
+    6778.156049605888,
+    6778.156049582591,
+    6778.156049644043,
+    6778.156049634708,
+    6778.156049604593,
+    6778.156049642341,
+    6778.156049639569,
+    6778.156049635654,
+    6778.156049590172
+   ],
+   "wall_time_s": [
+    0.8749964000307955,
+    1.0653681000112556,
+    1.1160267000086606,
+    1.020428300020285,
+    0.950582499965094,
+    1.1155775000224821,
+    1.0378182000131346,
+    1.0065561999799684,
+    1.006678500038106,
+    0.9578985999687575
+   ]
+  },
+  "mdf_gauss_seidel": {
+   "architecture": "mdf_gauss_seidel",
+   "converged": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "design": {
+    "altitude_cruise_m": 10739.91795285002,
+    "aspect_ratio": 9.403333757514481,
+    "bpr": 11.033036808816515,
+    "mach_cruise": 0.7808345428565893,
+    "sweep_c4_rad": 0.4505726503439994,
+    "thickness_mean": 0.10900000000000001,
+    "thrust_toc_n": 21817.91968588652,
+    "wing_area_m2": 123.73187318489241
+   },
+   "evaluations": [
+    {
+     "AeroDiscipline": 594,
+     "GeometryDiscipline": 99,
+     "MissionDiscipline": 594,
+     "PerformanceDiscipline": 99,
+     "PropulsionDiscipline": 594,
+     "SpeedsDiscipline": 594,
+     "WeightsDiscipline": 594
+    },
+    {
+     "AeroDiscipline": 756,
+     "GeometryDiscipline": 126,
+     "MissionDiscipline": 756,
+     "PerformanceDiscipline": 126,
+     "PropulsionDiscipline": 756,
+     "SpeedsDiscipline": 756,
+     "WeightsDiscipline": 756
+    },
+    {
+     "AeroDiscipline": 747,
+     "GeometryDiscipline": 126,
+     "MissionDiscipline": 747,
+     "PerformanceDiscipline": 126,
+     "PropulsionDiscipline": 747,
+     "SpeedsDiscipline": 747,
+     "WeightsDiscipline": 747
+    },
+    {
+     "AeroDiscipline": 648,
+     "GeometryDiscipline": 108,
+     "MissionDiscipline": 648,
+     "PerformanceDiscipline": 108,
+     "PropulsionDiscipline": 648,
+     "SpeedsDiscipline": 648,
+     "WeightsDiscipline": 648
+    },
+    {
+     "AeroDiscipline": 639,
+     "GeometryDiscipline": 108,
+     "MissionDiscipline": 639,
+     "PerformanceDiscipline": 108,
+     "PropulsionDiscipline": 639,
+     "SpeedsDiscipline": 639,
+     "WeightsDiscipline": 639
+    },
+    {
+     "AeroDiscipline": 648,
+     "GeometryDiscipline": 108,
+     "MissionDiscipline": 648,
+     "PerformanceDiscipline": 108,
+     "PropulsionDiscipline": 648,
+     "SpeedsDiscipline": 648,
+     "WeightsDiscipline": 648
+    },
+    {
+     "AeroDiscipline": 762,
+     "GeometryDiscipline": 127,
+     "MissionDiscipline": 762,
+     "PerformanceDiscipline": 127,
+     "PropulsionDiscipline": 762,
+     "SpeedsDiscipline": 762,
+     "WeightsDiscipline": 762
+    },
+    {
+     "AeroDiscipline": 810,
+     "GeometryDiscipline": 135,
+     "MissionDiscipline": 810,
+     "PerformanceDiscipline": 135,
+     "PropulsionDiscipline": 810,
+     "SpeedsDiscipline": 810,
+     "WeightsDiscipline": 810
+    },
+    {
+     "AeroDiscipline": 765,
+     "GeometryDiscipline": 126,
+     "MissionDiscipline": 765,
+     "PerformanceDiscipline": 126,
+     "PropulsionDiscipline": 765,
+     "SpeedsDiscipline": 765,
+     "WeightsDiscipline": 765
+    },
+    {
+     "AeroDiscipline": 693,
+     "GeometryDiscipline": 117,
+     "MissionDiscipline": 693,
+     "PerformanceDiscipline": 117,
+     "PropulsionDiscipline": 693,
+     "SpeedsDiscipline": 693,
+     "WeightsDiscipline": 693
+    }
+   ],
+   "kkt_residual": [
+    5.974494290093835e-08,
+    1.1937948964004658e-08,
+    1.441274146210536e-08,
+    1.2028499485946392e-08,
+    4.885416758984573e-08,
+    8.54209854413146e-09,
+    3.4578206973938375e-08,
+    6.976105072081795e-09,
+    7.786353492088977e-09,
+    1.735201408427367e-08
+   ],
+   "mda_iterations": [
+    594,
+    756,
+    747,
+    648,
+    639,
+    648,
+    762,
+    810,
+    765,
+    693
+   ],
+   "median": {
+    "calls": 3843.0,
+    "evaluations": {
+     "AeroDiscipline": 720.0,
+     "GeometryDiscipline": 121.5,
+     "MissionDiscipline": 720.0,
+     "PerformanceDiscipline": 121.5,
+     "PropulsionDiscipline": 720.0,
+     "SpeedsDiscipline": 720.0,
+     "WeightsDiscipline": 720.0
+    },
+    "mda_iterations": 720.0,
+    "wall_time_s": 1.0037048999511171
+   },
+   "objective": [
+    6778.15604869157,
+    6778.156048702753,
+    6778.1560487018505,
+    6778.156048699326,
+    6778.1560486895905,
+    6778.156048702986,
+    6778.15604868839,
+    6778.1560487029055,
+    6778.156048702491,
+    6778.156048703051
+   ],
+   "wall_time_s": [
+    0.7613524000043981,
+    0.9460788000142202,
+    0.9976549999555573,
+    0.9042652000207454,
+    0.9769101999700069,
+    1.009754799946677,
+    1.0220754000474699,
+    1.0621618999866769,
+    1.032786900002975,
+    1.1606698000105098
+   ]
+  },
+  "mdf_newton": {
+   "architecture": "mdf_newton",
+   "converged": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "design": {
+    "altitude_cruise_m": 10739.918055012864,
+    "aspect_ratio": 9.403333646250092,
+    "bpr": 11.033036518490256,
+    "mach_cruise": 0.7808345440439999,
+    "sweep_c4_rad": 0.4505726748005726,
+    "thickness_mean": 0.10900000000000001,
+    "thrust_toc_n": 21817.919865970856,
+    "wing_area_m2": 123.73187464894205
+   },
+   "evaluations": [
+    {
+     "AeroDiscipline": 1188,
+     "GeometryDiscipline": 99,
+     "MissionDiscipline": 2376,
+     "PerformanceDiscipline": 99,
+     "PropulsionDiscipline": 792,
+     "SpeedsDiscipline": 2376,
+     "WeightsDiscipline": 1584
+    },
+    {
+     "AeroDiscipline": 1512,
+     "GeometryDiscipline": 126,
+     "MissionDiscipline": 3024,
+     "PerformanceDiscipline": 126,
+     "PropulsionDiscipline": 1008,
+     "SpeedsDiscipline": 3024,
+     "WeightsDiscipline": 2016
+    },
+    {
+     "AeroDiscipline": 1539,
+     "GeometryDiscipline": 126,
+     "MissionDiscipline": 3078,
+     "PerformanceDiscipline": 126,
+     "PropulsionDiscipline": 1026,
+     "SpeedsDiscipline": 3078,
+     "WeightsDiscipline": 2052
+    },
+    {
+     "AeroDiscipline": 1296,
+     "GeometryDiscipline": 108,
+     "MissionDiscipline": 2592,
+     "PerformanceDiscipline": 108,
+     "PropulsionDiscipline": 864,
+     "SpeedsDiscipline": 2592,
+     "WeightsDiscipline": 1728
+    },
+    {
+     "AeroDiscipline": 1296,
+     "GeometryDiscipline": 108,
+     "MissionDiscipline": 2592,
+     "PerformanceDiscipline": 108,
+     "PropulsionDiscipline": 864,
+     "SpeedsDiscipline": 2592,
+     "WeightsDiscipline": 1728
+    },
+    {
+     "AeroDiscipline": 1296,
+     "GeometryDiscipline": 108,
+     "MissionDiscipline": 2592,
+     "PerformanceDiscipline": 108,
+     "PropulsionDiscipline": 864,
+     "SpeedsDiscipline": 2592,
+     "WeightsDiscipline": 1728
+    },
+    {
+     "AeroDiscipline": 1524,
+     "GeometryDiscipline": 127,
+     "MissionDiscipline": 3048,
+     "PerformanceDiscipline": 127,
+     "PropulsionDiscipline": 1016,
+     "SpeedsDiscipline": 3048,
+     "WeightsDiscipline": 2032
+    },
+    {
+     "AeroDiscipline": 1620,
+     "GeometryDiscipline": 135,
+     "MissionDiscipline": 3240,
+     "PerformanceDiscipline": 135,
+     "PropulsionDiscipline": 1080,
+     "SpeedsDiscipline": 3240,
+     "WeightsDiscipline": 2160
+    },
+    {
+     "AeroDiscipline": 1512,
+     "GeometryDiscipline": 126,
+     "MissionDiscipline": 3024,
+     "PerformanceDiscipline": 126,
+     "PropulsionDiscipline": 1008,
+     "SpeedsDiscipline": 3024,
+     "WeightsDiscipline": 2016
+    },
+    {
+     "AeroDiscipline": 1404,
+     "GeometryDiscipline": 117,
+     "MissionDiscipline": 2808,
+     "PerformanceDiscipline": 117,
+     "PropulsionDiscipline": 936,
+     "SpeedsDiscipline": 2808,
+     "WeightsDiscipline": 1872
+    }
+   ],
+   "kkt_residual": [
+    5.762322703370404e-08,
+    2.2216589385878893e-08,
+    2.0850718559714543e-08,
+    2.4875118556991205e-08,
+    1.9115005406647456e-08,
+    4.504929167550853e-09,
+    4.450942814359163e-08,
+    1.6391699178552877e-09,
+    1.0249196796818794e-08,
+    1.1668129774877745e-08
+   ],
+   "mda_iterations": [
+    396,
+    504,
+    513,
+    432,
+    432,
+    432,
+    508,
+    540,
+    504,
+    468
+   ],
+   "median": {
+    "calls": 10449.0,
+    "evaluations": {
+     "AeroDiscipline": 1458.0,
+     "GeometryDiscipline": 121.5,
+     "MissionDiscipline": 2916.0,
+     "PerformanceDiscipline": 121.5,
+     "PropulsionDiscipline": 972.0,
+     "SpeedsDiscipline": 2916.0,
+     "WeightsDiscipline": 1944.0
+    },
+    "mda_iterations": 486.0,
+    "wall_time_s": 2.6606074999726843
+   },
+   "objective": [
+    6778.156049614496,
+    6778.1560496263555,
+    6778.156049625017,
+    6778.156049623583,
+    6778.156049611585,
+    6778.156049626305,
+    6778.156049613099,
+    6778.156049626283,
+    6778.156049625912,
+    6778.156049626174
+   ],
+   "wall_time_s": [
+    1.964591099997051,
+    2.7872490999870934,
+    2.643252299982123,
+    2.299290099996142,
+    2.4852897000382654,
+    2.61644349998096,
+    3.0166316999820992,
+    2.979396899987478,
+    2.9698425999959,
+    2.6779626999632455
+   ]
+  }
+ },
+ "commit": "09e9acf10b32e804371b4ee32a3a40bb86ac27f5",
+ "config_hash": "2d21caa2f1ab72e621b53e2f7a837f4c6a6ee65ed74a3ce6054ea20b9295445b",
+ "gate": "met",
+ "mda_iterations_at_neo": {
+  "gauss_seidel": 6,
+  "newton": 4
+ },
+ "pair": {
+  "0.0": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.2500000000010075
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     }
+    ],
+    "kkt_residual": [
+     2.220446049250313e-12,
+     2.220446049250313e-12,
+     5.551337167730708e-12,
+     2.7755575615628914e-12,
+     8.882006241606177e-12,
+     1.1104450692300816e-12,
+     1.1104450692300816e-12,
+     1.110245229085649e-11,
+     3.885780586188048e-12,
+     3.3306690738754696e-12
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 84.0,
+     "evaluations": {
+      "objective": 28.0,
+      "pair_1": 28.0,
+      "pair_2": 28.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.0016291999781969935
+    },
+    "objective": [
+     1.2150000000000005,
+     1.2149999999995413,
+     1.2149999999985261,
+     1.215000000001045,
+     1.2149999999994998,
+     1.2149999999994947,
+     1.215000000001349,
+     1.2150000000000007,
+     1.2150000000000005,
+     1.2149999999994328
+    ],
+    "wall_time_s": [
+     0.0020746999653056264,
+     0.0016144000110216439,
+     0.001666500000283122,
+     0.0016200999962165952,
+     0.0015956999850459397,
+     0.0016382999601773918,
+     0.0015890999929979444,
+     0.0021850000484846532,
+     0.001988500007428229,
+     0.0015978000010363758
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.24999999999991118
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     7.771561172376096e-12,
+     3.3306690738754696e-12,
+     3.3306690738754696e-12,
+     3.3306690738754696e-12,
+     5.551115123125783e-12,
+     1.1102230246251565e-12,
+     7.771561172376096e-12,
+     5.551115123125783e-12,
+     7.771561172376096e-12,
+     1.1102230246251565e-12
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.001493050018325448
+    },
+    "objective": [
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215
+    ],
+    "wall_time_s": [
+     0.0031385000329464674,
+     0.003240099991671741,
+     0.0024855000083334744,
+     0.0019496000022627413,
+     0.0015050999936647713,
+     0.0014810000429861248,
+     0.0014390000142157078,
+     0.0009864000021480024,
+     0.0009203000226989388,
+     0.0009663000237196684
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.24999999999991118
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     7.771561172376096e-12,
+     3.3306690738754696e-12,
+     3.3306690738754696e-12,
+     3.3306690738754696e-12,
+     5.551115123125783e-12,
+     1.1102230246251565e-12,
+     7.771561172376096e-12,
+     5.551115123125783e-12,
+     7.771561172376096e-12,
+     1.1102230246251565e-12
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.002041449974058196
+    },
+    "objective": [
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215,
+     1.215
+    ],
+    "wall_time_s": [
+     0.0021105000050738454,
+     0.0021591000258922577,
+     0.0020167999900877476,
+     0.001989700016565621,
+     0.0020046000136062503,
+     0.0019868999952450395,
+     0.002046799985691905,
+     0.0020597000257112086,
+     0.002036099962424487,
+     0.0021754999761469662
+    ]
+   }
+  },
+  "0.1": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.2085824832918598
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 29,
+      "pair_1": 29,
+      "pair_2": 29
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     }
+    ],
+    "kkt_residual": [
+     1.1732836924238654e-12,
+     3.7281289166912757e-13,
+     3.7281289166912757e-13,
+     1.7963408538435033e-13,
+     6.062261803663205e-12,
+     1.7257306694773433e-12,
+     7.880585073394286e-12,
+     1.5696510289320287e-06,
+     2.9409807922320397e-12,
+     1.836530927334934e-12
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 84.0,
+     "evaluations": {
+      "objective": 28.0,
+      "pair_1": 28.0,
+      "pair_2": 28.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.002738399984082207
+    },
+    "objective": [
+     1.3232500879352815,
+     1.3232500879341877,
+     1.323250087935281,
+     1.3232500879363425,
+     1.3232500879348694,
+     1.3232500879348692,
+     1.323250087936848,
+     1.3232500879356444,
+     1.3232500879352806,
+     1.3232500879347677
+    ],
+    "wall_time_s": [
+     0.003459300030954182,
+     0.002695099974516779,
+     0.003476999991107732,
+     0.002673999988473952,
+     0.0027272000443190336,
+     0.0027289999998174608,
+     0.0027477999683469534,
+     0.0029006999684497714,
+     0.0033607000368647277,
+     0.0027102999738417566
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.2085824832894161
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 39,
+      "pair_2": 39
+     },
+     {
+      "objective": 7,
+      "pair_1": 41,
+      "pair_2": 41
+     },
+     {
+      "objective": 7,
+      "pair_1": 39,
+      "pair_2": 39
+     },
+     {
+      "objective": 7,
+      "pair_1": 41,
+      "pair_2": 41
+     },
+     {
+      "objective": 7,
+      "pair_1": 42,
+      "pair_2": 42
+     },
+     {
+      "objective": 7,
+      "pair_1": 41,
+      "pair_2": 41
+     },
+     {
+      "objective": 7,
+      "pair_1": 41,
+      "pair_2": 41
+     },
+     {
+      "objective": 7,
+      "pair_1": 42,
+      "pair_2": 42
+     },
+     {
+      "objective": 7,
+      "pair_1": 39,
+      "pair_2": 39
+     },
+     {
+      "objective": 7,
+      "pair_1": 42,
+      "pair_2": 42
+     }
+    ],
+    "kkt_residual": [
+     2.120525977034049e-10,
+     1.6209256159527285e-10,
+     1.1213252548714081e-10,
+     1.2101430968414206e-10,
+     0.0,
+     1.6653345369377348e-10,
+     1.454392162258955e-10,
+     4.440892098500626e-12,
+     2.1094237467877974e-10,
+     0.0
+    ],
+    "mda_iterations": [
+     39,
+     41,
+     39,
+     41,
+     42,
+     41,
+     41,
+     42,
+     39,
+     42
+    ],
+    "median": {
+     "calls": 89.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 41.0,
+      "pair_2": 41.0
+     },
+     "mda_iterations": 41.0,
+     "wall_time_s": 0.0016208000015467405
+    },
+    "objective": [
+     1.3232500879450795,
+     1.3232500879450797,
+     1.3232500879450797,
+     1.3232500879450795,
+     1.32325008794508,
+     1.3232500879450795,
+     1.3232500879450795,
+     1.3232500879450795,
+     1.3232500879450795,
+     1.3232500879450797
+    ],
+    "wall_time_s": [
+     0.0016559999785386026,
+     0.0015762000111863017,
+     0.0015318000223487616,
+     0.0015767000149935484,
+     0.0016057000029832125,
+     0.0015907000051811337,
+     0.0017343000508844852,
+     0.0016359000001102686,
+     0.0016617999644950032,
+     0.002763100026641041
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.20858248329253049
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     7.771561172376096e-12,
+     6.661338147750939e-12,
+     2.220446049250313e-12,
+     0.0,
+     2.220446049250313e-12,
+     1.1102230246251565e-12,
+     8.881784197001252e-12,
+     8.881784197001252e-12,
+     1.1102230246251565e-11,
+     1.1102230246251565e-12
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.0033756500051822513
+    },
+    "objective": [
+     1.3232500879352795,
+     1.3232500879352798,
+     1.3232500879352795,
+     1.3232500879352795,
+     1.3232500879352795,
+     1.3232500879352798,
+     1.3232500879352795,
+     1.3232500879352795,
+     1.3232500879352798,
+     1.3232500879352795
+    ],
+    "wall_time_s": [
+     0.0034623999963514507,
+     0.0034336999524384737,
+     0.003452699980698526,
+     0.0033180000027641654,
+     0.0033360000234097242,
+     0.0033589000231586397,
+     0.0033651000121608377,
+     0.0034257000079378486,
+     0.003386199998203665,
+     0.003350400016643107
+    ]
+   }
+  },
+  "0.3": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.05375110786780539
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     }
+    ],
+    "kkt_residual": [
+     5.273559366969494e-13,
+     3.872457909892546e-12,
+     3.397504499957904e-12,
+     3.3173463975799677e-12,
+     6.6846528312680675e-12,
+     1.9107382343008794e-11,
+     1.765476653758924e-12,
+     1.290523243824282e-12,
+     7.368994303647014e-12,
+     1.765476653758924e-12
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 84.0,
+     "evaluations": {
+      "objective": 28.0,
+      "pair_1": 28.0,
+      "pair_2": 28.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.0027896499959751964
+    },
+    "objective": [
+     1.658203430478088,
+     1.658203430477965,
+     1.658203430478078,
+     1.6582034304800128,
+     1.6582034304777853,
+     1.6582034304773732,
+     1.6582034304776179,
+     1.658203430478082,
+     1.6582034304781044,
+     1.6582034304776618
+    ],
+    "wall_time_s": [
+     0.0035305999917909503,
+     0.0027925000176765025,
+     0.0033716000034473836,
+     0.002752100001089275,
+     0.0027867999742738903,
+     0.002781999995931983,
+     0.002784699958283454,
+     0.003372300008777529,
+     0.0034503000206314027,
+     0.002770800027064979
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.05375110769987934
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 66,
+      "pair_2": 66
+     },
+     {
+      "objective": 7,
+      "pair_1": 57,
+      "pair_2": 57
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     },
+     {
+      "objective": 7,
+      "pair_1": 63,
+      "pair_2": 63
+     }
+    ],
+    "kkt_residual": [
+     9.992007221626409e-12,
+     1.1102230246251565e-11,
+     2.220446049250313e-12,
+     1.9806378759312793e-09,
+     1.4964363082015097e-07,
+     2.220446049250313e-12,
+     8.881784197001252e-12,
+     1.554312234475219e-11,
+     1.1102230246251565e-11,
+     2.220446049250313e-12
+    ],
+    "mda_iterations": [
+     63,
+     63,
+     63,
+     66,
+     57,
+     63,
+     63,
+     63,
+     63,
+     63
+    ],
+    "median": {
+     "calls": 133.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 63.0,
+      "pair_2": 63.0
+     },
+     "mda_iterations": 63.0,
+     "wall_time_s": 0.0036644999927375466
+    },
+    "objective": [
+     1.658203431562896,
+     1.6582034315628957,
+     1.6582034315628955,
+     1.6582034315628955,
+     1.658203431562898,
+     1.6582034315628955,
+     1.6582034315628955,
+     1.6582034315628957,
+     1.6582034315628957,
+     1.658203431562896
+    ],
+    "wall_time_s": [
+     0.0037495000287890434,
+     0.0036690999986603856,
+     0.0037116999737918377,
+     0.003768599999602884,
+     0.0034582000225782394,
+     0.0036598999868147075,
+     0.0036930000060237944,
+     0.003653899999335408,
+     0.0035996000515297055,
+     0.0036445999867282808
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": 0.05375110786711734
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     9.992007221626409e-12,
+     5.551115123125783e-12,
+     5.551115123125783e-12,
+     5.551115123125783e-12,
+     5.551115123125783e-12,
+     4.440892098500626e-12,
+     8.881784197001252e-12,
+     1.2212453270876722e-11,
+     3.3306690738754696e-12,
+     0.0
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.0033839500101748854
+    },
+    "objective": [
+     1.6582034304780773,
+     1.6582034304780773,
+     1.658203430478077,
+     1.6582034304780773,
+     1.658203430478077,
+     1.6582034304780773,
+     1.6582034304780773,
+     1.6582034304780773,
+     1.6582034304780773,
+     1.6582034304780775
+    ],
+    "wall_time_s": [
+     0.0035289000370539725,
+     0.003408699994906783,
+     0.0033619000460021198,
+     0.0033783999970182776,
+     0.003389500023331493,
+     0.0035088000004179776,
+     0.0034456999856047332,
+     0.0033542000455781817,
+     0.00333649996900931,
+     0.003296899958513677
+    ]
+   }
+  },
+  "0.5": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     false,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.20000000000077067
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 22,
+      "pair_1": 22,
+      "pair_2": 22
+     },
+     {
+      "objective": 29,
+      "pair_1": 29,
+      "pair_2": 29
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     }
+    ],
+    "kkt_residual": [
+     5.635936162207145e-12,
+     4.410694032230822e-12,
+     8.452127886471317e-12,
+     1.1024514634527804e-12,
+     1.3756590040436834e-06,
+     4.777733764171899e-12,
+     5.696554339351678e-12,
+     1.0596190591627419e-11,
+     1.3484768857097151e-12,
+     2.879252392062881e-12
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 84.0,
+     "evaluations": {
+      "objective": 28.0,
+      "pair_1": 28.0,
+      "pair_2": 28.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.002755199995590374
+    },
+    "objective": [
+     2.1600000000000774,
+     2.1599999999950006,
+     2.1599999999995347,
+     2.1599999999977664,
+     2.1600000000002146,
+     2.159999999994416,
+     2.1599999999975874,
+     2.1600000000000565,
+     2.1600000000002026,
+     2.159999999999926
+    ],
+    "wall_time_s": [
+     0.003513899981044233,
+     0.0028744000010192394,
+     0.0027017000247724354,
+     0.002272500016260892,
+     0.00283140002284199,
+     0.002757799986284226,
+     0.0027526000048965216,
+     0.0032350000110454857,
+     0.0020183000015094876,
+     0.0016127999988384545
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.1999999971223434
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 99,
+      "pair_2": 99
+     },
+     {
+      "objective": 7,
+      "pair_1": 101,
+      "pair_2": 101
+     },
+     {
+      "objective": 7,
+      "pair_1": 99,
+      "pair_2": 99
+     },
+     {
+      "objective": 7,
+      "pair_1": 101,
+      "pair_2": 101
+     },
+     {
+      "objective": 7,
+      "pair_1": 99,
+      "pair_2": 99
+     },
+     {
+      "objective": 7,
+      "pair_1": 101,
+      "pair_2": 101
+     },
+     {
+      "objective": 7,
+      "pair_1": 101,
+      "pair_2": 101
+     },
+     {
+      "objective": 7,
+      "pair_1": 99,
+      "pair_2": 99
+     },
+     {
+      "objective": 7,
+      "pair_1": 99,
+      "pair_2": 99
+     },
+     {
+      "objective": 7,
+      "pair_1": 96,
+      "pair_2": 96
+     }
+    ],
+    "kkt_residual": [
+     2.8559377085457527e-08,
+     3.128164394183841e-08,
+     2.9753977059954195e-08,
+     1.9537704787353505e-08,
+     2.3163693185779266e-08,
+     3.1876723483037495e-08,
+     2.7038371541721062e-08,
+     2.7973179328455444e-08,
+     2.851940905657102e-08,
+     3.637978807091713e-08
+    ],
+    "mda_iterations": [
+     99,
+     101,
+     99,
+     101,
+     99,
+     101,
+     101,
+     99,
+     99,
+     96
+    ],
+    "median": {
+     "calls": 205.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 99.0,
+      "pair_2": 99.0
+     },
+     "mda_iterations": 99.0,
+     "wall_time_s": 0.005223850021138787
+    },
+    "objective": [
+     2.1600000053644184,
+     2.160000005364418,
+     2.160000005364418,
+     2.160000005364418,
+     2.1600000053644184,
+     2.1600000053644184,
+     2.160000005364418,
+     2.160000005364418,
+     2.1600000053644184,
+     2.1600000053644184
+    ],
+    "wall_time_s": [
+     0.005243499996140599,
+     0.005217300029471517,
+     0.005081300041638315,
+     0.008679299964569509,
+     0.005213500000536442,
+     0.005417799984570593,
+     0.005230400012806058,
+     0.0051657999865710735,
+     0.005255600030068308,
+     0.004992300004232675
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.1999999999999838
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     2.220446049250313e-12,
+     1.3322676295501878e-11,
+     2.220446049250313e-12,
+     6.661338147750939e-12,
+     2.220446049250313e-12,
+     8.881784197001252e-12,
+     1.1102230246251565e-11,
+     1.554312234475219e-11,
+     1.3322676295501878e-11,
+     0.0
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.0034336000098846853
+    },
+    "objective": [
+     2.16,
+     2.16,
+     2.1599999999999997,
+     2.16,
+     2.16,
+     2.16,
+     2.16,
+     2.16,
+     2.16,
+     2.16
+    ],
+    "wall_time_s": [
+     0.003489100025035441,
+     0.0033269000123254955,
+     0.003496500023175031,
+     0.0034694999922066927,
+     0.0034651000169105828,
+     0.003416299994569272,
+     0.0034271000185981393,
+     0.0034401000011712313,
+     0.0033505000174045563,
+     0.0033565000048838556
+    ]
+   }
+  },
+  "0.7": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    "design": {
+     "x": -0.5170561682188219
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 22,
+      "pair_1": 22,
+      "pair_2": 22
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 44,
+      "pair_1": 44,
+      "pair_2": 44
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 22,
+      "pair_1": 22,
+      "pair_2": 22
+     },
+     {
+      "objective": 44,
+      "pair_1": 44,
+      "pair_2": 44
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 37,
+      "pair_1": 37,
+      "pair_2": 37
+     }
+    ],
+    "kkt_residual": [
+     2.4059643166651767e-12,
+     5.63035174039328e-11,
+     9.580669591002788e-12,
+     6.2122529342900634e-12,
+     7.069345109300684e-12,
+     7.362888077011576e-12,
+     5.897274890642734e-10,
+     1.536826221837373e-11,
+     2.0049628624008164e-11,
+     3.73935185160601e-06
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 96.0,
+     "evaluations": {
+      "objective": 32.0,
+      "pair_1": 32.0,
+      "pair_2": 32.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.003124150010989979
+    },
+    "objective": [
+     2.763613507799421,
+     2.7636135078058106,
+     2.7636135077990045,
+     2.7636135077977206,
+     2.7636135077995565,
+     2.7636135077940414,
+     2.7636135077977224,
+     2.7636135077995605,
+     2.763613507799228,
+     2.763613507805674
+    ],
+    "wall_time_s": [
+     0.003532000002451241,
+     0.0022965999669395387,
+     0.0028593000024557114,
+     0.0027682000072672963,
+     0.004019200045149773,
+     0.0027193999849259853,
+     0.0022611000458709896,
+     0.004218399990350008,
+     0.0033890000195242465,
+     0.003544399980455637
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.5170561636236222
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 183,
+      "pair_2": 183
+     },
+     {
+      "objective": 7,
+      "pair_1": 185,
+      "pair_2": 185
+     },
+     {
+      "objective": 7,
+      "pair_1": 183,
+      "pair_2": 183
+     },
+     {
+      "objective": 7,
+      "pair_1": 185,
+      "pair_2": 185
+     },
+     {
+      "objective": 7,
+      "pair_1": 183,
+      "pair_2": 183
+     },
+     {
+      "objective": 7,
+      "pair_1": 185,
+      "pair_2": 185
+     },
+     {
+      "objective": 7,
+      "pair_1": 185,
+      "pair_2": 185
+     },
+     {
+      "objective": 7,
+      "pair_1": 183,
+      "pair_2": 183
+     },
+     {
+      "objective": 7,
+      "pair_1": 183,
+      "pair_2": 183
+     },
+     {
+      "objective": 7,
+      "pair_1": 180,
+      "pair_2": 180
+     }
+    ],
+    "kkt_residual": [
+     1.145772365873654e-07,
+     1.3421486144693517e-07,
+     1.1569190050408906e-07,
+     6.711298183859071e-08,
+     1.000310945187266e-07,
+     1.3846923607729877e-07,
+     1.0878853373696984e-07,
+     1.1320056003683021e-07,
+     1.1447731651514914e-07,
+     1.7210677327739177e-07
+    ],
+    "mda_iterations": [
+     183,
+     185,
+     183,
+     185,
+     183,
+     185,
+     185,
+     183,
+     183,
+     180
+    ],
+    "median": {
+     "calls": 373.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 183.0,
+      "pair_2": 183.0
+     },
+     "mda_iterations": 183.0,
+     "wall_time_s": 0.005721099994843826
+    },
+    "objective": [
+     2.763613516277019,
+     2.763613516277019,
+     2.7636135162770183,
+     2.7636135162770183,
+     2.763613516277019,
+     2.763613516277019,
+     2.7636135162770183,
+     2.7636135162770183,
+     2.7636135162770183,
+     2.7636135162770192
+    ],
+    "wall_time_s": [
+     0.004957800032570958,
+     0.004994400020223111,
+     0.005108400015160441,
+     0.004928099981043488,
+     0.004908400005660951,
+     0.00633379997452721,
+     0.008680000028107315,
+     0.008617200015578419,
+     0.008475699985865504,
+     0.008484300051350147
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.5170561682187853
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     8.881784197001252e-12,
+     3.108624468950438e-11,
+     2.220446049250313e-11,
+     8.881784197001252e-12,
+     1.3322676295501878e-11,
+     0.0,
+     2.220446049250313e-11,
+     2.886579864025407e-11,
+     1.554312234475219e-11,
+     0.0
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.0034075499861501157
+    },
+    "objective": [
+     2.763613507799554,
+     2.7636135077995543,
+     2.7636135077995543,
+     2.763613507799554,
+     2.7636135077995543,
+     2.763613507799554,
+     2.7636135077995543,
+     2.7636135077995543,
+     2.7636135077995547,
+     2.763613507799554
+    ],
+    "wall_time_s": [
+     0.0035346000222489238,
+     0.0034144999808631837,
+     0.00357220001751557,
+     0.0033967000199481845,
+     0.0033878000103868544,
+     0.003396900021471083,
+     0.003389800025615841,
+     0.0034956999588757753,
+     0.003423799993470311,
+     0.0034005999914370477
+    ]
+   }
+  },
+  "0.9": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.7631764259797361
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 22,
+      "pair_1": 22,
+      "pair_2": 22
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 44,
+      "pair_1": 44,
+      "pair_2": 44
+     }
+    ],
+    "kkt_residual": [
+     1.9693580100010877e-11,
+     3.1596947280831955e-12,
+     1.4213075161251254e-11,
+     1.9693580100010877e-11,
+     3.3875124927362776e-12,
+     4.9550141767440437e-11,
+     1.3984369218178472e-11,
+     3.1596947280831955e-12,
+     7.666312029641631e-12,
+     1.4213075161251254e-11
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 96.0,
+     "evaluations": {
+      "objective": 32.0,
+      "pair_1": 32.0,
+      "pair_2": 32.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.001799549994757399
+    },
+    "objective": [
+     3.220518931803079,
+     3.220518931802567,
+     3.2205189318040452,
+     3.2205189318019802,
+     3.220518931802245,
+     3.2205189318075376,
+     3.2205189318042917,
+     3.2205189318029284,
+     3.22051893180307,
+     3.220518931802178
+    ],
+    "wall_time_s": [
+     0.00207129999762401,
+     0.0016314999666064978,
+     0.0016135000041685998,
+     0.0016320000286214054,
+     0.0021140999742783606,
+     0.001366899989079684,
+     0.0015962999896146357,
+     0.0020252999966032803,
+     0.0019670999608933926,
+     0.0024157000007107854
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     true,
+     true,
+     false
+    ],
+    "design": {
+     "x": -0.7631764305992783
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 564,
+      "pair_2": 564
+     },
+     {
+      "objective": 7,
+      "pair_1": 564,
+      "pair_2": 564
+     },
+     {
+      "objective": 11,
+      "pair_1": 885,
+      "pair_2": 885
+     },
+     {
+      "objective": 10,
+      "pair_1": 804,
+      "pair_2": 804
+     },
+     {
+      "objective": 7,
+      "pair_1": 564,
+      "pair_2": 564
+     },
+     {
+      "objective": 7,
+      "pair_1": 564,
+      "pair_2": 564
+     },
+     {
+      "objective": 7,
+      "pair_1": 567,
+      "pair_2": 567
+     },
+     {
+      "objective": 7,
+      "pair_1": 564,
+      "pair_2": 564
+     },
+     {
+      "objective": 7,
+      "pair_1": 564,
+      "pair_2": 564
+     },
+     {
+      "objective": 7,
+      "pair_1": 561,
+      "pair_2": 561
+     }
+    ],
+    "kkt_residual": [
+     9.627632024944432e-08,
+     9.596101691045078e-08,
+     3.3799629761688266e-08,
+     1.3000045484545808e-07,
+     9.5723429183181e-08,
+     9.567457937009749e-08,
+     1.603313037890075e-06,
+     9.558576152812748e-08,
+     9.626521801919807e-08,
+     1.2352074918453582e-06
+    ],
+    "mda_iterations": [
+     564,
+     564,
+     885,
+     804,
+     564,
+     564,
+     567,
+     564,
+     564,
+     561
+    ],
+    "median": {
+     "calls": 1135.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 564.0,
+      "pair_2": 564.0
+     },
+     "mda_iterations": 564.0,
+     "wall_time_s": 0.02291890000924468
+    },
+    "objective": [
+     3.2205189555271287,
+     3.2205189555271287,
+     3.2205189555271287,
+     3.220518955527129,
+     3.2205189555271283,
+     3.2205189555271287,
+     3.220518955527141,
+     3.2205189555271287,
+     3.220518955527129,
+     3.2205189555271363
+    ],
+    "wall_time_s": [
+     0.024555700016207993,
+     0.024390799982938915,
+     0.03839120001066476,
+     0.02717880002455786,
+     0.01412419998086989,
+     0.014198600023519248,
+     0.014099500025622547,
+     0.021447000035550445,
+     0.028367699997033924,
+     0.016936499974690378
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.7631764259791025
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 11,
+      "pair_1": 22,
+      "pair_2": 22
+     },
+     {
+      "objective": 10,
+      "pair_1": 20,
+      "pair_2": 20
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     9.769962616701378e-11,
+     2.531308496145357e-10,
+     3.384847957477177e-08,
+     2.220446049250313e-12,
+     1.1546319456101628e-10,
+     1.7763568394002505e-10,
+     2.842170943040401e-10,
+     1.3322676295501878e-10,
+     7.549516567451064e-11,
+     7.105427357601002e-11
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     22,
+     20,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.0027273000159766525
+    },
+    "objective": [
+     3.2205189318021774,
+     3.220518931802177,
+     3.220518931802178,
+     3.2205189318021774,
+     3.2205189318021774,
+     3.2205189318021774,
+     3.2205189318021774,
+     3.2205189318021774,
+     3.2205189318021774,
+     3.2205189318021774
+    ],
+    "wall_time_s": [
+     0.002189100021496415,
+     0.0020256999996490777,
+     0.0037846999475732446,
+     0.004773799970280379,
+     0.0034295000368729234,
+     0.00339590001385659,
+     0.00326550001045689,
+     0.002007099974434823,
+     0.001993899990338832,
+     0.0019752999651245773
+    ]
+   }
+  },
+  "0.975": {
+   "idf": {
+    "architecture": "idf",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.7976571654984566
+    },
+    "evaluations": [
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 28,
+      "pair_1": 28,
+      "pair_2": 28
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 36,
+      "pair_1": 36,
+      "pair_2": 36
+     },
+     {
+      "objective": 44,
+      "pair_1": 44,
+      "pair_2": 44
+     }
+    ],
+    "kkt_residual": [
+     5.3206050676379846e-12,
+     1.3682110999724273e-12,
+     2.154249001407038e-12,
+     4.140215947856518e-12,
+     1.0000916761399026e-11,
+     5.6519511293373625e-12,
+     2.4913127116832356e-12,
+     1.996228182754578e-11,
+     2.5477120413341936e-12,
+     5.264649827196877e-12
+    ],
+    "mda_iterations": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "median": {
+     "calls": 96.0,
+     "evaluations": {
+      "objective": 32.0,
+      "pair_1": 32.0,
+      "pair_2": 32.0
+     },
+     "mda_iterations": 0.0,
+     "wall_time_s": 0.001835949980886653
+    },
+    "objective": [
+     3.281749159624715,
+     3.281749159625122,
+     3.2817491595986814,
+     3.28174915962369,
+     3.281749159622813,
+     3.2817491596343418,
+     3.2817491596222013,
+     3.2817491596247286,
+     3.2817491596242125,
+     3.2817491596232755
+    ],
+    "wall_time_s": [
+     0.002085799991618842,
+     0.0016523999511264265,
+     0.0015711999731138349,
+     0.0016190999886021018,
+     0.0020195000106468797,
+     0.0016017999732866883,
+     0.001614699955098331,
+     0.005775799974799156,
+     0.008509000006597489,
+     0.004201599978841841
+    ]
+   },
+   "mdf_gauss_seidel": {
+    "architecture": "mdf_gauss_seidel",
+    "converged": [
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "design": {
+     "x": -0.7976571739165961
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 2130,
+      "pair_2": 2130
+     },
+     {
+      "objective": 7,
+      "pair_1": 2130,
+      "pair_2": 2130
+     },
+     {
+      "objective": 11,
+      "pair_1": 3342,
+      "pair_2": 3342
+     },
+     {
+      "objective": 10,
+      "pair_1": 3012,
+      "pair_2": 3012
+     },
+     {
+      "objective": 7,
+      "pair_1": 2130,
+      "pair_2": 2130
+     },
+     {
+      "objective": 7,
+      "pair_1": 2130,
+      "pair_2": 2130
+     },
+     {
+      "objective": 7,
+      "pair_1": 2133,
+      "pair_2": 2133
+     },
+     {
+      "objective": 7,
+      "pair_1": 2130,
+      "pair_2": 2130
+     },
+     {
+      "objective": 7,
+      "pair_1": 2130,
+      "pair_2": 2130
+     },
+     {
+      "objective": 7,
+      "pair_1": 2127,
+      "pair_2": 2127
+     }
+    ],
+    "kkt_residual": [
+     2.5585888963064463e-06,
+     2.568574242189925e-06,
+     5.342215558812313e-07,
+     3.7005518649380065e-05,
+     2.5773716494370547e-06,
+     2.5230528777342442e-06,
+     3.180211871622873e-05,
+     2.5968160954903396e-06,
+     2.5803048586681143e-06,
+     2.307079416397073e-05
+    ],
+    "mda_iterations": [
+     2130,
+     2130,
+     3342,
+     3012,
+     2130,
+     2130,
+     2133,
+     2130,
+     2130,
+     2127
+    ],
+    "median": {
+     "calls": 4267.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 2130.0,
+      "pair_2": 2130.0
+     },
+     "mda_iterations": 2130.0,
+     "wall_time_s": 0.08481325002503581
+    },
+    "objective": [
+     3.2817491929746576,
+     3.2817491929746576,
+     3.281749192974656,
+     3.2817491929750835,
+     3.281749192974658,
+     3.281749192974658,
+     3.2817491929749716,
+     3.2817491929746585,
+     3.281749192974658,
+     3.2817491929748224
+    ],
+    "wall_time_s": [
+     0.050670200027525425,
+     0.05122779996600002,
+     0.12136479996843264,
+     0.12685810000402853,
+     0.08738260000245646,
+     0.08740509999915957,
+     0.08925209997687489,
+     0.07602650002809241,
+     0.08224390004761517,
+     0.05062950000865385
+    ]
+   },
+   "mdf_newton": {
+    "architecture": "mdf_newton",
+    "converged": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "design": {
+     "x": -0.7976571654979048
+    },
+    "evaluations": [
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 11,
+      "pair_1": 22,
+      "pair_2": 22
+     },
+     {
+      "objective": 10,
+      "pair_1": 20,
+      "pair_2": 20
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     },
+     {
+      "objective": 7,
+      "pair_1": 14,
+      "pair_2": 14
+     }
+    ],
+    "kkt_residual": [
+     1.758593271006248e-09,
+     4.709566070459914e-09,
+     5.380473844240896e-07,
+     6.439293542825908e-11,
+     4.107825191113079e-10,
+     3.2462921240039577e-09,
+     3.750333377183779e-09,
+     3.6193270602780103e-10,
+     2.842170943040401e-10,
+     2.0872192862952943e-10
+    ],
+    "mda_iterations": [
+     14,
+     14,
+     22,
+     20,
+     14,
+     14,
+     14,
+     14,
+     14,
+     14
+    ],
+    "median": {
+     "calls": 35.0,
+     "evaluations": {
+      "objective": 7.0,
+      "pair_1": 14.0,
+      "pair_2": 14.0
+     },
+     "mda_iterations": 14.0,
+     "wall_time_s": 0.002067050023470074
+    },
+    "objective": [
+     3.2817491596232755,
+     3.2817491596232755,
+     3.281749159623276,
+     3.281749159623276,
+     3.281749159623276,
+     3.2817491596232755,
+     3.2817491596232755,
+     3.281749159623276,
+     3.2817491596232755,
+     3.2817491596232755
+    ],
+    "wall_time_s": [
+     0.0022290999768301845,
+     0.0021495999535545707,
+     0.0030126000056043267,
+     0.0027338999789208174,
+     0.0019403999904170632,
+     0.0019962999504059553,
+     0.002013400022406131,
+     0.0019336999976076186,
+     0.002120700024534017,
+     0.0019563999958336353
+    ]
+   }
+  }
+ }
+}
