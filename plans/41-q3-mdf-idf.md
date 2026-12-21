@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #41 · Branch: created by the queue
 Type: measurement
 Smoke: None.
-Status: queued
+Status: done
 
 ## Goal
 Show that both architectures reach the same A320 optimum, what each costs, and when one is better than
