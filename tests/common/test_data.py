@@ -3,10 +3,12 @@
 import dataclasses
 import datetime
 import math
+import os
 from pathlib import Path
 
 import pytest
 
+from mdo.common import data
 from mdo.common.data import ReferenceDataError, Source, UnsourcedValueError, load, to_si
 
 DATA = Path(__file__).parent / "data"
@@ -215,3 +217,42 @@ def test_negative_controls(fixture: str, error: type[Exception], message: str) -
     if error is ReferenceDataError:
         # The structural refusals are not mistaken for a missing source.
         assert not isinstance(caught.value, UnsourcedValueError)
+
+
+REFERENCE_FILES = sorted((Path(__file__).parents[2] / "config" / "reference").glob("*.yaml"))
+
+
+def _leaves(node: object):
+    if dataclasses.is_dataclass(node):
+        assert type(node).__dataclass_params__.frozen
+        for field in dataclasses.fields(node):
+            yield from _leaves(getattr(node, field.name))
+    elif isinstance(node, tuple):
+        for item in node:
+            yield from _leaves(item)
+    else:
+        yield node
+
+
+@pytest.mark.parametrize("path", REFERENCE_FILES, ids=lambda path: path.stem)
+def test_same_content_is_parsed_once(path: Path) -> None:
+    """The shared tree equals a fresh parse, and no caller can alter it."""
+    tree = load(path)
+    assert load(path) is tree
+    fresh = data._parse.__wrapped__(os.fspath(path), path.read_text(encoding="utf-8"))
+    assert dataclasses.asdict(tree) == dataclasses.asdict(fresh)
+    immutable = (str, int, float, bool, datetime.date, type(None))
+    assert all(isinstance(leaf, immutable) for leaf in _leaves(tree))
+
+
+def test_changed_file_is_parsed_again(tmp_path: Path) -> None:
+    """New content gives new values even with the same size and modification time."""
+    path = tmp_path / "wing.yaml"
+    text = "source:\n  document: Test\n  read_on: 2026-12-21\nspan_m: 34.1\n"
+    path.write_text(text, encoding="utf-8")
+    before = path.stat()
+    assert load(path).span_m == 34.1
+    path.write_text(text.replace("34.1", "35.8"), encoding="utf-8")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert path.stat().st_size == before.st_size
+    assert load(path).span_m == 35.8

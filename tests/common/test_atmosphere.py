@@ -5,6 +5,7 @@ import math
 import numpy as np
 import pytest
 
+from mdo.common import atmosphere
 from mdo.common.atmosphere import H_MAX_M, dynamic_viscosity_pa_s, isa
 
 # U.S. Standard Atmosphere 1976 (NOAA/NASA/USAF), Table I, geopotential altitude:
@@ -80,3 +81,16 @@ def test_sutherland_viscosity() -> None:
     for bad in (0.0, -10.0, math.nan, math.inf):
         with pytest.raises(ValueError, match="temperature_K"):
             dynamic_viscosity_pa_s(bad)
+
+
+def test_cached_state_is_exact() -> None:
+    """The state from memory equals the uncached computation bit for bit, first call or not."""
+    atmosphere._isa_float.cache_clear()
+    for h_m in (0.0, 457.2, 10668.0, 11000.0, 11887.2, H_MAX_M):
+        direct = atmosphere._isa_state(h_m)
+        assert isa(h_m) == direct
+        assert isa(h_m) == direct
+    assert atmosphere._isa_float.cache_info().hits == 6
+    # A neighbouring float is another altitude, not the stored one.
+    assert isa(math.nextafter(10668.0, 0.0)) == atmosphere._isa_state(math.nextafter(10668.0, 0.0))
+    assert atmosphere._isa_float.cache_info().misses == 7

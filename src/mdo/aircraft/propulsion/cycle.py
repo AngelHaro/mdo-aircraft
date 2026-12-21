@@ -14,6 +14,7 @@ Examples
 
 import math
 from dataclasses import dataclass, fields, replace
+from functools import lru_cache
 
 from mdo.common.atmosphere import isa
 from mdo.common.constants import CP_AIR_J_KGK, GAMMA_AIR, LHV_KEROSENE_J_KG, R_AIR_J_KGK
@@ -265,11 +266,31 @@ def design_point(
     InfeasibleCycleError
         If no FPR of the sweep is feasible.
 
+    Notes
+    -----
+    The last points are kept in memory: the sizing, take-off and V2 points of one engine are the
+    same in every iteration of the MDA and in every mission.
+
     Examples
     --------
     >>> round(design_point(0.78, 10668.0, 11.0, 40.0, 1550.0).fpr, 3)
     1.489
     """
+    return _design_point(mach, altitude_m, bpr, opr, tt4_K, tech, tuple(fpr_bounds), fpr_tol)
+
+
+@lru_cache(maxsize=4096)
+def _design_point(
+    mach: float,
+    altitude_m: float,
+    bpr: float,
+    opr: float,
+    tt4_K: float,
+    tech: CycleTechnology,
+    fpr_bounds: tuple[float, float],
+    fpr_tol: float,
+) -> CyclePoint:
+    """Search for :func:`design_point` and keep the point (:class:`CyclePoint` is frozen)."""
     _check_positive("bpr", bpr)
     lo, hi = fpr_bounds
     _check_positive("fpr_bounds[0]", lo)

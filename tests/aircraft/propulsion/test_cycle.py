@@ -348,3 +348,37 @@ def test_ideal_optimum_fpr_equalises_jet_velocities(bpr: float) -> None:
 def test_cycle_technology_out_of_range_raises(field: str, value: float) -> None:
     with pytest.raises(ValueError, match=f"CycleTechnology.{field}"):
         CycleTechnology(**{field: value})
+
+
+def test_cached_design_point_is_exact() -> None:
+    """The point from memory equals the uncached search bit for bit; every input is in the key."""
+    base = {
+        "mach": MACH,
+        "altitude_m": H_FL350_M,
+        "bpr": 11.0,
+        "opr": 40.0,
+        "tt4_K": 1550.0,
+        "tech": BASE,
+        "fpr_bounds": (1.15, 2.4),
+        "fpr_tol": 1e-6,
+    }
+    changes = [
+        {},
+        {"mach": 0.76},
+        {"altitude_m": 11277.6},
+        {"bpr": math.nextafter(11.0, 12.0)},  # the smallest change is another engine
+        {"opr": 38.0},
+        {"tt4_K": 1500.0},
+        {"tech": PLUS_2_PTS},
+        {"fpr_bounds": (1.2, 2.0)},
+        {"fpr_tol": 1e-4},
+    ]
+    assert set().union(*changes) == set(base)
+    cycle._design_point.cache_clear()
+    for change in changes:
+        kwargs = base | change
+        direct = cycle._design_point.__wrapped__(**kwargs)
+        assert cycle.design_point(**kwargs) == direct
+        assert cycle.design_point(**kwargs) == direct
+    info = cycle._design_point.cache_info()
+    assert (info.misses, info.hits) == (len(changes), len(changes))
