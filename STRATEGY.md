@@ -104,7 +104,7 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #39 | design (major) | Question 3 formulation: final bounds, remodelled mode, $t_{bloque}\le t_{ref}$, DoE plan | #37 | G5 | — | open |
+| #39 | design (major) | Question 3 formulation: Korn's law, anchored weights, balance, reference and margin check | #37 | G5 | [2.11-question3.md](docs/knowledge/spec/2.11-question3.md) | done |
 | #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #39 | G5 | — | open |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | — | open |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | — | open |
