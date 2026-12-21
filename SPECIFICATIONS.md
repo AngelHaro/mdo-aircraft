@@ -34,8 +34,10 @@ documentation, technical report).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
   the A320 identity of §1.5 (same fuselage, tail, gear and airports), under the requirements the neo
   meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
-  gain is measured against the neo with only its engine optimised
-  (`docs/knowledge/spec/2.11-question3.md`, #39).
+  gain is measured against the neo with only its engine optimised, and is stated as **the distance
+  of the neo to its constrained optimum**: −1.22 % of weighted trip fuel at the nominal model,
+  −0.97 to −2.25 % within its uncertainty (margin check #118;
+  `docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
   report, the Sphinx documentation and a public repository.
@@ -439,7 +441,8 @@ writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 
 `sensitivities.json` and `bpr_trade.png` (#105).
 
 Question 3 (`q3_remodelled/`): formulation, constraints, reference and margin check in
-`docs/knowledge/spec/2.11-question3.md` (#39).
+`docs/knowledge/spec/2.11-question3.md` (#39). `q3_margin/run.py [--out DIR] [--cases NAME ...]` calls
+`mdo.aircraft.question3_margin` and writes `margin.json` and `margin.png` (#118).
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 

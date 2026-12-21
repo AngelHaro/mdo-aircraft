@@ -1,6 +1,7 @@
 # D-AH-20261221-1500-1 — An optimum at the tropopause is judged from both sides
 
-- **Decided by:** proposed by Claude in the review of #116–#118; AH decides by merging its PR
+- **Decided by:** AH (accepted on 21 Dec 2026, PR #124); proposed by Claude in the
+  review of #116–#118
 - **Step:** #118 (gate of *Run*) · **Plan step:** 2
 - **Problem:** the full optimum of `lhs_01` lies at 11 000 m, where the ISA temperature gradient jumps.
   The gradients of the ceiling ratio and of the block time do not exist there, so the KKT residual of
