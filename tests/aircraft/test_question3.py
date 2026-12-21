@@ -25,7 +25,7 @@ from mdo.aircraft.model import (
     propulsion_group_weight_kg,
     solve_aircraft,
 )
-from mdo.aircraft.performance import landing_field_length_m
+from mdo.aircraft.performance import PerformanceDiscipline, landing_field_length_m
 from mdo.aircraft.question2_mix import neo_reference_mix
 from mdo.aircraft.weights import (
     WeightsDiscipline,
@@ -420,3 +420,20 @@ def test_full_optimum(knobs, mix, settings):
         "landing_field_length_m:upper",
         "thickness_mean:lb",
     }
+
+
+def test_new_arguments_refused(knobs, mix):
+    """Each new option refuses the values it cannot take."""
+    for bad in (0.0, -0.9, math.nan):
+        with pytest.raises(ValueError, match="kappa"):
+            AeroDiscipline("leap_1a26", REFERENCE_DIR, knobs.m_star, kappa=bad)
+        with pytest.raises(ValueError, match="k_cl_max_landing"):
+            AeroDiscipline("leap_1a26", REFERENCE_DIR, knobs.m_star, k_cl_max_landing=bad)
+        with pytest.raises(ValueError, match="k_climb_thrust"):
+            PerformanceDiscipline(knobs.k_takeoff, knobs.k_landing, k_climb_thrust=bad)
+    with pytest.raises(ValueError, match="extra output"):
+        question3.MissionSet(
+            mix, knobs, (1.0, 1e6), REFERENCE_DIR, extra_outputs=("mzfw_kg", "mzfw_kg")
+        )
+    with pytest.raises(ValueError, match="anchored mode is the neo"):
+        build_aircraft("ceo", "anchored", reference_dir=REFERENCE_DIR, knobs=knobs)

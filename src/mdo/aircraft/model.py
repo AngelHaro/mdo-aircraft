@@ -607,7 +607,8 @@ def build_aircraft(
         Unknown variant, mode or point; remodelled mode with ``point != "design"``; point
         ``"design"`` without ``design_payload_kg`` and ``design_range_m``, or either given at
         another point; a design variable not in ``DESIGN_VARIABLES`` or repeated; ``weights`` in
-        the remodelled or anchored mode; ``settings.k_wing_weight`` != 1 in the fixed mode;
+        the remodelled or anchored mode; the anchored mode with the ceo;
+        ``settings.k_wing_weight`` != 1 in the fixed mode;
         ``thrust_toc_bounds_n`` not finite, with lower <= 0 or lower >= upper, or without the
         initial thrust inside; a ``fixed_values`` key that is not
         in ``DESIGN_VARIABLES`` or is a design variable, or a value that is not finite.
@@ -619,6 +620,8 @@ def build_aircraft(
         raise ValueError(f"point must be one of {get_args(MissionPoint)}, got {point!r}")
     if mode == "remodelled" and point != "design":
         raise ValueError(f"the remodelled mode needs point 'design', got {point!r}")
+    if mode == "anchored" and variant != "neo":
+        raise ValueError(f"the anchored mode is the neo's (question 3), got variant {variant!r}")
     if mode != "fixed" and weights is not None:
         raise ValueError("weights is only for the fixed mode")
     if point == "design":

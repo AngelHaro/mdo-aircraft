@@ -228,4 +228,4 @@ Pre-approved: packages: none; downloads: none; long runs: none
 ## Progress
 - P1: done
 - P2: done
-- P3: done
+- P3: done; test_full_optimum ran locally (Windows) in 8.8 s: 3 260.570 kg, KKT 7.7e-8
