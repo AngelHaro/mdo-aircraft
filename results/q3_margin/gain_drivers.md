@@ -1,5 +1,8 @@
 # What the gains of the margin check contain
 
+> Measured with the fixed flap moment −0.35 at `fb1119c`; superseded by #126 for the flap moment
+> (each wing its own, `docs/knowledge/spec/2.11-question3.md`, *Balance*).
+
 Review of #116–#118, 21 Dec 2026 (Linux, code of #118). Two questions the PRs leave open: whether the
 balance rows, which use two estimated inputs, act on the perturbed cases, and why the engine-only
 optimum stays at the neo in many of them.

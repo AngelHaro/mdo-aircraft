@@ -33,6 +33,7 @@ from mdo.aircraft.weights import (
     remodelled_wing,
     wing_weight_torenbeek_kg,
 )
+from mdo.common.atmosphere import H_TROPOPAUSE_M
 from mdo.common.data import load
 from mdo.core.drivers import MDF, DriverOptions
 from mdo.core.mda import GaussSeidel
@@ -549,8 +550,10 @@ def test_optimise_q3_at_the_tropopause(knobs, mix, settings, lhs_01):
         f"\nlhs_01: {best.weighted_trip_fuel_kg!r} kg, altitude "
         f"{best.design['altitude_cruise_m']!r} m, kkt {best.kkt_residual}, active {best.active}"
     )
-    assert best.converged
-    assert question3.TROPOPAUSE_LABEL in best.active
+    # Converged within 1 m of 11 000 m, by the two-sided rule or by an ordinary start (AH, #126).
+    assert best.converged and best.kkt_residual <= 1e-6
+    distance_m = abs(best.design["altitude_cruise_m"] - H_TROPOPAUSE_M)
+    assert distance_m <= question3.NEAR_TROPOPAUSE_M
     # n_starts = 1 is the plain driver run from the neo, as before #126.
     points = question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR)
     problem = question3.question3_problem(knobs, mix, settings, reference_dir=REFERENCE_DIR)
