@@ -45,7 +45,7 @@ jobs:
         run: pytest -m "not slow"
 
   # Tests marked `slow` repeat a whole study (q1_validation, q1_mission_mix, q2_bpr,
-  # q2_mission_mix) and compare it with the committed results: about 20-30 min on a runner.
+  # q2_mission_mix) and compare it with the committed results: about 1-2 min on a runner.
   studies:
     name: Studies (slow tests, Python 3.13)
     runs-on: ubuntu-latest

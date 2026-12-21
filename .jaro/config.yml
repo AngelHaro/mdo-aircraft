@@ -29,7 +29,7 @@ ci:
   # the PR, phone alert, and the steps stacked on it go on with its failures as inherited. No workflow, or no run within appear_min
   # (e.g. CI ignores stacked bases) → the step ends without CI.
   wait: true
-  timeout_min: 45  # the "studies" CI job takes 20-30 min
+  timeout_min: 45  # margin: the "studies" CI job takes about 2 min since the model caches
   appear_min: 3
   fix_attempts: 1
 review:

@@ -12,6 +12,7 @@ Examples
 288.15
 """
 
+from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
@@ -108,11 +109,29 @@ def isa(h_m: float | np.ndarray) -> IsaState:
     ValueError
         If any altitude is not finite or lies outside ``[0, H_MAX_M]``.
 
+    Notes
+    -----
+    The states of the last float altitudes are kept in memory: the engine cycle asks for the same
+    altitude at every fan pressure ratio it tries.
+
     Examples
     --------
     >>> round(isa(11000.0).pressure_Pa)
     22632
     """
+    if isinstance(h_m, float):
+        return _isa_float(h_m)
+    return _isa_state(h_m)
+
+
+@lru_cache(maxsize=4096)
+def _isa_float(h_m: float) -> IsaState:
+    """Return :func:`_isa_state` of a float altitude and keep it (floats only: immutable)."""
+    return _isa_state(h_m)
+
+
+def _isa_state(h_m: float | np.ndarray) -> IsaState:
+    """Compute :func:`isa`, without the cache."""
     is_scalar = not isinstance(h_m, np.ndarray) and np.ndim(h_m) == 0
     h = np.asarray(h_m, dtype=float)
     if not np.all(np.isfinite(h)) or np.any(h < 0.0) or np.any(h > H_MAX_M):

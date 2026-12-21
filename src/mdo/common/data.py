@@ -25,6 +25,7 @@ its effective :class:`Source` in the field ``source``.
 
 import dataclasses
 import datetime
+import functools
 import keyword
 import math
 import os
@@ -386,13 +387,24 @@ def load(path: str | os.PathLike[str]) -> Any:
         A numeric value without a source, or a source without ``document`` or ``read_on``.
     ReferenceDataError
         Any other malformed content; the message names the YAML path.
+
+    Notes
+    -----
+    The file is read at every call, but the same content is parsed once: the tree is immutable,
+    so every caller gets the same object. A changed file is always parsed again.
     """
     with open(path, encoding="utf-8") as stream:
-        try:
-            # The loader only adds a duplicate-key check to yaml.SafeLoader.
-            tree = yaml.load(stream, Loader=_UniqueKeyLoader)
-        except yaml.YAMLError as error:
-            raise ReferenceDataError(f"{os.fspath(path)}: invalid YAML: {error}") from error
+        return _parse(os.fspath(path), stream.read())
+
+
+@functools.lru_cache(maxsize=64)
+def _parse(path: str, text: str) -> Any:
+    """Return the tree of :func:`load` for the content ``text`` of the file ``path``."""
+    try:
+        # The loader only adds a duplicate-key check to yaml.SafeLoader.
+        tree = yaml.load(text, Loader=_UniqueKeyLoader)
+    except yaml.YAMLError as error:
+        raise ReferenceDataError(f"{path}: invalid YAML: {error}") from error
     if not isinstance(tree, dict):
-        raise ReferenceDataError(f"{os.fspath(path)}: the top level must be a mapping")
+        raise ReferenceDataError(f"{path}: the top level must be a mapping")
     return _build(tree, "", "Reference", None, None)
