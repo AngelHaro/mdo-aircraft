@@ -523,7 +523,7 @@ def test_solve_starts(monkeypatch):
     # optimise_q3 refuses a set with no converged point, as before.
     monkeypatch.setattr(question3, "question3_problem", lambda *args: "problem")
     _fake_driver(monkeypatch, _Run(3300.0, False), [_Run(3200.0, False)] * 2)
-    with pytest.raises(ValueError, match="converged"):
+    with pytest.raises(ValueError, match="no start of 3 converged"):
         question3.optimise_q3(None, None, None, retry_starts=3)
 
 

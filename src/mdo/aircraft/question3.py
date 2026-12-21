@@ -488,7 +488,7 @@ def optimise_q3(
     problem = question3_problem(knobs, mix, settings, free, fixed_values, reference_dir, balance)
     points = solve_starts(problem, n_starts, seed, fd_step, retry_starts)
     if not any(point.converged for point in points):
-        raise ValueError(f"no start of {n_starts} converged")
+        raise ValueError(f"no start of {max(n_starts, retry_starts)} converged")
     return points
 
 
