@@ -98,3 +98,19 @@ from -8.7e-5 to -1.45e-4 per metre and that of the block time from 0.294 to 0 s/
 objective and two active rows have a kink at the optimum. Hypothesis: the finite-difference
 gradients across the kink are what keeps the KKT residual at 3e-4 to 1.3e-3; check: the KKT
 residual with one-sided differences on the side of the final altitude (about one minute).
+
+## Resolution (review of 21 Dec 2026, D-AH-20261221-1500-1)
+
+The hypothesis holds. `question3.tropopause_optimum` solves each side of 11 000 m. Two hypercube
+starts per side besides the first one (at the neo, its altitude moved to the side), on Linux:
+
+```text
+altitude <= 11 000 m: 3/3 converged, 3237.149290 kg at 11000.000000 m, KKT 3.5e-10 to 6.0e-9, multiplier of altitude_cruise_m:ub 4.139e-03
+altitude >= 11 000 m: 3/3 converged, 3237.149290 kg at 11000.000000 m, KKT 1.2e-8 to 1.5e-8, multiplier of altitude_cruise_m:lb 6.103e-03
+```
+
+Both multipliers are positive and the other multipliers agree to 1e-6: climbing or descending from
+11 000 m costs fuel once the active rows are met. The design is an optimum; only the residual of the
+plain driver, which differentiates across the kink, was wrong. On Linux that residual is 1.4e-4,
+1.8e-6 and 6.2e-6 for the three starts, against 5.4e-4, 1.3e-3 and 3.1e-4 on Windows: it measures
+rounding at the kink, not the distance to the optimum.

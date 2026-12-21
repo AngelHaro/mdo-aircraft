@@ -226,16 +226,18 @@ def test_verdict_matches_cases():
         assert "nominal/full" in _gate_failures(altered)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "spec criterion: lhs_01/full KKT residual 5.4e-4 vs 1e-6 (optimum on the tropopause "
-        "kink at 11 000 m, three starts agree within 6e-8 in fuel)"
-    ),
-)
 def test_gate():
     """Gate of step spec #118 *Run*: every optimum but torenbeek's converged, KKT <= 1e-6."""
-    assert _gate_failures(_tree(COMMITTED_DIR / "margin.json")["cases"]) == []
+    cases = _tree(COMMITTED_DIR / "margin.json")["cases"]
+    assert _gate_failures(cases) == []
+    # The only optimum at the tropopause, judged from both sides (D-AH-20261221-1500-1).
+    at_kink = [
+        f"{name}/{label}"
+        for name, case in cases.items()
+        for label in PROBLEMS
+        if "altitude_cruise_m:tropopause" in case[label]["active"]
+    ]
+    assert at_kink == ["lhs_01/full"]
 
 
 @pytest.mark.parametrize(
