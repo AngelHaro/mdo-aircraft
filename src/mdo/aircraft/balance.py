@@ -42,7 +42,6 @@ STABILITY_MACHS: tuple[float, float] = (0.2, 0.78)
 
 _QUARTER = 0.25  # aerodynamic centre at the quarter chord of the MAC
 _SHIFT_BOUNDS_M = (-0.3, 0.3)  # search interval of wing_shift_range_m
-_SHIFT_GRID_M = 0.01  # coarse step of that search
 _SHIFT_TOL_M = 1e-4  # resolution of its ends
 _STATUSES = ("verified", "estimate")
 
@@ -460,6 +459,28 @@ def forward_tolerance(ref: BalanceReference, cl_max_landing_neo: float) -> float
     return cl * ref.document_tolerance * ref.reference_chord_m / neo_load
 
 
+def _slacks(
+    ref: BalanceReference,
+    wing: WingGeometry,
+    wing_weight_kg: float,
+    propulsion_weight_kg: float,
+    cl_max_landing: float,
+    shift_m: float,
+) -> tuple[float, float]:
+    """Return the slacks (>= 0 met) of the margin rows (the lower of the two) and the trim row."""
+    neo_weights = (ref.neo_wing_weight_kg, ref.neo_propulsion_weight_kg)
+    margin = min(
+        static_margin(ref, wing, wing_weight_kg, propulsion_weight_kg, mach, shift_m)
+        - static_margin(ref, ref.neo_wing, *neo_weights, mach)
+        for mach in STABILITY_MACHS
+    )
+    ratio = tail_load_ratio(
+        ref, wing, wing_weight_kg, propulsion_weight_kg, cl_max_landing, shift_m
+    )
+    trim = 1.0 + forward_tolerance(ref, ref.neo_cl_max_landing) - ratio
+    return margin + ref.document_tolerance, trim
+
+
 def _rows_met(
     ref: BalanceReference,
     wing: WingGeometry,
@@ -469,17 +490,8 @@ def _rows_met(
     shift_m: float,
 ) -> bool:
     """Whether a shifted design meets the three balance rows of question 3."""
-    neo_weights = (ref.neo_wing_weight_kg, ref.neo_propulsion_weight_kg)
-    for mach in STABILITY_MACHS:
-        change = static_margin(
-            ref, wing, wing_weight_kg, propulsion_weight_kg, mach, shift_m
-        ) - static_margin(ref, ref.neo_wing, *neo_weights, mach)
-        if change < -ref.document_tolerance:
-            return False
-    ratio = tail_load_ratio(
-        ref, wing, wing_weight_kg, propulsion_weight_kg, cl_max_landing, shift_m
-    )
-    return ratio <= 1.0 + forward_tolerance(ref, ref.neo_cl_max_landing)
+    margin, trim = _slacks(ref, wing, wing_weight_kg, propulsion_weight_kg, cl_max_landing, shift_m)
+    return margin >= 0.0 and trim >= 0.0
 
 
 def wing_shift_range_m(
@@ -492,10 +504,11 @@ def wing_shift_range_m(
     """Shifts of the MAC quarter chord (aft positive) that meet the three balance rows.
 
     The rows: static margin changes at :data:`STABILITY_MACHS` no lower than minus the document
-    tolerance, tail load ratio no higher than 1 + :func:`forward_tolerance`. Searched in
-    [-0.3, 0.3] m on a 0.01 m grid, each end of the feasible span then bisected to 1e-4 m (the
-    returned ends are feasible). The feasible span is taken as one interval: an aft shift raises
-    both the static margin and the tail load.
+    tolerance, tail load ratio no higher than 1 + :func:`forward_tolerance`. An aft shift raises
+    the static margin (the neutral point moves aft faster than the CG) and the tail load (a
+    longer arm from the forward CG to the wing lift), so the forward end is where the lower margin
+    row reaches its limit and the aft end where the trim row does: each is bisected in
+    [-0.3, 0.3] m to 1e-4 m, keeping the side that meets the row.
 
     Parameters
     ----------
@@ -505,7 +518,7 @@ def wing_shift_range_m(
     Returns
     -------
     tuple[float, float]
-        Forward and aft ends, m.
+        Forward and aft ends, m; both meet the three rows.
 
     Raises
     ------
@@ -515,29 +528,28 @@ def wing_shift_range_m(
     """
     wing_kg, prop_kg, _ = _check_design(wing_weight_kg, propulsion_weight_kg, 0.0)
     cl_max = _require_positive("cl_max_landing", cl_max_landing)
-
-    def met(shift_m: float) -> bool:
-        return _rows_met(ref, wing, wing_kg, prop_kg, cl_max, shift_m)
-
     low_m, high_m = _SHIFT_BOUNDS_M
-    n = round((high_m - low_m) / _SHIFT_GRID_M)
-    grid = [low_m + i * (high_m - low_m) / n for i in range(n + 1)]
-    feasible = [i for i, shift_m in enumerate(grid) if met(shift_m)]
-    if not feasible:
-        raise ValueError(f"no wing shift in [{low_m}, {high_m}] m meets the balance rows")
+    none = ValueError(f"no wing shift in [{low_m}, {high_m}] m meets the balance rows")
 
-    def end(inside_m: float, outside_m: float) -> float:
+    def slack(shift_m: float, row: int) -> float:
+        return _slacks(ref, wing, wing_kg, prop_kg, cl_max, shift_m)[row]
+
+    def end(inside_m: float, outside_m: float, row: int) -> float:
         while abs(outside_m - inside_m) > _SHIFT_TOL_M:
             middle_m = 0.5 * (inside_m + outside_m)
-            if met(middle_m):
+            if slack(middle_m, row) >= 0.0:
                 inside_m = middle_m
             else:
                 outside_m = middle_m
         return inside_m
 
-    first, last = feasible[0], feasible[-1]
-    forward_m = grid[first] if first == 0 else end(grid[first], grid[first - 1])
-    aft_m = grid[last] if last == n else end(grid[last], grid[last + 1])
+    if slack(high_m, 0) < 0.0 or slack(low_m, 1) < 0.0:
+        raise none
+    forward_m = low_m if slack(low_m, 0) >= 0.0 else end(high_m, low_m, 0)
+    aft_m = high_m if slack(high_m, 1) >= 0.0 else end(low_m, high_m, 1)
+    met = (_rows_met(ref, wing, wing_kg, prop_kg, cl_max, s) for s in (forward_m, aft_m))
+    if forward_m > aft_m or not all(met):
+        raise none
     return forward_m, aft_m
 
 

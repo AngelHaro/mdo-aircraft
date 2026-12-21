@@ -201,6 +201,12 @@ def _edited(tmp_path, old, new):
         ("aft_limit_pct: 40.0", "aft_limit_pct: 100.0", "aft_limit"),
         ("forward_limit_pct: 17.0", "forward_limit_pct: 0.0", "forward_limit"),
         ("  status: estimate\n", "  status: to_check\n", "status"),
+        ("forward_limit_pct: 17.0", "forward_limit_pct: 45.0", "ahead of the aft"),
+        ("document_tolerance_pct: 0.5", "document_tolerance_pct: 0.0", "document_tolerance"),
+        ("wing_cg_chord_nd: 0.40", "wing_cg_chord_nd: 1.2", "wing_cg_chord"),
+        ("tail_efficiency_nd: 0.9", "tail_efficiency_nd: 0.0", "tail_efficiency"),
+        ("zero_lift_moment_flaps_nd: -0.35", "zero_lift_moment_flaps_nd: .nan", "zero_lift"),
+        ("tail_height_m: 0.0", "tail_height_m: .nan", "tail_height_m"),
     ],
 )
 def test_bad_data_raises(tmp_path, neo_values, old, new, match):
@@ -232,6 +238,13 @@ def test_bad_arguments_raise(ref, neo_values):
             balance.forward_tolerance(ref, bad)
     with pytest.raises(ValueError, match="wing_shift_m"):
         balance.static_margin(ref, a320, wing_kg, prop_kg, 0.2, math.nan)
+    for bad in (0.0, -1.0):
+        with pytest.raises(ValueError, match="tail_arm_m"):
+            balance.downwash_gradient(a320, bad, 0.0, 0.2)
+        with pytest.raises(ValueError, match="aspect_ratio"):
+            balance.lift_slope_polhamus(bad, 0.0, 0.2)
+    with pytest.raises(ValueError, match="sweep_c2_rad"):
+        balance.lift_slope_polhamus(9.4, math.nan, 0.2)
 
 
 def _neo_inputs(ref):
@@ -309,6 +322,32 @@ def test_wing_shift_range(ref):
         balance.wing_shift_range_m(ref, a320, *_weights(ref), math.nan)
 
 
+def test_shift_slacks_are_monotone(ref):
+    """Premise of wing_shift_range_m: an aft shift raises the margins and the tail load."""
+    a320 = ref.neo_wing
+    for area_m2, aspect_ratio in ((110.0, 10.5), (122.4, 9.4), (134.6, 8.644)):
+        design = wing(area_m2, aspect_ratio, a320.sweep_c4_rad, a320.thickness_mean, ref.identity)
+        slacks = [
+            balance._slacks(ref, design, *_weights(ref), ref.neo_cl_max_landing, i / 100.0)
+            for i in range(-30, 31)
+        ]
+        for (margin_a, trim_a), (margin_b, trim_b) in zip(slacks, slacks[1:], strict=False):
+            assert margin_b > margin_a and trim_b < trim_a
+
+
+def test_narrow_shift_range(ref):
+    """A span narrower than 10 mm between two centimetre nodes is found, not refused."""
+    wing_kg, prop_kg = _weights(ref)
+    lighter_kg = prop_kg - 730.0  # lighter engines: the CG moves aft, the forward end aft
+    cl_max = 1.018 * ref.neo_cl_max_landing  # more trim load: the aft end forward
+    forward_m, aft_m = balance.wing_shift_range_m(ref, ref.neo_wing, wing_kg, lighter_kg, cl_max)
+    print(f"\nnarrow range: {forward_m * 1e3:.2f} to {aft_m * 1e3:.2f} mm")
+    assert 0.010 < forward_m < aft_m < 0.020
+    args = (ref, ref.neo_wing, wing_kg, lighter_kg, cl_max)
+    assert balance._rows_met(*args, forward_m) and balance._rows_met(*args, aft_m)
+    assert not balance._rows_met(*args, 0.010) and not balance._rows_met(*args, 0.020)
+
+
 def _violations(problem, outputs):
     """Return {label: amount} of the rows a Q3Point's flat outputs violate."""
     violated = {}
@@ -366,3 +405,75 @@ def test_optimum_with_balance(knobs, mix, settings, ref):
     assert all(abs(amount) <= 1e-6 * max(1.0, abs(amount)) for amount in violated.values())
     assert outputs["static_margin_change_low"] == pytest.approx(-0.0037, abs=0.0025)
     assert shifts_m[0] <= 0.0 <= shifts_m[1]
+    # The balance rows are inactive: the same optimum as without them.
+    assert not any(label.split(":")[0] in balance.BALANCE_OUTPUTS for label in best.active)
+    assert best.weighted_trip_fuel_kg == pytest.approx(plain.weighted_trip_fuel_kg, abs=1e-4)
+
+
+@pytest.fixture(scope="module")
+def plain(knobs, mix, settings):
+    """Return the full optimum without balance, one start at the neo."""
+    return question3.best_q3(
+        question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR, balance=False)
+    )
+
+
+def _variant_config(tmp_path, edits):
+    """Return a config tree with the reference files and a balance file with ``edits`` applied."""
+    reference = tmp_path / "reference"
+    reference.mkdir()
+    for path in REFERENCE_DIR.glob("*.yaml"):
+        (reference / path.name).write_bytes(path.read_bytes())
+    text = BALANCE_PATH.read_text(encoding="utf-8")
+    for old, new in edits:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    (tmp_path / "question3").mkdir()
+    (tmp_path / "question3" / BALANCE_PATH.name).write_text(text, encoding="utf-8")
+    return reference
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    "edits",
+    [
+        [
+            ("aft_limit_pct: 40.0", "aft_limit_pct: 36.1"),
+            ("aft_weight_kg: 72900", "aft_weight_kg: 79400"),
+        ],
+        [
+            ("aft_limit_pct: 40.0", "aft_limit_pct: 43.0"),
+            ("aft_weight_kg: 72900", "aft_weight_kg: 66400"),
+        ],
+        # Engine arm -2 and -4 m (from -2.838 m) through the inlet station.
+        [("inlet_to_nose_m: 11.14", "inlet_to_nose_m: 11.977875")],
+        [("inlet_to_nose_m: 11.14", "inlet_to_nose_m: 9.977875")],
+        [("zero_lift_moment_flaps_nd: -0.35", "zero_lift_moment_flaps_nd: -0.2")],
+        [("zero_lift_moment_flaps_nd: -0.35", "zero_lift_moment_flaps_nd: -0.5")],
+    ],
+    ids=["aft-36.1", "aft-43", "arm-2", "arm-4", "cm-0.2", "cm-0.5"],
+)
+def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, plain, edits):
+    """The optimum does not depend on the aft limit, the engine arm or C_m0 (spec #117)."""
+    reference = _variant_config(tmp_path, edits)
+    variant = question3.best_q3(
+        question3.optimise_q3(knobs, mix, settings, reference_dir=reference)
+    )
+    balance_values = {name: variant.outputs[name] for name in balance.BALANCE_OUTPUTS}
+    print(
+        f"\n{edits}: {variant.weighted_trip_fuel_kg!r} kg "
+        f"(no balance {plain.weighted_trip_fuel_kg!r}); balance {balance_values}; "
+        f"active {variant.active}"
+    )
+    if "inlet_to_nose_m" in str(edits):
+        arm_m = balance.BalanceReference.from_reference(
+            tmp_path / "question3" / BALANCE_PATH.name,
+            reference,
+            neo_wing_weight_kg=1.0,
+            neo_propulsion_weight_kg=1.0,
+            neo_cl_max_landing=1.0,
+        ).engine_arm_m
+        assert arm_m in (pytest.approx(-2.0, abs=1e-9), pytest.approx(-4.0, abs=1e-9))
+    assert variant.converged and variant.kkt_residual <= 1e-6
+    assert not any(label.split(":")[0] in balance.BALANCE_OUTPUTS for label in variant.active)
+    assert variant.weighted_trip_fuel_kg == pytest.approx(plain.weighted_trip_fuel_kg, rel=2e-4)
