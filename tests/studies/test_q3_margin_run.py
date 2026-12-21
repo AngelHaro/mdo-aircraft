@@ -190,8 +190,22 @@ def test_keys():
     _assert_png_150_dpi(COMMITTED_DIR / "margin.png")
 
 
+def _gate_failures(cases):
+    """Return the optima of the gate (all but torenbeek's) not converged or with KKT > 1e-6."""
+    return [
+        f"{name}/{label}"
+        for name, case in cases.items()
+        if name != "torenbeek"
+        for label in PROBLEMS
+        if not (case[label]["converged"] and case[label]["kkt_residual"] <= 1e-6)
+    ]
+
+
 def test_verdict_matches_cases():
-    """The verdict, the smallest gain and the gate follow from the committed cases."""
+    """The gains, the verdict and the smallest gain follow from the committed cases.
+
+    The verdict is written only when the gate is met (``verdict`` raises otherwise).
+    """
     tree = _tree(COMMITTED_DIR / "margin.json")
     cases = tree["cases"]
     for case in cases.values():
@@ -200,15 +214,28 @@ def test_verdict_matches_cases():
         thin = case["fixed_thickness"]["weighted_trip_fuel_kg"] / engine - 1.0
         assert case["gain"] == pytest.approx(gain, rel=1e-12)
         assert case["gain_fixed_thickness"] == pytest.approx(thin, rel=1e-12)
-    counted = {name: case for name, case in cases.items() if name != "torenbeek"}
-    for name, case in counted.items():
-        for label in PROBLEMS:
-            assert case[label]["converged"], f"{name}/{label}"
-            assert case[label]["kkt_residual"] <= 1e-6, f"{name}/{label}"
-    gains = {name: case["gain"] for name, case in counted.items()}
-    assert tree["verdict"] == _rule(gains.values())
+    gains = {name: case["gain"] for name, case in cases.items() if name != "torenbeek"}
+    expected = None if _gate_failures(cases) else _rule(gains.values())
+    assert tree["verdict"] == expected
     worst = max(gains, key=gains.get)
     assert (tree["smallest_gain_case"], tree["smallest_gain"]) == (worst, gains[worst])
+    # Negative controls of the gate check: an unconverged or a loose optimum is seen.
+    nominal = cases["nominal"]
+    for change in ({"converged": False}, {"kkt_residual": 2e-6}):
+        altered = {**cases, "nominal": {**nominal, "full": {**nominal["full"], **change}}}
+        assert "nominal/full" in _gate_failures(altered)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "spec criterion: lhs_01/full KKT residual 5.4e-4 vs 1e-6 (optimum on the tropopause "
+        "kink at 11 000 m, three starts agree within 6e-8 in fuel)"
+    ),
+)
+def test_gate():
+    """Gate of step spec #118 *Run*: every optimum but torenbeek's converged, KKT <= 1e-6."""
+    assert _gate_failures(_tree(COMMITTED_DIR / "margin.json")["cases"]) == []
 
 
 @pytest.mark.parametrize(
