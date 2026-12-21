@@ -106,8 +106,8 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 |---|---|---|---|---|---|---|
 | #39 | design (major) | Question 3 formulation: Korn's law, anchored weights, balance, reference and margin check | #37 | G5 | [2.11-question3.md](docs/knowledge/spec/2.11-question3.md) | done |
 | #116 | step | Question 3 problem: Korn's law, anchored weights, mission set with the wing free | #39 | G5 | [plans/116-q3-problem.md](plans/116-q3-problem.md) | in review (PR #119) |
-| #117 | step | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | [plans/117-q3-balance.md](plans/117-q3-balance.md) | in progress |
-| #118 | step | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | [plans/118-q3-margin.md](plans/118-q3-margin.md) | open |
+| #117 | step | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | [plans/117-q3-balance.md](plans/117-q3-balance.md) | in review (PR #121) |
+| #118 | step | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | [plans/118-q3-margin.md](plans/118-q3-margin.md) | in progress |
 | #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum | #118 | G5 | — | open |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #40, #12 | G5 | — | open |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index | #40 | G5 | — | open |
