@@ -12,7 +12,7 @@ measured from the quarter chord of the mean aerodynamic chord (station 18.85 m),
 - Aft CG in two groups (AAF tema 14): the fuselage group fixed, the wing group changed by the
   design's wing and propulsion weights.
 - Trim at the forward limit (AAF tema 15): tail lift coefficient proportional to
-  S [|C_m0| c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_wing + W_prop)/W_aft)], C_L the landing
+  S [abs(C_m0) c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_wing + W_prop)/W_aft)], C_L the landing
   C_L,max / 1.23**2 (V_REF = 1.23 V_S, CS 25.125); the weight cancels.
 
 ``c`` is the design's trapezoid MAC (:func:`~mdo.aircraft.geometry.wing`); the certified
@@ -118,7 +118,7 @@ def downwash_gradient(
     """Downwash gradient at the tail, de/da, by DATCOM.
 
     ``4.44 [k_A k_l k_H sqrt(cos L_c4)]**1.19 a(M)/a(0)`` with ``k_A = 1/A - 1/(1 + A**1.7)``,
-    ``k_l = (10 - 3 l)/7``, ``k_H = (1 - |h/b|)/(2 l_h/b)**(1/3)`` and ``a`` the wing's Polhamus
+    ``k_l = (10 - 3 l)/7``, ``k_H = (1 - abs(h/b))/(2 l_h/b)**(1/3)`` and ``a`` the wing's Polhamus
     slope (Scholz, *Aircraft Design*, ch. 11, eqs. 11.34-11.37).
 
     Parameters
@@ -402,7 +402,7 @@ def _tail_load(
     cl_max_landing: float,
     shift_m: float,
 ) -> float:
-    """S [|C_m0| c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_wing + W_prop)/W_aft)] (tema 15)."""
+    """S [abs(C_m0) c + C_L (0.25 - x_fwd) c_ref + C_L d (1 - (W_w + W_p)/W_aft)] (tema 15)."""
     cl = cl_max_landing / APPROACH_FACTOR**2
     arm_m = (_QUARTER - ref.forward_limit) * ref.reference_chord_m + shift_m * (1.0 - weight_ratio)
     return wing.area_m2 * (abs(ref.zero_lift_moment_flaps) * wing.mac_m + cl * arm_m)
@@ -447,7 +447,7 @@ def tail_load_ratio(
 def forward_tolerance(ref: BalanceReference, cl_max_landing_neo: float) -> float:
     """Increase of :func:`tail_load_ratio` equal to moving the neo's forward CG 0.5 % MAC forward.
 
-    ``C_L tol c_ref / (|C_m0| c_neo + C_L (0.25 - x_fwd) c_ref)``, ``tol`` the document tolerance
+    ``C_L tol c_ref / (abs(C_m0) c_neo + C_L (0.25 - x_fwd) c_ref)``, ``tol`` the document tolerance
     of the certified chord (*Getting to Grips with Weight and Balance*, p. 139).
 
     Raises
