@@ -5,7 +5,8 @@ stage-length mix of question 2, with the bypass ratio, the TOC thrust, the wing 
 thickness and the cruise point free, under the requirements the modelled neo meets. The weights
 are *anchored* on the neo certificate, the drag divergence follows Korn's law and the landing lift
 is set by the neo's approach speed (:class:`~mdo.aircraft.model.RemodelSettings`). Contract:
-``docs/knowledge/spec/2.11-question3.md``; the balance constraints come in #117.
+``docs/knowledge/spec/2.11-question3.md``; the balance rows (static margin and trim no worse
+than the neo) come from :mod:`mdo.aircraft.balance`.
 """
 
 from __future__ import annotations
@@ -19,6 +20,13 @@ from pathlib import Path
 from mdo.aircraft.aero.discipline import AeroDiscipline
 from mdo.aircraft.aero.drag import korn_kappa
 from mdo.aircraft.aero.highlift import APPROACH_FACTOR, cl_max
+from mdo.aircraft.balance import (
+    BALANCE_FILE,
+    BALANCE_OUTPUTS,
+    BalanceDiscipline,
+    BalanceReference,
+    forward_tolerance,
+)
 from mdo.aircraft.constraints import constraints
 from mdo.aircraft.geometry import wing
 from mdo.aircraft.mission_set import (
@@ -38,6 +46,7 @@ from mdo.aircraft.performance import stall_speed_mps
 from mdo.aircraft.question2 import BEST_TIE_REL, H_MIN_BASE_M, NEO_BPR, THRUST_TOC_BOUNDS
 from mdo.aircraft.question2_mix import MIX_BPR_BOUNDS, MIX_OBJECTIVE_REF_KG
 from mdo.common.data import load
+from mdo.core.discipline import Discipline
 from mdo.core.drivers import MDF, DriverOptions, multistart
 from mdo.core.mda import GaussSeidel
 from mdo.core.problem import Constraint, DesignVariable, Objective, Problem
@@ -216,7 +225,21 @@ def neo_limits(
     MDANotConverged
         The MDA of a mission fails at the neo; propagates unchanged.
     """
-    values = _mission_set(knobs, mix, settings, reference_dir).compute(_neo_design(reference_dir))
+    return _limits(_neo_values(knobs, mix, settings, reference_dir))
+
+
+def _neo_values(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str],
+) -> dict[str, Value]:
+    """Return the outputs of the mission set at the neo under ``settings``."""
+    return _mission_set(knobs, mix, settings, reference_dir).compute(_neo_design(reference_dir))
+
+
+def _limits(values: Mapping[str, Value]) -> NeoLimits:
+    """Return the :class:`NeoLimits` of the mission-set outputs at the neo."""
     return NeoLimits(
         takeoff_field_length_m=float(values["takeoff_field_length_m"]),
         landing_field_length_m=float(values["landing_field_length_m"]),
@@ -263,17 +286,24 @@ def question3_problem(
     free: Sequence[str] = Q3_VARIABLES,
     fixed_values: Mapping[str, float] | None = None,
     reference_dir: str | os.PathLike[str] = "config/reference",
+    balance: bool = True,
 ) -> Problem:
-    """Return question 3 without the balance constraints: minimum weighted trip fuel.
+    """Return question 3: minimum weighted trip fuel.
 
-    One discipline, the anchored :class:`~mdo.aircraft.mission_set.MissionSet` with every name
-    of :data:`Q3_VARIABLES` an input. The free ones are design variables, starting at the neo,
+    The anchored :class:`~mdo.aircraft.mission_set.MissionSet` with every name of
+    :data:`Q3_VARIABLES` an input, then, with ``balance``, the
+    :class:`~mdo.aircraft.balance.BalanceDiscipline` whose neo is the neo point of this problem
+    (its wing and propulsion weights and landing C_L,max under ``settings``) and whose data file
+    is ``question3/a320_balance.yaml`` next to ``reference_dir``. The free ones are design
+    variables, starting at the neo,
     with bounds ``MIX_BPR_BOUNDS`` (BPR), 0.85-1.25 x LEAP (TOC thrust) and :class:`DesignBox`
     (the rest); the others are parameters at ``fixed_values`` or at the neo value. Constraints,
     in order: :data:`REGISTRY_CONSTRAINTS` (take-off and landing lengths and block time no worse
     than :func:`neo_limits`, nacelle clearance 0.457 m), the ceiling of the requirement mission,
-    buffet margin, fuel volume and landing weight of every mission of the mix, and the design
-    range (``2.11-question3.md``, *Constraints*).
+    buffet margin, fuel volume and landing weight of every mission of the mix, the design
+    range and, with ``balance``, the static margin changes at Mach 0.2 and 0.78 >= -0.005 and
+    the tail load ratio <= 1 + :func:`~mdo.aircraft.balance.forward_tolerance` of the neo
+    (``2.11-question3.md``, *Constraints* and *Balance*).
 
     Parameters
     ----------
@@ -284,6 +314,8 @@ def question3_problem(
         reference problem.
     fixed_values : Mapping[str, float] or None
         Values (SI) of names that are not free, replacing their neo value.
+    balance : bool
+        Add the balance discipline and its three rows.
 
     Returns
     -------
@@ -298,7 +330,8 @@ def question3_problem(
         The MDA fails at the neo (the limits); propagates unchanged.
     """
     chosen, fixed = _checked_free(free, fixed_values or {})
-    limits = neo_limits(knobs, mix, settings, reference_dir)
+    neo_values = _neo_values(knobs, mix, settings, reference_dir)
+    limits = _limits(neo_values)
     neo = _neo_design(reference_dir)
     n = len(mix.missions)
     rows = [
@@ -326,6 +359,37 @@ def question3_problem(
         ),
         Constraint("design_range_tow_ratio", upper=1.0, source="Airbus AC, A320neo point A"),
     ]
+    disciplines: list[Discipline] = [_mission_set(knobs, mix, settings, reference_dir)]
+    if balance:
+        reference = BalanceReference.from_reference(
+            Path(reference_dir).parent / "question3" / Path(BALANCE_FILE).name,
+            reference_dir,
+            neo_wing_weight_kg=float(neo_values["wing_weight_kg"]),
+            neo_propulsion_weight_kg=float(neo_values["propulsion_weight_kg"]),
+            neo_cl_max_landing=float(neo_values["cl_max_landing"]),
+        )
+        disciplines.append(BalanceDiscipline(reference))
+        margin_source = "no worse than the neo within 0.5 % MAC, 2.11-question3.md Balance"
+        rows += [
+            Constraint(
+                "static_margin_change_low",
+                lower=-reference.document_tolerance,
+                ref=0.01,
+                source=margin_source,
+            ),
+            Constraint(
+                "static_margin_change_cruise",
+                lower=-reference.document_tolerance,
+                ref=0.01,
+                source=margin_source,
+            ),
+            Constraint(
+                "tail_load_ratio",
+                upper=1.0 + forward_tolerance(reference, reference.neo_cl_max_landing),
+                ref=0.05,
+                source="trim at the certified forward CG, 2.11-question3.md Balance",
+            ),
+        ]
     variables = [
         DesignVariable(name, *_bounds(name, reference_dir), initial=neo[name])
         for name in Q3_VARIABLES
@@ -335,7 +399,7 @@ def question3_problem(
         name: fixed.get(name, neo[name]) for name in Q3_VARIABLES if name not in chosen
     }
     return Problem(
-        [_mission_set(knobs, mix, settings, reference_dir)],
+        disciplines,
         variables,
         Objective("weighted_trip_fuel_kg", ref=MIX_OBJECTIVE_REF_KG),
         rows,
@@ -354,6 +418,7 @@ def _reported(values: Mapping[str, Value]) -> dict[str, float]:
         *EXTRA_OUTPUTS,
     )
     reported = {name: float(values[name]) for name in scalars}
+    reported |= {name: float(values[name]) for name in BALANCE_OUTPUTS if name in values}
     for base in PER_MISSION_OUTPUTS:
         name = f"{base}_missions"
         reported |= {f"{name}[{i}]": float(value) for i, value in enumerate(values[name])}
@@ -384,12 +449,13 @@ def optimise_q3(
     seed: int = 0,
     fd_step: float | None = None,
     reference_dir: str | os.PathLike[str] = "config/reference",
+    balance: bool = True,
 ) -> tuple[Q3Point, ...]:
     """Run MDF on :func:`question3_problem`: the first start at the neo, the rest a hypercube.
 
     Parameters
     ----------
-    knobs, mix, settings, free, fixed_values, reference_dir
+    knobs, mix, settings, free, fixed_values, reference_dir, balance
         As :func:`question3_problem`.
     n_starts : int
         Number of starts, >= 1: the neo point, then ``n_starts - 1`` Latin-hypercube starts of
@@ -416,7 +482,7 @@ def optimise_q3(
     """
     if n_starts < 1:
         raise ValueError(f"n_starts must be >= 1, got {n_starts!r}")
-    problem = question3_problem(knobs, mix, settings, free, fixed_values, reference_dir)
+    problem = question3_problem(knobs, mix, settings, free, fixed_values, reference_dir, balance)
     driver = MDF(
         problem,
         GaussSeidel(problem, tol=_MDA_TOL, max_iter=_MDA_MAX_ITER),
