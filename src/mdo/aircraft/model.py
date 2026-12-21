@@ -3,8 +3,10 @@
 :func:`build_aircraft` wires propulsion (#20), geometry (this module), aerodynamics (#22, #26),
 weights (#23), mission (#25), speeds and performance (#26) into one
 :class:`~mdo.core.problem.Problem` for the ceo and the neo in the **fixed** mode (certificate
-weights; questions 1-2) and for the **remodelled** A320 (wing weight and MZFW follow the wing,
-MTOW from the design mission; question 3). :func:`solve_aircraft` runs its MDA.
+weights; questions 1-2), for the **remodelled** A320 (wing weight and MZFW follow the wing,
+MTOW from the design mission; #23) and in the **anchored** mode of question 3 (wing weight and
+MZFW follow the wing from the neo certificate, MTOW fixed; :class:`RemodelSettings`).
+:func:`solve_aircraft` runs its MDA.
 :class:`DesignBox` and :func:`grid_levels` give the 5-level grid of gate G2.
 
 The defaults of :class:`ModelKnobs` are provisional; the calibrated knobs are read by
@@ -56,7 +58,7 @@ from mdo.core.problem import DesignVariable, Objective, Problem
 from mdo.core.variables import Value, Variable
 
 Variant = Literal["ceo", "neo"]
-ModelMode = Literal["fixed", "remodelled"]
+ModelMode = Literal["fixed", "remodelled", "anchored"]
 
 ENGINE_OF_VARIANT: Mapping[Variant, EngineName] = MappingProxyType(
     {"ceo": "cfm56_5b4", "neo": "leap_1a26"}
@@ -129,6 +131,32 @@ class ModelKnobs:
     k_landing: float = 0.953006
     k_tsfc: float = 1.0
     k_tsfc_leap: float = 1.0
+
+
+@dataclass(frozen=True)
+class RemodelSettings:
+    """What question 3 changes in the model. The defaults are the model of questions 1 and 2.
+
+    Kept apart from :class:`ModelKnobs`, which the committed results write out (step spec #116,
+    *Decisions*). Contract: ``docs/knowledge/spec/2.11-question3.md``.
+
+    Parameters
+    ----------
+    kappa : float or None
+        Technology factor of Korn's drag-divergence law; None: Torenbeek eq. 7-38 with
+        ``knobs.m_star``.
+    k_cl_max_landing : float
+        Factor on ``cl_max_landing`` only.
+    k_wing_weight : float
+        Factor on the wing-weight change from the A320 wing (remodelled and anchored modes).
+    k_climb_thrust : float
+        Factor on the climb thrust of the ceiling only.
+    """
+
+    kappa: float | None = None
+    k_cl_max_landing: float = 1.0
+    k_wing_weight: float = 1.0
+    k_climb_thrust: float = 1.0
 
 
 _GEOMETRY_INPUTS: tuple[Variable, ...] = (
@@ -523,20 +551,24 @@ def build_aircraft(
     weights: CertificateWeights | None = None,
     thrust_toc_bounds_n: tuple[float, float] | None = None,
     fixed_values: Mapping[str, float] | None = None,
+    settings: RemodelSettings | None = None,
 ) -> Problem:
     """Build the coupled problem of the variant in the given mode and mission point.
 
     Disciplines, in order: propulsion, geometry, aerodynamics, weights, mission, speeds,
     performance. Fixed mode: certificate weights of the variant (``mtow_kg`` from weights).
     Remodelled mode: wing weight and MZFW follow the wing, ``mtow_kg`` comes from the design
-    mission. Every design variable not chosen is a parameter at its A320 value (BPR of the
-    variant, identity wing, ``reference_cruise``) or at its value in ``fixed_values``;
+    mission. Anchored mode: wing weight and MZFW follow the wing with the LEAP-1A26 group as
+    reference, MZFW and MLW move from the variant's certificate, ``mtow_kg`` is the certificate's
+    (an output of weights, as in the fixed mode). Every design variable not chosen is a
+    parameter at its A320 value (BPR of the variant, identity wing, ``reference_cruise``) or at
+    its value in ``fixed_values``;
     ``thrust_toc_n`` = :func:`toc_thrust_n`, or a design variable with ``thrust_toc_bounds_n``.
 
     Parameters
     ----------
     variant : {"ceo", "neo"}
-    mode : {"fixed", "remodelled"}
+    mode : {"fixed", "remodelled", "anchored"}
     point : {"A", "B", "C", "design"}
         Payload-range point or design mission; the remodelled mode needs ``"design"``.
     reference_dir : str or os.PathLike
@@ -561,6 +593,8 @@ def build_aircraft(
     fixed_values : Mapping[str, float] or None
         Values (SI) of names of ``DESIGN_VARIABLES`` that are not design variables, replacing
         their A320 value.
+    settings : RemodelSettings or None
+        The options of question 3; None: ``RemodelSettings()``, the model of questions 1 and 2.
 
     Returns
     -------
@@ -573,8 +607,9 @@ def build_aircraft(
         Unknown variant, mode or point; remodelled mode with ``point != "design"``; point
         ``"design"`` without ``design_payload_kg`` and ``design_range_m``, or either given at
         another point; a design variable not in ``DESIGN_VARIABLES`` or repeated; ``weights`` in
-        the remodelled mode; ``thrust_toc_bounds_n`` not finite, with lower <= 0 or
-        lower >= upper, or without the initial thrust inside; a ``fixed_values`` key that is not
+        the remodelled or anchored mode; ``settings.k_wing_weight`` != 1 in the fixed mode;
+        ``thrust_toc_bounds_n`` not finite, with lower <= 0 or lower >= upper, or without the
+        initial thrust inside; a ``fixed_values`` key that is not
         in ``DESIGN_VARIABLES`` or is a design variable, or a value that is not finite.
     """
     engine = _check_variant(variant)
@@ -584,7 +619,7 @@ def build_aircraft(
         raise ValueError(f"point must be one of {get_args(MissionPoint)}, got {point!r}")
     if mode == "remodelled" and point != "design":
         raise ValueError(f"the remodelled mode needs point 'design', got {point!r}")
-    if mode == "remodelled" and weights is not None:
+    if mode != "fixed" and weights is not None:
         raise ValueError("weights is only for the fixed mode")
     if point == "design":
         if design_payload_kg is None or design_range_m is None:
@@ -603,6 +638,7 @@ def build_aircraft(
         if len(set(chosen)) != len(chosen):
             raise ValueError(f"design variables repeated in {list(chosen)}")
     knobs = ModelKnobs() if knobs is None else knobs
+    settings = RemodelSettings() if settings is None else settings
     directory = Path(reference_dir)
     identity, a320, box = _reference_values(str(directory.resolve()))
     a320_values: dict[str, float] = {
@@ -617,13 +653,17 @@ def build_aircraft(
             w_rest_kg=knobs.w_rest_kg,
             variant=variant,
             certificate=weights,
+            k_wing_weight=settings.k_wing_weight,
         )
     else:
+        reference_engine: EngineName = "cfm56_5b4" if mode == "remodelled" else "leap_1a26"
         weights_discipline = WeightsDiscipline(
-            "remodelled",
+            mode,
             directory,
             w_rest_kg=knobs.w_rest_kg,
-            prop_weight_ref_kg=propulsion_group_weight_kg("cfm56_5b4", directory),
+            variant=variant,
+            prop_weight_ref_kg=propulsion_group_weight_kg(reference_engine, directory),
+            k_wing_weight=settings.k_wing_weight,
         )
     disciplines: list[Discipline] = [
         PropulsionDiscipline(

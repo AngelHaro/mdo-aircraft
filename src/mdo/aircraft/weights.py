@@ -31,7 +31,7 @@ SAFETY_FACTOR: float = 1.5
 K_W: float = 6.67e-3
 B_REF_M: float = 1.905
 
-WeightsMode = Literal["fixed", "remodelled"]
+WeightsMode = Literal["fixed", "remodelled", "anchored"]
 Variant = Literal["ceo", "neo"]
 
 
@@ -190,13 +190,17 @@ def remodelled_wing(
     prop_weight_kg: float,
     prop_weight_ref_kg: float,
     ref: WingWeightReference,
+    k_wing_weight: float = 1.0,
 ) -> tuple[float, float]:
     """Wing weight and MZFW of a remodelled wing that keeps the A320 structural payload.
 
     Solves W_w = Torenbeek(wing, MZFW) with
     MZFW = ref.mzfw_kg + (W_w - ref.wing_weight_kg) + (prop_weight_kg - prop_weight_ref_kg)
     and (t/c)_root = ref.root_to_mean_thickness * wing.thickness_mean (step spec #23,
-    *Decisions*), by bisection on [0.3, 3] x ref.wing_weight_kg to 1e-9 kg.
+    *Decisions*), by bisection on [0.3, 3] x ref.wing_weight_kg to 1e-9 kg. With
+    ``k_wing_weight`` != 1 it solves W_w = ref.wing_weight_kg + k (Torenbeek(wing, MZFW) -
+    ref.wing_weight_kg) instead, the same bisection (step spec #116, *Interfaces*): the factor
+    scales the change of the wing weight from the A320 wing.
 
     Parameters
     ----------
@@ -205,8 +209,10 @@ def remodelled_wing(
     prop_weight_kg : float
         Propulsion group of the design (both engines).
     prop_weight_ref_kg : float
-        Propulsion group of the ceo reference (both engines).
+        Propulsion group of the reference engines (both engines).
     ref : WingWeightReference
+    k_wing_weight : float
+        Factor on the change of the wing weight; 1 is the plain Torenbeek wing.
 
     Returns
     -------
@@ -216,13 +222,22 @@ def remodelled_wing(
     Raises
     ------
     ValueError
-        The root is not bracketed (including no positive MZFW in the bracket).
+        The root is not bracketed (including no positive MZFW in the bracket), or
+        ``k_wing_weight`` not positive and finite.
     """
+    _require_positive("k_wing_weight", k_wing_weight)
     root_ratio = ref.root_to_mean_thickness * wing.thickness_mean
     offset_kg = ref.mzfw_kg - ref.wing_weight_kg + (prop_weight_kg - prop_weight_ref_kg)
 
     def residual(wing_kg: float) -> float:
         return wing_kg - wing_weight_torenbeek_kg(wing, root_ratio, offset_kg + wing_kg, ref.n_ult)
+
+    def residual_scaled(wing_kg: float) -> float:
+        torenbeek_kg = wing_weight_torenbeek_kg(wing, root_ratio, offset_kg + wing_kg, ref.n_ult)
+        return wing_kg - ref.wing_weight_kg - k_wing_weight * (torenbeek_kg - ref.wing_weight_kg)
+
+    if k_wing_weight != 1.0:  # k = 1 keeps the residual of #23, so its numbers keep every digit
+        residual = residual_scaled
 
     lo = _BRACKET[0] * ref.wing_weight_kg
     hi = _BRACKET[1] * ref.wing_weight_kg
@@ -255,7 +270,7 @@ class WeightsBreakdown:
     oew_kg: float
     mzfw_kg: float
     mlw_kg: float
-    mtow_kg: float | None  # fixed mode: certificate; remodelled: None (from the mission)
+    mtow_kg: float | None  # fixed, anchored: certificate; remodelled: None (from the mission)
 
 
 @dataclass(frozen=True)
@@ -288,18 +303,22 @@ _MTOW_OUTPUT = Variable("mtow_kg", "kg", ref=7.5e4)
 
 
 class WeightsDiscipline(Discipline):
-    """OEW split and characteristic weights in the fixed or the remodelled mode.
+    """OEW split and characteristic weights in the fixed, remodelled or anchored mode.
 
     Inputs: ``wing_area_m2`` (m**2), ``aspect_ratio``, ``sweep_c4_rad`` (rad),
     ``thickness_mean`` and, per engine, ``engine_weight_kg``, ``nacelle_weight_kg``,
     ``pylon_weight_kg`` (kg). Outputs (kg): ``wing_weight_kg``, ``propulsion_weight_kg``,
-    ``oew_kg``, ``mzfw_kg``, ``mlw_kg`` and, in the fixed mode only, ``mtow_kg``.
+    ``oew_kg``, ``mzfw_kg``, ``mlw_kg`` and, in the fixed and anchored modes, ``mtow_kg``.
 
     - **fixed**: the wing is the A320 reference wing whatever the wing inputs (accepted and
       ignored); MZFW, MLW and MTOW are ``weights_max`` of the variant file, or
       ``certificate`` when given.
     - **remodelled**: wing and MZFW from :func:`remodelled_wing`; MLW = MZFW + (ceo MLW - ceo MZFW);
       no MTOW (it comes from the mission). ``variant`` is ignored.
+    - **anchored** (question 3, ``2.11-question3.md``): wing and MZFW from :func:`remodelled_wing`
+      with ``prop_weight_ref_kg`` (the LEAP-1A26 group); MZFW and MLW = ``weights_max`` of the
+      variant + (that MZFW - the A320 reference MZFW), MTOW = ``weights_max.mtow_kg``. At the
+      A320 wing with the reference engines they are the certificate weights.
 
     Both modes: propulsion = 2 (engine + nacelle + pylon); OEW = ``w_rest_kg`` + wing + propulsion.
     Derivatives are left to finite differences in the core.
@@ -315,19 +334,23 @@ class WeightsDiscipline(Discipline):
     variant : {"ceo", "neo"}
         Certificate weights of the fixed mode.
     prop_weight_ref_kg : float or None
-        Propulsion group of the ceo (both engines); required in the remodelled mode.
+        Propulsion group of the reference engines (both engines): the ceo's in the remodelled
+        mode, the LEAP-1A26's in the anchored mode; required in both.
     certificate : CertificateWeights or None
         Fixed mode only: weights that replace ``weights_max`` of the variant file (a chart drawn
         at another weight variant, ``2.10-calibration.md``).
+    k_wing_weight : float
+        Remodelled and anchored modes: factor on the change of the wing weight from the A320
+        wing (:func:`remodelled_wing`); 1 by default.
     name : str or None
         Discipline name; default: the class name.
 
     Raises
     ------
     ValueError
-        Unknown mode or variant, non-positive ``w_rest_kg``, remodelled mode without
-        ``prop_weight_ref_kg``, ``certificate`` in the remodelled mode or with a non-positive
-        weight.
+        Unknown mode or variant, non-positive ``w_rest_kg``, remodelled or anchored mode without
+        ``prop_weight_ref_kg``, ``certificate`` outside the fixed mode or with a non-positive
+        weight, ``k_wing_weight`` not positive and finite or != 1 in the fixed mode.
     """
 
     def __init__(
@@ -338,6 +361,7 @@ class WeightsDiscipline(Discipline):
         variant: Variant = "ceo",
         prop_weight_ref_kg: float | None = None,
         certificate: CertificateWeights | None = None,
+        k_wing_weight: float = 1.0,
         name: str | None = None,
     ) -> None:
         super().__init__(name)
@@ -346,9 +370,12 @@ class WeightsDiscipline(Discipline):
         if variant not in get_args(Variant):
             raise ValueError(f"variant must be one of {get_args(Variant)}, got {variant!r}")
         _require_positive("w_rest_kg", w_rest_kg)
-        if mode == "remodelled":
+        _require_positive("k_wing_weight", k_wing_weight)
+        if mode == "fixed" and k_wing_weight != 1.0:
+            raise ValueError("k_wing_weight is only for the remodelled and anchored modes")
+        if mode != "fixed":
             if prop_weight_ref_kg is None:
-                raise ValueError("the remodelled mode needs prop_weight_ref_kg")
+                raise ValueError(f"the {mode} mode needs prop_weight_ref_kg")
             _require_positive("prop_weight_ref_kg", prop_weight_ref_kg)
             if certificate is not None:
                 raise ValueError("certificate is only for the fixed mode")
@@ -367,9 +394,10 @@ class WeightsDiscipline(Discipline):
         )
         self.identity: AirframeIdentity = AirframeIdentity.from_reference(identity)
         self.reference: WingWeightReference = WingWeightReference.from_reference(identity, ceo)
+        self.k_wing_weight: float = float(k_wing_weight)
         self.mlw_margin_kg: float = float(ceo.weights_max.mlw_kg - ceo.weights_max.mzfw_kg)
         self.certificate: CertificateWeights | None = None
-        if mode == "fixed":
+        if mode != "remodelled":
             weights = certificate
             if weights is None:
                 variant_file = ceo if variant == "ceo" else load(directory / "a320neo.yaml")
@@ -387,8 +415,8 @@ class WeightsDiscipline(Discipline):
 
     @property
     def outputs(self) -> tuple[Variable, ...]:
-        """Wing, propulsion, OEW, MZFW, MLW; MTOW in the fixed mode only."""
-        if self.mode == "fixed":
+        """Wing, propulsion, OEW, MZFW, MLW; MTOW in the fixed and anchored modes."""
+        if self.mode != "remodelled":
             return (*_OUTPUTS_BOTH, _MTOW_OUTPUT)
         return _OUTPUTS_BOTH
 
@@ -400,7 +428,8 @@ class WeightsDiscipline(Discipline):
             + float(inputs["pylon_weight_kg"])
         )
         mtow_kg: float | None
-        if self.certificate is not None:
+        if self.mode == "fixed":
+            assert self.certificate is not None  # set in __init__
             wing_kg = self.reference.wing_weight_kg
             mzfw_kg = self.certificate.mzfw_kg
             mlw_kg = self.certificate.mlw_kg
@@ -415,10 +444,21 @@ class WeightsDiscipline(Discipline):
                 self.identity,
             )
             wing_kg, mzfw_kg = remodelled_wing(
-                planform, propulsion_kg, self.prop_weight_ref_kg, self.reference
+                planform,
+                propulsion_kg,
+                self.prop_weight_ref_kg,
+                self.reference,
+                self.k_wing_weight,
             )
-            mlw_kg = mzfw_kg + self.mlw_margin_kg
-            mtow_kg = None
+            if self.mode == "anchored":
+                assert self.certificate is not None  # set in __init__
+                change_kg = mzfw_kg - self.reference.mzfw_kg
+                mzfw_kg = self.certificate.mzfw_kg + change_kg
+                mlw_kg = self.certificate.mlw_kg + change_kg
+                mtow_kg = self.certificate.mtow_kg
+            else:
+                mlw_kg = mzfw_kg + self.mlw_margin_kg
+                mtow_kg = None
         return WeightsBreakdown(
             wing_kg=wing_kg,
             propulsion_kg=propulsion_kg,
