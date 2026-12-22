@@ -3,7 +3,7 @@
 Implementation: S10 · Issue: #146 · Branch: created by the queue
 Type: code
 Smoke: python docs/report/scripts/make_artifacts.py --out {run}
-Status: queued
+Status: done
 
 ## Goal
 The report (#49) quotes no number typed by hand. The branch of its text (`report/49-text`) brings a draft
