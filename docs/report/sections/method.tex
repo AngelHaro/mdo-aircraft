@@ -1,0 +1,38 @@
+\section{Numerical method}\label{sec:method}
+
+\paragraph{Closing the couplings.} For a design $x$, the coupling variables $y$ must satisfy $y=\mathcal{Y}(x,y)$: the lift coefficient used by
+the aerodynamics has to be the one the mission returns. This multidisciplinary analysis (MDA) uses Gauss--Seidel iteration: the disciplines
+run in order, each with the newest values, until no coupling changes by more than \num{e-8} in relative terms. An analysis that does not
+converge is an error, never a result.
+
+\paragraph{Architecture.} All the optimisations have the form
+\begin{equation}
+  \min_{x}\; f(x,y) \quad \text{subject to}\quad g(x,y)\le 0,\quad x_L\le x\le x_U,\quad y=\mathcal{Y}(x,y),
+  \label{eq:problem}
+\end{equation}
+and architectures differ in who takes care of the last condition \cite{cramer1994,martins2022}. In the \emph{multidisciplinary feasible}
+one (MDF) an MDA closes the couplings at every point, so each point visited is a consistent aircraft. In the \emph{individual discipline
+feasible} one (IDF) the optimiser also handles copies of the couplings, with their equations as constraints: nothing is iterated, but the
+problem is larger. On one mission of the aircraft, with 29 couplings, both reach the same optimum from ten starting points at almost the same
+cost, \val{\ValCallsGaussSeidel} discipline calls with MDF and \val{\ValCallsIdf} with IDF. The coupling is weak: the MDA converges in about
+\val{\ValMdaIterations} iterations, and what IDF saves there it spends on derivatives. MDF is used from here on, as the simpler one;
+\cref{app:coupling} shows when that choice would be wrong.
+
+\paragraph{Optimiser and derivatives.} The optimiser is SLSQP \cite{kraft1988,scipy2020}, with scaled variables and constraints. The gradients
+are finite differences of the converged analysis. Their step is taken from the centre of the plateau, between truncation and round-off error,
+where the derivative does not depend on it. This requires models with continuous first derivatives, so tabulated data enter as fits or monotone
+splines. SLSQP finds local optima: each final problem of questions 2 and 3 is solved from ten points of a Latin hypercube \cite{mckay1979} and
+accepted only if they agree.
+
+\paragraph{How an optimum is recognised.}\phantomsection\label{sec:kkt} An optimiser that stops has not necessarily found anything. Every optimum is checked against the
+Karush--Kuhn--Tucker conditions \cite{nocedal2006,martins2022}, computed apart from the optimiser:
+\begin{equation}
+  \nabla f + \sum_{j}\lambda_j \nabla g_j = 0, \qquad \lambda_j \ge 0, \qquad \lambda_j\, g_j = 0,
+  \label{eq:kkt}
+\end{equation}
+bounds included. The multipliers come from non-negative least squares, and the largest component left of the gradient is the residual. An
+optimum needs a scaled residual and a constraint violation below \num{e-6}. At exactly \qty{11000}{\metre} the standard atmosphere has
+a corner and no gradient; there the problem is solved on each side, and the point is accepted if neither can leave it with less fuel.
+
+The multipliers also have a meaning: by the envelope theorem, $\lambda_j$ is the change of the optimum objective per unit of the limit of
+constraint $j$. It says what a centimetre of ground clearance or a minute of flight is worth without solving the problem again.

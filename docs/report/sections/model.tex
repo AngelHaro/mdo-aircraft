@@ -1,0 +1,191 @@
+\section{Aircraft model}\label{sec:model}
+
+\subsection{The trade-off and its couplings}\label{sec:couplings}
+
+The range of a jet in cruise at constant Mach number $M$ and lift coefficient $\CL$ is \cite{upm_aaf,torenbeek1982}
+\begin{equation}
+  R = K \ln\frac{W_1}{W_2}, \qquad K = \frac{V\,(L/D)}{g_0\,\TSFC},
+  \label{eq:breguet}
+\end{equation}
+where $W_1$ and $W_2$ are the weights at the start and the end of cruise, $V$ the true airspeed, $L/D$ the lift-to-drag ratio, $g_0$ the
+standard gravity and $\TSFC$ the thrust-specific fuel consumption. The range parameter $K$ holds the engine and the aerodynamics; the
+logarithm holds the weights. A larger fan improves $\TSFC$, but it is heavier, adds drag and comes closer to the ground: no term improves
+without paying in the others, so the problem has to be solved as a whole.
+
+Seven disciplines solve one mission (\cref{fig:couplings}; methods and sources in \cref{tab:disciplines}). One loop makes them iterate: the
+lift coefficient in cruise depends on the weight, the weight on the fuel, and the fuel on the drag at that lift coefficient. A second link also
+points backwards, but closes no numerical loop: the take-off safety speed sets the Mach number at which the engine gives its climb thrust after
+take-off, and only the performance discipline uses that thrust, after the iteration.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=2pt,minimum width=2.15cm,minimum height=0.8cm,font=\small,align=center,fill=black!4},
+  link/.style={-{Stealth[length=2mm]},semithick},
+  back/.style={-{Stealth[length=2mm]},semithick,densely dashed,red!65!black},
+  lab/.style={font=\scriptsize,inner sep=1.5pt}]
+  \node[box] (prop) at (0,0) {Propulsion};
+  \node[box] (geo) at (3.4,1.5) {Geometry};
+  \node[box] (aero) at (3.4,0) {Aerodynamics};
+  \node[box] (wei) at (3.4,-1.5) {Weights};
+  \node[box] (mis) at (7.3,0) {Mission};
+  \node[box] (spe) at (7.3,-2.6) {Speeds};
+  \node[box] (per) at (11.4,0) {Performance};
+  \draw[link] (prop) |- node[lab,above,pos=0.75] {fan} (geo);
+  \draw[link] (prop) -- node[lab,above] {fan} (aero);
+  \draw[link] (prop) |- node[lab,above,pos=0.75] {weight} (wei);
+  \draw[link] ([yshift=2mm]aero.east) -- node[lab,above] {$L/D$, $C_{D0}$} ([yshift=2mm]mis.west);
+  \draw[back] ([yshift=-2mm]mis.west) -- node[lab,below] {$\CL$} ([yshift=-2mm]aero.east);
+  \draw[link] (wei.east) -| node[lab,above,pos=0.25] {OEW} ([xshift=-4mm]mis.south);
+  \draw[link] ([yshift=-2mm]wei.east) -| node[lab,below,pos=0.2] {MTOW, MLW} (spe.north);
+  \draw[link] (mis) -- node[lab,above] {fuel, $W$} (per);
+  \draw[link] (geo.east) -| node[lab,above,pos=0.25] {fuel capacity} (per.north);
+  \draw[link] (spe.east) -| node[lab,above,pos=0.25] {climb $\CL$} (per.south);
+  \draw[back] (spe.south) -- ++(0,-0.35) -| node[lab,below,pos=0.25] {take-off safety Mach number} (prop.south);
+\end{tikzpicture}
+\caption{Disciplines of one mission and their main couplings. The dashed links point backwards; only that of
+$\CL$ makes the analysis iterate. Thrusts and high-lift
+coefficients are left out for clarity.}
+\label{fig:couplings}
+\end{figure}
+
+\subsection{Propulsion}\label{sec:propulsion}
+
+The engine is a separate-flow turbofan cycle with a perfect gas and constant component efficiencies \cite{tum_fp}. With nozzles adapted to
+the ambient pressure, its specific thrust and consumption are
+\begin{equation}
+  \frac{F_N}{\dot m_0} = \frac{(1+f)\,c_9 + \BPR\,c_{19} - (1+\BPR)\,c_0}{1+\BPR}, \qquad
+  \TSFC = \frac{f}{(1+\BPR)\,F_N/\dot m_0},
+  \label{eq:cycle}
+\end{equation}
+where $f$ is the fuel--air ratio of the core, $c_0$ the flight speed and $c_9$, $c_{19}$ the core and bypass jet speeds, which follow from the
+power balance of the turbine (\cref{app:model}). For each bypass ratio ($\BPR$) the fan pressure ratio is the one that minimises $\TSFC$. The
+overall pressure ratio, the turbine entry temperature and the efficiencies are technology inputs, equal for every bypass ratio. The
+manufacturers do not publish their cruise values: those used are estimates, and \cref{sec:q1} shows what that costs.
+
+The thrust required at the top of climb (\qty{35000}{\foot}, $M=0.80$), a second design variable, sizes the engine: it gives the mass flow and,
+by continuity, the fan diameter. One factor recovers the real \qty{68.3}{\inch} of the CFM56-5B4; the diameter of the LEAP-1A26 is then a
+prediction, \pct{\ValLeapFanError} away from the real \qty{78}{\inch}. The other ratings follow from the same cycle at constant corrected
+flow, so the way the thrust falls with speed and altitude depends on the bypass ratio. This decides question~2.
+
+The engine weight follows the historical law of Drela \cite{drela2016}, which grows with core flow, pressure ratio and $\BPR^{1.2}$, times one
+factor per engine that recovers its certified weight. A plain regression against thrust and bypass ratio would mix the design variable with
+the technology, because high-bypass engines are also newer.
+
+\subsection{Aerodynamics}\label{sec:aerodynamics}
+
+The cruise polar is parabolic, with a separate term for wave drag \cite{upm_aaf}:
+\begin{equation}
+  C_D = C_{D0} + \frac{\CL^2}{\pi A\,e} + C_{D,w}, \qquad
+  C_{D,w} = 0.002\left[1+\frac{M-\MDD}{0.1}\right]^4 \ \text{for } M > \MDD-0.1,
+  \label{eq:polar}
+\end{equation}
+where $A$ is the aspect ratio, $e$ the Oswald factor \cite{nita2012} and $\MDD$ the drag-divergence Mach number. The parasite drag $C_{D0}$ adds
+the wetted areas, friction and form factors of wing, fuselage, tail and nacelles, with one calibrated factor; its nacelle term is the
+aerodynamic price of a larger fan. Buffet onset uses the method of Bérard and Isikveren \cite{berard2009}, which carries a known curve to
+another sweep and thickness. The curve is that of the A320, so question~3 only takes small steps from a real aircraft. The maximum lift comes
+from the flap and slat areas, with one factor per configuration that recovers the stall speeds of the A320.
+
+\subsection{Why two drag-divergence laws}\label{sec:laws}
+
+Questions 1 and 2 use the law of Torenbeek and question 3 that of Korn. The reason fits in one sentence: \emph{when the wing does not change,
+a law only has to be right at one point; when it does, its slope has to be right too.}
+
+\draftnote{The red numbers wait for issue 145. The statements about them come from a design session and must be read again when it runs.}
+
+Torenbeek's equation \cite{upm_aaf,torenbeek1982} relates the mean thickness ratio $t/c$, the quarter-chord sweep $\Lambda$ and the lift
+coefficient at $M=\MDD$ through one technology constant, $M^*$; Korn's, with simple sweep theory \cite{malone1995,mason}, uses another one,
+$\kappa$:
+\begin{equation}
+  \frac{t}{c} = \frac{0.30}{M}\left(\frac{1}{M\cos\Lambda}-M\cos\Lambda\right)^{1/3}
+  \left[1-\left(\frac{5+M^2\cos^2\Lambda}{5+M'^2\cos^2\Lambda}\right)^{3.5}\right]^{2/3}\!\!,
+  \quad M' = M^* - \frac{\CL}{4\cos^2\Lambda},
+  \label{eq:torenbeek}
+\end{equation}
+\begin{equation}
+  \MDD = \frac{\kappa}{\cos\Lambda} - \frac{t/c}{\cos^2\Lambda} - \frac{\CL}{10\cos^3\Lambda}.
+  \label{eq:korn}
+\end{equation}
+
+\paragraph{Where they differ.} Sweep has two opposite effects. The sections see only the normal component of the stream, $M\cos\Lambda$, which
+delays the shock, but need a higher lift coefficient, $\CL/\cos^2\Lambda$, which brings it forward. The two laws weigh the second effect
+differently. Both pass through the A320 datum, $\MDD=0.82$ at $\CL=0.46$ \cite{ciornei2005}, which fixes $M^*=\val{\ValKnobMStar}$ and
+$\kappa=\val{\ValKappa}$; away from it their slopes have opposite signs. From \ang{22} to \ang{28} of sweep, $\MDD$ goes from
+\val{\ValTorenbeekMddLow} to \val{\ValTorenbeekMddHigh} with Torenbeek and from \val{\ValKornMddLow} to \val{\ValKornMddHigh} with Korn
+(\cref{fig:laws}, left).
+
+\paragraph{What decides.} Both laws were fitted to the 29 transport aircraft of Ciornei \cite{ciornei2005}, with one constant per class of
+airfoil (\cref{fig:laws}, right). The error of Torenbeek's law changes with sweep by \val{\ValTorenbeekSlope} per \ang{10}, nearly four
+times its standard error (\val{\ValTorenbeekSlopeSe}); that of Korn's by \val{\ValKornSlope}, less than its own (\val{\ValKornSlopeSe}). The
+root mean square error is also smaller, \val{\ValKornRms} against \val{\ValTorenbeekRms}. One caution: where $\MDD$ is not known, Ciornei
+takes the maximum operating Mach number, so the data support the trend and not the accuracy of either law.
+
+\begin{figure}[tb]
+\centering
+\reportfigure{fig_drag_laws}{study x\_drag\_law, issue 145}
+\caption{Left: drag-divergence Mach number of the A320 wing against sweep ($t/c=0.119$, $\CL=0.46$). Right: error of each law on the 29
+aircraft of \cite{ciornei2005}.}
+\label{fig:laws}
+\end{figure}
+
+\paragraph{What the wrong law would do.} With Torenbeek's law in question 3, sweep is only a penalty: the optimiser removes it down to
+\ang{\ValTorenbeekSweep}, next to the bound of \ang{22}, and claims \pct{\ValGainTorenbeek} instead of \pct{\ValGainNominal}. The gain would be
+almost twice as large, and supported by a trend that real aircraft contradict.
+
+\paragraph{Why not Korn everywhere.} Torenbeek's law is that of the course notes, the first source of this work, and the calibration was closed
+with it before question 3 was formulated. With a fixed wing the choice hardly matters: solving questions 1 and 2 again with Korn's law changes
+no conclusion (\cref{tab:laws}). The first prediction of the neo still fails, the second is still met, and the same two limits
+set the optimum engine.
+
+\begin{table}[tb]
+\centering\small
+\caption{Questions 1 and 2 with each drag-divergence law, calibration unchanged.}\label{tab:laws}
+\reporttable{tab_drag_laws}{study x\_drag\_law, issue 145}
+\end{table}
+
+\subsection{Weights}\label{sec:weights}
+
+The operating empty weight is the sum of the wing, the propulsion group and a remainder calibrated on the ceo that never changes. The wing
+follows Torenbeek \cite{torenbeek1982},
+\begin{equation}
+  \frac{W_w}{W_{\mathrm{ZF}}} = k_w\, b_s^{0.75}\left[1+\sqrt{\frac{b_{\mathrm{ref}}}{b_s}}\,\right] n_{ult}^{0.55}
+  \left(\frac{b_s/t_r}{W_{\mathrm{ZF}}/S}\right)^{0.30},
+  \label{eq:wing}
+\end{equation}
+where $b_s=b/\cos\Lambda_{1/2}$ is the structural span, $t_r$ the root thickness, $S$ the wing area, $n_{ult}=3.75$ the ultimate load factor,
+$b_{\mathrm{ref}}=\qty{1.905}{\metre}$ and $k_w=\num{6.67e-3}$ (SI). The reference is the maximum zero-fuel weight $W_{\mathrm{ZF}}$, because fuel
+in the wing relieves its root. Two exponents decide question 3: the weight grows almost linearly with the span, but only with
+$t_r^{-0.30}$. In this law, a thinner wing is cheap.
+
+\subsection{Mission}\label{sec:mission}
+
+Every mission is a climb, a cruise at constant $M$ and $\CL$, a descent and a landing. The short segments are fixed fractions of the weight
+\cite{roskam1986}, scaled by one calibrated factor. The reserves follow the EASA scheme \cite{easa_ops} as Airbus uses it in its charts:
+\qty{3}{\percent} of the trip fuel, \qty{200}{\nauticalmile} of diversion and \qty{30}{\minute} of holding, computed with the same $K$. The
+objective of questions 2 and 3 is not one route but the trip fuel of the average departure of the class,
+\begin{equation}
+  \bar m_f = \sum_{i=1}^{5} w_i\, m_{f,i},
+  \label{eq:mix}
+\end{equation}
+with five distances taken from the distribution of stage lengths in \cite{hornung_l2}, \qtylist{350;728;1122;1476;2397}{\nauticalmile}, weights
+of \qtylist{59;20;13;1;7}{\percent} and a payload of \qty{16031}{\kilogram}. The few long flights count: \qty{7}{\percent} of the departures burn
+\pct{\ValLongFuelShare} of the fuel of the ceo.
+
+\subsection{Performance and balance limits}\label{sec:limits}
+
+The climb gradients with one engine inoperative and in the aborted landing are those of CS-25 \cite{cs25}, with the low-speed polar of
+Scholz \cite{scholz_ad}; the field lengths use statistical relations \cite{upm_aaf} calibrated on the Airbus curves. In cruise, the
+\emph{climb ceiling} asks for \qty{300}{\foot\per\minute} at the top of climb \cite{airbus_gtg_perf},
+\begin{equation}
+  \frac{T}{W g_0\left(\dfrac{1}{L/D}+\dfrac{\dot h_{\min}}{V}\right)} \ge 1, \qquad \dot h_{\min}=\qty{300}{\foot\per\minute},
+  \label{eq:ceiling}
+\end{equation}
+and the \emph{buffet margin} keeps the buffet-onset lift coefficient $1.3$ times above that of cruise. The nacelle must clear the ground by
+$h_{\min}=\qty{0.457}{\metre}$, the minimum of NASA studies of the same class \cite{guynn2013}, and the span must stay within the
+\qty{36}{\metre} of the airport category of the A320.
+
+Moving weight between wing and engines moves the centre of gravity, so question 3 adds a balance limit
+(\cref{eq:neutral}). With the tail unchanged, the new aircraft must be no worse than the neo at both ends: the static margin with the centre
+of gravity at its aft limit, and the tail load that trims the landing with it at the forward one. The tolerance is \qty{0.5}{\percent} of the
+mean chord, the deviation that Airbus admits between an aircraft and its documents \cite{airbus_gtg_wb}. No constraint is ever softened:
+which ones are active is part of the result.

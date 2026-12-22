@@ -1,0 +1,8 @@
+The A320neo put a new engine on an existing wing. This report estimates how much fuel is lost by not designing the two together. A
+conceptual model of seven coupled disciplines is calibrated on the A320ceo with one published datum per parameter. As a pure prediction
+of the A320neo it misses one of the five published ranges by \pct{\ValStageOneWorst}; with one correction of the cruise consumption of the
+new engine, fitted on flight plans, all are within \qty{\pm5}{\percent}. With the airframe fixed, the optimum bypass ratio is
+\val{\ValQTwoBpr}, set by the take-off field length and the climb ceiling and not by the ground clearance. With engine, wing and cruise
+point free, inside the constraints that define an A320, the fuel falls by a further \pct{\ValGainNominalAbs} (\pct{\ValGainWorstAbs} in the
+worst case of the model uncertainties, \pct{\ValGainFixedThicknessAbs} with the wing thickness fixed). OpenMDAO confirms the optima, and
+the ranges of the A321, never used in the calibration, are predicted with a root mean square error of \pct{\ValAThreeTwoOneRms}.

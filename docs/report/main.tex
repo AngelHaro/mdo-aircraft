@@ -1,0 +1,95 @@
+% Redesigning the A320 around its engine: technical report. Outline: docs/report/outline.md
+% Build: cd docs/report && latexmk main.tex   (PDF in docs/report/build/)
+% Every result comes from generated/, written by scripts/make_artifacts.py from the committed
+% results. Never type a result by hand: input data are typed with their citation, results are \Val...
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{group-digits=integer,group-minimum-digits=4,range-units=single,range-phrase=--}
+\DeclareSIUnit\nauticalmile{NM}
+\DeclareSIUnit\foot{ft}
+\DeclareSIUnit\knot{kt}
+\DeclareSIUnit\inch{in}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[style=numeric,sorting=none,maxbibnames=6]{biblatex}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise]{cleveref}
+
+\addbibresource{references.bib}
+\graphicspath{{generated/}}
+\setlength{\emergencystretch}{2em}
+\setcounter{biburllcpenalty}{7000}\setcounter{biburlnumpenalty}{7000}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% --- Draft marks. \draftfalse for the final version: it must then contain no pending mark.
+\newif\ifdraft\drafttrue
+\def\pendingmark{?}  % not \newcommand: \ifx also compares \long
+\newcommand{\pendingbox}[1]{\textcolor{red!70!black}{[pending: #1]}}
+\newcommand{\draftnote}[1]{\ifdraft\par\smallskip\noindent
+  \fcolorbox{red!60!black}{red!4}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small
+  \textbf{Draft.} #1}}\par\smallskip\fi}
+
+% --- Quoted results. A value whose study has not run yet is written as "?" by the script.
+\newcommand{\showval}[2]{\edef\reportval{#1}\ifx\reportval\pendingmark\pendingbox{result}\else#2\fi}
+\newcommand{\val}[1]{\showval{#1}{\num{\reportval}}}
+\newcommand{\qval}[2]{\showval{#1}{\qty{\reportval}{#2}}}
+\newcommand{\pct}[1]{\showval{#1}{\qty{\reportval}{\percent}}}
+
+% --- Figures and tables of the script; a frame with the source while they do not exist.
+% The frame is as tall as the figure or table will be, so the page count of the draft is the real one.
+\newcommand{\pendingframe}[2]{\fbox{\parbox[c][#1][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\centering\pendingbox{#2}}}}
+\newcommand{\reportfigure}[3][\linewidth]{\IfFileExists{generated/#2.pdf}%
+  {\includegraphics[width=#1]{#2.pdf}}{\pendingframe{5.6cm}{#3}}}
+\newcommand{\reportpicture}[3][\linewidth]{\IfFileExists{generated/#2.png}%
+  {\includegraphics[width=#1]{#2.png}}{\pendingframe{4.6cm}{#3}}}
+\newcommand{\reportfigurepair}[4]{%
+  \reportfigure[0.485\linewidth]{#1}{#2}\par\medskip
+  \reportpicture[0.85\linewidth]{#3}{#4}}
+\newcommand{\reporttable}[2]{\IfFileExists{generated/#1.tex}{\input{generated/#1.tex}}%
+  {\pendingframe{2.9cm}{#2}}}
+
+\newcommand{\MDD}{M_{\mathrm{DD}}}
+\newcommand{\CL}{C_L}
+\newcommand{\TSFC}{\mathrm{TSFC}}
+\newcommand{\BPR}{\mathrm{BPR}}
+
+\input{generated/values.tex}
+
+\title{Redesigning the A320 around its engine:\\ a multidisciplinary optimisation study of the
+A320ceo, the A320neo and a remodelled A320}
+\author{Ángel Haro Solís\\\small Technical University of Munich}
+\date{December 2026\ifdraft\ --- working draft\fi}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/model}
+\input{sections/method}
+\input{sections/calibration}
+\input{sections/question1}
+\input{sections/question2}
+\input{sections/question3}
+\input{sections/checks}
+\input{sections/conclusions}
+
+\printbibliography
+
+\appendix
+\input{sections/appendices}
+\end{document}

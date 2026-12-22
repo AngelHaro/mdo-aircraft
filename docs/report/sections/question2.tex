@@ -1,0 +1,30 @@
+\section{Question 2: the best engine for the existing wing}\label{sec:q2}
+
+The airframe is now that of the A320neo and the engine is free, with the technology of the LEAP-1A26. The weighted fuel $\bar m_f$ of
+\cref{eq:mix} is minimised over the bypass ratio and the thrust at the top of climb, subject to the climb gradients of CS-25, a take-off field
+length no longer than that of the modelled neo, the climb ceiling of \cref{eq:ceiling} on a \qty{1500}{\nauticalmile} flight, the
+payload--range point of the neo, the nacelle clearance, buffet, fuel volume and landing weight. The size must be free as well: with the thrust fixed at the top of climb, a low
+bypass ratio would lack it at take-off; fixed at take-off, a high one would lack it in cruise. Either choice would hide the requirement that
+really sizes the engine.
+
+\paragraph{Result.} The optimum bypass ratio is \val{\ValQTwoBpr}, with \val{\ValQTwoThrustRatio} times the thrust of the LEAP-1A26
+(\cref{fig:bpr}). Two limits are active, the take-off field length and the climb ceiling, and they fix the two variables. The reason is how
+the thrust falls with speed and altitude. A high bypass ratio moves much air slowly: it is good at low speed and loses thrust
+quickly in the climb. An engine of high bypass ratio that meets the ceiling has take-off thrust to spare; one of low bypass ratio that meets the
+take-off has climb thrust to spare. The best engine wastes neither. The optimum is flat: the modelled neo, with its thrust raised to
+meet the same requirements, burns only \pct{\ValNeoRequiredExcess} more.
+
+\paragraph{The gear is not the limit.} The room under the wing is the natural suspect when a larger fan is put on an existing aircraft. Here
+it does not decide: the nacelle clears the ground by \qval{\ValQTwoClearance}{\metre}, and the minimum would have to rise from
+\qty{0.457}{\metre} to about \qty{0.50}{\metre} to matter. From there on, each centimetre costs \qval{\ValClearanceKgPerCm}{\kilogram} of fuel per flight,
+\pct{\ValClearancePercent}; the multiplier and the difference between neighbouring optima agree within \pct{\ValEnvelopeWorst}. The margin is
+thin, though: the modelled neo clears the ground by \qval{\ValNeoClearance}{\metre}, and the real one, with a slightly larger fan, by about
+\qty{0.465}{\metre} \cite{airbus_ac}.
+
+\paragraph{How much of this is a finding.} The agreement with the real engine is not a validation. The take-off limit is the field length of the
+modelled neo, so it passes through the real design by construction, and the neo misses the ceiling by only \pct{\ValNeoCeilingMissAbs}:
+their crossing lies near the real engine for reasons that are partly built in. The LEAP-1A is also shared by the whole family, so nothing says that it should
+be the optimum of one member. What the study does show is what the result depends on. Taking \num{1750} or \qty{3000}{\nauticalmile} as the longest flight does not
+move the bypass ratio, but the distance at which \qty{35000}{\foot} must be reached at once does: \val{\ValBprCeilingAll} if every flight
+has to, up to \qty{2397}{\nauticalmile}, and \val{\ValBprCeilingShort} if the requirement stops at \qty{1400}{\nauticalmile}. A requirement moves the
+engine more than the fuel does.

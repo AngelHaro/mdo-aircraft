@@ -1,0 +1,24 @@
+\section{Calibration on the A320ceo}\label{sec:calibration}
+
+A conceptual model has the right trends and the wrong level, so some factors must be fitted to a real aircraft. The danger is to fit too many
+at once. With the published ranges alone, drag and consumption cannot be told apart, because both enter only through $K$ in
+\cref{eq:breguet}, and neither can the reserves and the fuel of the short segments: many combinations reproduce the ranges, and most are wrong.
+
+Each parameter therefore has a datum of its own, in an order in which each step uses only what is already fixed (\cref{tab:calibration}).
+The drag comes from the weights at which the A320 can just hold two flight levels, where thrust equals drag and the consumption does not
+enter; the consumption, from published fuel flows once the drag is known; the ranges are left for the short segments. The condition
+number of the whole fit is \val{\ValConditionNumber}, low enough to tell the parameters apart.
+
+\begin{table}[tb]
+\centering\small
+\caption{Calibrated parameters, in the order in which they are fixed. All the data are of the A320ceo.}\label{tab:calibration}
+\reporttable{tab_calibration}{calibration}
+\end{table}
+
+Two factors are large. The installed consumption is \pct{\ValKnobTsfcPercent} above that of the cycle, which gathers bleed air, power for the
+systems and the errors of a simple cycle with estimated inputs. The short segments keep only \pct{\ValKnobShortPercent} of the fuel of the
+classical fractions \cite{roskam1986}, which charge several times what airline flight plans \cite{ac2019} show as not growing with distance.
+
+The fit uses the payload--range chart of the \qty{78}{\tonne} variant \cite{airbus_ac}, met within \pct{\ValCeoFitWorst}. That of the
+\qty{73.5}{\tonne} variant was kept aside, with a limit of \qty{\pm3}{\percent} set in advance: its two ranges are predicted with errors of
+\pct{\ValCeoHoldA} and \pct{\ValCeoHoldB}. The model is then frozen for the rest of the report.

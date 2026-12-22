@@ -1,0 +1,172 @@
+\section{Model details}\label{app:model}
+
+\begin{table}[htb]
+\centering\small
+\caption{Disciplines, methods and sources. Course notes: AAF, \emph{Aeronaves de Ala Fija} (UPM); FP,
+\emph{Flight Propulsion} (TUM).}\label{tab:disciplines}
+\begin{tabularx}{\linewidth}{@{}lYl@{}}
+\toprule
+Discipline & Method & Sources \\
+\midrule
+Propulsion & Separate-flow turbofan cycle; fan sized at top of climb by continuity; engine weight from a
+historical law & FP \cite{tum_fp}, \cite{drela2016} \\
+Geometry & Reference trapezoid, nacelle clearance, tank volume & \cite{airbus_ac,scholz_ad} \\
+Aerodynamics & Parabolic polar, component build-up of the parasite drag, wave drag, buffet onset, maximum lift
+& AAF \cite{upm_aaf}, \cite{nita2012,berard2009} \\
+Weights & Wing by Torenbeek; engine group from propulsion; the rest calibrated &
+AAF, \cite{torenbeek1982} \\
+Mission & Breguet cruise, fuel fractions of the short segments, EASA reserves & AAF, \cite{roskam1986,easa_ops} \\
+Speeds & Reference speeds from the stall speed & \cite{cs25} \\
+Performance & Climb gradients, field lengths, climb ceiling, buffet margin & AAF, \cite{cs25,airbus_gtg_perf,scholz_ad} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Turbine.} The power balance of the turbine ties the bypass ratio to the rest of the cycle,
+\begin{equation}
+  T_{t5} = T_{t4} - \frac{(T_{t3}-T_{t0}) + \BPR\,(T_{t13}-T_{t0})}{\eta_m\,(1+f)},
+  \label{eq:turbine}
+\end{equation}
+where $T_{t0}$, $T_{t3}$, $T_{t4}$, $T_{t5}$ and $T_{t13}$ are the total temperatures of the free stream, the compressor exit, the turbine entry,
+the turbine exit and the fan exit, and $\eta_m$ is the mechanical efficiency: the turbine drives the compressor of the core and a fan that moves
+$\BPR$ times more air.
+
+\paragraph{Ratings.} The fan is assumed to work always at the same corrected flow, the Mach-number similitude of \cite{tum_fp}, so the thrust at
+any other condition follows from that at the top of climb (TOC):
+\begin{equation}
+  T(M,h) = \dot m_{0,\mathrm{TOC}}\,\frac{p_{t2}}{p_{t2,\mathrm{TOC}}}
+  \sqrt{\frac{T_{t2,\mathrm{TOC}}}{T_{t2}}}\;\frac{F_N}{\dot m_0}(M,h).
+  \label{eq:lapse}
+\end{equation}
+The take-off rating adds a fixed increment of $T_{t4}$, chosen so that the CFM56-5B4 has its published ratio of climb to take-off thrust.
+
+\paragraph{Balance.} The stick-fixed neutral point is \cite{upm_mv,tum_eq}
+\begin{equation}
+  x_{N} = \frac{k\,(l_h-d)}{a_w+k} + d, \qquad
+  k = a_h\left(1-\frac{d\varepsilon}{d\alpha}\right)\eta_h\frac{S_h}{S},
+  \label{eq:neutral}
+\end{equation}
+with $a_w$ and $a_h$ the lift slopes of wing and tail, $l_h$ the tail arm, $d$ the displacement of the wing aerodynamic centre, $S_h$ the tail
+area, $\eta_h$ its dynamic-pressure ratio and $d\varepsilon/d\alpha$ the downwash gradient \cite{scholz_ad}.
+
+\section{Reference data}\label{app:data}
+
+\Cref{tab:data} lists the inputs with the largest weight in the results. The complete set, with the document, the page and the date of
+reading of each value, is in the folder \texttt{config/} of the repository.
+
+\begin{table}[htb]
+\centering\small
+\caption{Main reference data.}\label{tab:data}
+\begin{tabularx}{\linewidth}{@{}llY@{}}
+\toprule
+Quantity & Value & Source \\
+\midrule
+Wing area, span without tip devices & \qty{122.4}{\metre\squared}, \qty{33.91}{\metre} & Airbus training manual \cite{airbus_ata57}; \cite{jenkinson1999} \\
+Quarter-chord sweep & \ang{24;58;} & Lufthansa training manual \cite{lh_ata57} \\
+Thickness, root / kink / tip & 15.15 / 11.75 / \qty{10.84}{\percent} & \cite{airbus_ata57,lh_ata57} \\
+Span with sharklets & \qty{35.80}{\metre} & \cite{airbus_ac} \\
+Certified weights, ceo (take-off / landing / zero fuel) & 78 / 66 / \qty{62.5}{\tonne} & \cite{tcds_a064} \\
+Certified weights, neo & 79 / 68.4 / \qty{65.3}{\tonne} & \cite{tcds_a064} \\
+Fan diameter, CFM56-5B / LEAP-1A & 68.3 / \qty{78}{\inch} & \cite{ac2019} \\
+Engine weight, CFM56-5B4 / LEAP-1A26 & 2455 / \qty{2990}{\kilogram} & \cite{tcds_e003,tcds_e110} \\
+Take-off thrust, CFM56-5B4 / LEAP-1A26 & 120.1 / \qty{120.6}{\kilo\newton} & \cite{icao_eedb} \\
+Drag-divergence datum & $\MDD=0.82$ at $\CL=0.46$ & \cite{ciornei2005} \\
+Cruise fuel flows and thrust limits & table at $M=0.78$ & \cite{airbus_gtg_perf} \\
+Trailing edge of the tailplane tip, from the nose & \qty{36.71}{\metre}, \qty{\pm0.1}{\metre} & measured on the drawing of \cite{airbus_ac} \\
+Aft limit of the centre of gravity & \qty{40}{\percent} at \qty{72.9}{\tonne} & \cite{airbus_ac} \\
+Stage-length distribution & 180--200 seats & \cite{hornung_l2} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Coupling strength and architecture}\label{app:coupling}
+
+The aircraft is on the favourable side of Gauss--Seidel. The linear pair
+\begin{equation}
+  y_1 = 0.5 + x + k\,y_2, \qquad y_2 = 0.3 + k\,y_1,
+  \label{eq:pair}
+\end{equation}
+shows the other one (\cref{fig:coupling}). Each iteration multiplies its error by $k^2$, so the method is fast for a weak coupling and useless as $k$ approaches
+one. With $k=0.9$, MDF with Gauss--Seidel needs \val{\ValPairGaussSeidelStrong} discipline calls and IDF about \val{\ValPairIdfStrong}, almost
+the same as with no coupling at all. The cost that grows belongs to the iteration and not to MDF: Newton's method solves this linear system in one
+step whatever $k$ is, at the price of the derivatives of every discipline.
+
+\begin{figure}[htb]
+\centering
+\reportfigure[0.55\linewidth]{fig_coupling}{study q3\_mdf\_idf}
+\caption{Cost of one optimisation of the pair of \cref{eq:pair} against the strength of its coupling: median of ten starts. The analytic
+derivatives of Newton's method are not counted. With Gauss--Seidel and $k\ge0.9$ some starts stop short of the accepted residual.}
+\label{fig:coupling}
+\end{figure}
+
+\section{Question 2 on one route}\label{app:q2route}
+
+Before the mix of flights, question 2 was solved on a single route, New York--Denver (\qty{1608}{\nauticalmile}). The optimum bypass ratio is
+\val{\ValRouteBpr} and only the climb ceiling is active. The difference with \cref{sec:q2} comes from the distance at which the ceiling is asked
+for, \qty{1608}{\nauticalmile} here and \qty{1500}{\nauticalmile} there. \Cref{fig:clearance} gives the value of the ground clearance on the mix of flights.
+
+\begin{figure}[htb]
+\centering
+\reportfigure[0.7\linewidth]{fig_clearance}{study q2\_mission\_mix}
+\caption{Optimum bypass ratio, and fuel per centimetre of clearance, against the minimum clearance required.}
+\label{fig:clearance}
+\end{figure}
+
+\section{Exploration of the design space}\label{app:doe}
+
+Before optimising question 3, the fuel was evaluated at two Latin hypercubes of 500 points over the eight variables, and regressed on
+the standardised variables (\cref{tab:ranking}). A quadratic model explains the samples with a leave-one-out $Q^2$ of \val{\ValDoeQuadratic}, and the two samples
+give the same order. The ranking says what moves the fuel over the whole box, not what is worth changing: none of the \num{1000} points meets every
+constraint, and the two variables at the bottom of the table still move at the optimum.
+
+\begin{table}[htb]
+\centering\small
+\caption{Standardised regression coefficients of the weighted trip fuel, for the two samples.}\label{tab:ranking}
+\reporttable{tab_ranking}{study q3\_remodelled}
+\end{table}
+
+\section{Cost index against published values}\label{app:ci}
+
+\Cref{fig:ci} compares the cost index at which the model flies each Mach number with the values that Airbus published for the A320
+with CFM56 engines \cite{airbus_ci}. They agree at \qty{20}{\kilogram\per\minute}. At \qty{40}{\kilogram\per\minute} the model flies about
+0.01 faster, because its fuel grows more slowly than that of Airbus above $M=0.785$. The cost indices of the fast end of
+\cref{fig:front} are therefore probably low.
+
+\begin{figure}[htb]
+\centering
+\reportfigure[0.62\linewidth]{fig_cost_index}{study q3\_pareto}
+\caption{Cost index against cruise Mach number at \qty{35000}{\foot}: model (reference aircraft) and Airbus \cite{airbus_ci}, for 60 to
+\qty{70}{\tonne}.}
+\label{fig:ci}
+\end{figure}
+
+\section{The three aircraft}\label{app:views}
+
+\begin{figure}[htb]
+\centering
+\reportpicture[0.6\linewidth]{fig_aircraft}{study x\_openvsp, issue 143}
+\caption{A320ceo, A320neo and remodelled A320.}
+\label{fig:views}
+\end{figure}
+
+\section{Cases of the uncertainty study}\label{app:margin}
+
+\Cref{tab:cases} gives the settings and the gain of the cases of \cref{fig:margin}: $\kappa$ of Korn's law, factor on the change of wing weight and factor on the climb thrust.
+
+\begin{table}[htb]
+\centering\scriptsize
+\caption{Gain of question 3 in each combination of the uncertainties. The case with Torenbeek's law is outside the
+rule of \cref{sec:margin}.}\label{tab:cases}
+\reporttable{tab_margin_cases}{study q3\_margin}
+\end{table}
+
+\section{Provenance}\label{app:provenance}
+
+Every number, table and figure of this report is generated from the results in the repository. \Cref{tab:provenance} gives the version of
+the code and of the input data that produced each study.
+
+\begin{table}[htb]
+\centering\small
+\caption{Version of the code (commit) and of the input data (hash) of each study.}\label{tab:provenance}
+\reporttable{tab_provenance}{all the studies}
+\end{table}

@@ -1,6 +1,7 @@
 # Technical report — outline
 
-Design step #48 (22 Dec 2026, AH). One document: a paper-style body of 15 to 20 pages and appendices,
+Design step #48 (22 Dec 2026, AH). One document: a paper-style body of about 12 pages (AH, 22 Dec 2026: as close to the 10 of a paper as the
+content allows; it was 15 to 20) and appendices,
 in English, for Ángel's own record; it is not published. The three questions go in order, and the
 abstract already gives the result of question 3. Skill: `report-latex`.
 
@@ -41,7 +42,7 @@ The argument of the section, in this order:
    lower bound and claims about twice the gain (`q3_margin/margin.json#cases.torenbeek`).
 5. **Why not Korn everywhere.** Torenbeek is the law of the course notes and the calibration was frozen
    with it before question 3 was formulated. Swapping it leaves every conclusion of questions 1 and 2
-   where it was, the failure of the first stage included. This is shown, not only said (table 2).
+   where it was, the failure of the first stage included. This is shown, not only said (table 1).
 
 *Design-session values, frozen knobs; the report quotes those of the study `x_drag_law`:*
 
@@ -64,28 +65,30 @@ Redrawn as vector PDF from the JSON, one style and one colour per aircraft (AH, 
 | No. | § | Shows | Source |
 |---|---|---|---|
 | 1 | 2 | Disciplines and couplings of one mission | drawn in TikZ; no data |
-| 2 | 2 | M_DD against sweep with both laws, and their errors on the 29 aircraft | `x_drag_law/drag_law.json` (new step) |
-| 3 | 3 | Cost of MDF and IDF against the coupling strength | `q3_mdf_idf/comparison.json#pair` |
-| 4 | 5 | Payload–range of ceo and neo, both stages against Airbus | `q1_validation/prediction.json`, `prediction_stage2.json#chart_ranges_nm` |
-| 5 | 5 | Gain of the neo by source and by stage length | `q1_mission_mix/decomposition_mix.json#by_mission` |
-| 6 | 6 | Fuel and thrust against bypass ratio, by sizing limit | `q2_mission_mix/bpr_sweep.json#rubber`, `optimum.json#best` |
-| 7 | 7 | Planform, neo against remodelled | `x_geometry/geometry.json#aircraft` (#142) |
-| 8 | 7 | The three aircraft and the change of the wing in 3D | `x_openvsp/aircraft.png`, `wing_change.png` (#143) |
-| 9 | 7 | Gain in the 47 cases of the margin rule, sorted, against the 1 % line | `q3_margin/margin.json#cases` |
-| 10 | 7 | What each group of variables brings | `q3_remodelled/gain_split.json#first`, `#shapley`, `#last` |
-| 11 | 7 | Fuel–time front, reference aircraft and airline point | `q3_pareto/front.json#front`, `#reference`, `#airline` |
-| 12 | 8 | A321 against the Airbus charts | `x_a321/cross_check.json#points`, `#baseline.charts` |
+| 2 | 2 | M_DD against sweep with both laws, and their errors on the 29 aircraft | `x_drag_law/drag_law.json` (#145) |
+| 3 | 5 | Payload–range of ceo and neo, both stages against Airbus | `q1_validation/prediction.json`, `prediction_stage2.json#chart_ranges_nm` |
+| 4 | 5 | Gain of the neo by source and by stage length | `q1_mission_mix/decomposition_mix.json#by_mission` |
+| 5 | 6 | Fuel and thrust against bypass ratio, by sizing limit | `q2_mission_mix/bpr_sweep.json#rubber`, `optimum.json#best` |
+| 6 | 7 | Planform, neo against remodelled; change of the wing in 3D | `x_geometry/geometry.json#aircraft` (#142), `x_openvsp/wing_change.png` (#143) |
+| 7 | 7 | Gain in the 47 cases of the margin rule, sorted, against the 1 % line | `q3_margin/margin.json#cases` |
+| 8 | 7 | What each group of variables brings | `q3_remodelled/gain_split.json#first`, `#shapley`, `#last` |
+| 9 | 7 | Fuel–time front, reference aircraft and NSGA-II | `q3_pareto/front.json#front`, `#reference`, `nsga2.json` |
+| 10 | 8 | Error of the A321 ranges with both altitude rules | `x_a321/cross_check.json#points`, `#baseline.charts`, `#baseline.charts_fl350` |
+
+Pairs 4–5, 7–8 and 9–10 share a row (3.05 in each). In the appendices: coupling strength (C), ground clearance (D),
+cost index (F) and the three aircraft (G, `x_openvsp/aircraft.png`).
 
 ## Tables
 
 | No. | § | Content | Source |
 |---|---|---|---|
-| 1 | 2 | Discipline, method, source | text; the methods of `docs/knowledge/spec/2.5` to `2.9` |
-| 2 | 2 | Questions 1 and 2 with each law | `x_drag_law/drag_law.json` (new step) |
-| 3 | 4 | Knob, value, datum it reproduces, residual | `config/calibration/ceo.yaml#knobs`, `#fit_residuals`; `neo.yaml` |
-| 4 | 7 | Problem of question 3: variables, bounds, limits | `docs/knowledge/spec/2.11-question3.md`; values in `q3_remodelled/optimum.json` |
-| 5 | 7 | Design, fuel and active limits: engine only, remodelled, remodelled with t/c fixed; for the neo as built, only its fuel | `q3_remodelled/optimum.json#engine_only`, `#best`, `#fixed_thickness`, `#neo` |
-| 6 | 8 | Our optimum against OpenMDAO | `x_openmdao/comparison.json#problems` |
+| 1 | 2 | Questions 1 and 2 with each law | `x_drag_law/drag_law.json` (new step) |
+| 2 | 4 | Knob, value, datum it reproduces, residual | `config/calibration/ceo.yaml#knobs`, `#fit_residuals`; `neo.yaml` |
+| 3 | 7 | Problem of question 3: variables, bounds, limits | `docs/knowledge/spec/2.11-question3.md`; values in `q3_remodelled/optimum.json` |
+| 4 | 7 | Design, fuel and active limits: engine only, remodelled, remodelled with t/c fixed; for the neo as built, only its fuel | `q3_remodelled/optimum.json#engine_only`, `#best`, `#fixed_thickness`, `#neo` |
+| 5 | 8 | Our optimum against OpenMDAO | `x_openmdao/comparison.json#problems` |
+
+Discipline, method and source (once table 1) is in appendix A.
 
 ## Equations
 
@@ -97,11 +100,11 @@ Only those that carry a result (AH, 3a); the rest is cited, and lives in the pri
 | 2 | Drag polar with wave drag | Where M_DD enters |
 | 2 | M_DD of Torenbeek (7-38) and of Korn with sweep | The two-law argument |
 | 2 | Wing weight, Torenbeek 8-12 | Why a thinner wing is not free |
-| 2 | Neutral point and static margin | The balance limit |
+| A | Neutral point; power balance of the turbine; ratings | The balance limit; what ties the bypass ratio to the cycle |
 | 3 | Statement of the optimisation problem | What is solved |
 | 3 | KKT conditions and residual | How an optimum is recognised |
-| 3 | Contraction k² of Gauss-Seidel on the pair | Figure 3 |
-| 7 | Shapley value of a group | Figure 10 |
+| C | The coupled pair and its contraction k² | Figure of appendix C |
+| 5 | Shapley value of a cause | Figures 4 and 8 |
 
 ## What the text must not hide
 
@@ -119,14 +122,18 @@ Only those that carry a result (AH, 3a); the rest is cited, and lives in the pri
 
 | | Content | Source |
 |---|---|---|
-| A | Reference data with document and page | `config/reference/`, `config/question3/` |
-| B | Question 2 on JFK–DEN and the value of the ground clearance | `q2_bpr/`, `q2_mission_mix/clearance_sweep.json` |
-| C | Exploration: ranking of the variables and its validity | `q3_remodelled/exploration.json` |
-| D | Cost index against Airbus and BEACON | `q3_pareto/front.json#airline` |
-| E | The 48 cases of the margin check | `q3_margin/margin.json#cases` |
+| A | Model details: disciplines and sources, turbine, ratings, neutral point | text |
+| B | Reference data with document and page | `config/reference/`, `config/question3/` |
+| C | Coupling strength: MDF against IDF on the pair | `q3_mdf_idf/comparison.json#pair` |
+| D | Question 2 on JFK–DEN and the value of the ground clearance | `q2_bpr/`, `q2_mission_mix/clearance_sweep.json` |
+| E | Exploration: ranking of the variables and its validity | `q3_remodelled/exploration.json` |
+| F | Cost index against Airbus | `q3_pareto/front.json#airline` |
+| G | The three aircraft in 3D | `x_openvsp/aircraft.png` (#143) |
+| H | The 48 cases of the margin check | `q3_margin/margin.json#cases` |
+| I | Version of the code and data of each study | every result file |
 
 ## Who writes what (AH, 2a)
 
-1. Step, Jaro: study `x_drag_law` (figure 2 and table 2). It can run now.
+1. Step, Jaro: study `x_drag_law` (figure 2 and table 1). It can run now.
 2. Step, Jaro: `make_artifacts.py`, with tests of every value, table and figure. After #143.
 3. #49, in session with Ángel: the text, section by section.
