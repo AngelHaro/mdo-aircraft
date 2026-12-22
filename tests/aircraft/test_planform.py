@@ -6,6 +6,7 @@ integration; the values computed apart in the design session of 22 Dec 2026.
 """
 
 import dataclasses
+import json
 import math
 from pathlib import Path
 
@@ -16,12 +17,16 @@ from mdo.aircraft.planform import (
     CrankedReference,
     cranked_wing,
     kink_station_m,
+    section,
+    section_thickness,
 )
 from mdo.common.data import load
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
 ABS_A320_M = 1e-5  # the design-session values are given to 1e-6 m
+ABS_REMODELLED_M = 1e-4  # the optimum is solved again by #141 and its starts scatter by 2e-6 m
+ABS_THICKNESS_M = 1e-4  # 0.1 mm
 ABS_AIRBUS_M = 0.02  # the figures print 0.01 m; two dimensions add their rounding
 ABS_SWEEP_DEG = 1e-5  # given to 1e-6 deg
 
@@ -47,6 +52,19 @@ def reference(identity):
 def a320(identity, reference):
     w = identity.wing
     return cranked_wing(w.area_m2, w.span_m, w.sweep_c4_rad, reference)
+
+
+@pytest.fixture(scope="module")
+def best():
+    """Design of the committed optimum of question 3 (#40, run again in #141)."""
+    path = REPO_DIR / "results" / "q3_remodelled" / "optimum.json"
+    return json.loads(path.read_text(encoding="utf-8"))["best"]["design"]
+
+
+@pytest.fixture(scope="module")
+def remodelled(best, reference):
+    span_m = math.sqrt(best["wing_area_m2"] * best["aspect_ratio"])
+    return cranked_wing(best["wing_area_m2"], span_m, best["sweep_c4_rad"], reference)
 
 
 def _trailing_edge_m(wing):
@@ -196,3 +214,61 @@ def test_bad_arguments_raise(a320, reference):
             a320.chord_at(y_m)
         with pytest.raises(ValueError, match="y_m must be in"):
             a320.leading_edge_at(y_m)
+
+
+def test_remodelled_wing(remodelled):
+    """The remodelled column of the design session: #141 kept the design of #40."""
+    wing = remodelled
+    assert wing.y_m == pytest.approx((0.0, 1.975, 6.270120, 17.055), abs=ABS_REMODELLED_M)
+    assert wing.chord_m == pytest.approx(
+        (6.109672, 6.109672, 3.784574, 1.509804), abs=ABS_REMODELLED_M
+    )
+    assert wing.mac_m == pytest.approx(4.218943, abs=ABS_REMODELLED_M)
+    # 1e-4 m of leading edge over the 15 m outside the fuselage
+    assert math.degrees(wing.sweep_le_rad) == pytest.approx(28.327369, abs=3e-4)
+    assert wing.leading_edge_x_m[1:] == pytest.approx(
+        (12.680831, 14.996163, 20.809869), abs=ABS_REMODELLED_M
+    )
+    assert _trailing_edge_m(wing)[1:] == pytest.approx(
+        (18.790503, 18.780737, 22.319673), abs=ABS_REMODELLED_M
+    )
+
+
+def test_section_thickness(identity, best):
+    """At the A320 mean the published 15.15, 11.75 and 10.84 %; proportional to the mean."""
+    published = (0.1515, 0.1175, 0.1084)
+    assert section_thickness(0.119, identity) == pytest.approx(published, rel=1e-12)
+    assert section_thickness(0.0595, identity) == pytest.approx(
+        [value / 2.0 for value in published], rel=1e-12
+    )
+    assert best["thickness_mean"] == pytest.approx(0.109, abs=1e-9)  # at its lower bound
+    for bad in BAD:
+        with pytest.raises(ValueError, match="thickness_mean must be positive"):
+            section_thickness(bad, identity)
+
+
+def test_sections(identity, drawing, a320, remodelled, best):
+    """Maximum thickness of the six sections of the design session, within 0.1 mm."""
+    airfoil = drawing.airfoil
+    cases = [
+        (a320, 0.119, (0.919605, 0.441800, 0.162600)),
+        (remodelled, best["thickness_mean"], (0.847832, 0.407319, 0.149910)),
+    ]
+    for wing, mean, expected_m in cases:
+        ratios = section_thickness(mean, identity)
+        for chord_m, ratio, thickness_m in zip(wing.chord_m[1:], ratios, expected_m, strict=True):
+            x_m, upper_m, lower_m = section(airfoil, chord_m, ratio)
+            depth_m = upper_m - lower_m
+            assert depth_m.max() == pytest.approx(thickness_m, abs=ABS_THICKNESS_M)
+            assert x_m[depth_m.argmax()] == pytest.approx(0.37 * chord_m, rel=1e-12)
+            assert (x_m[0], x_m[-1]) == (0.0, chord_m)
+
+    # At its own thickness the section is the table of NASA TP-2969 (at x/c 0.5 and 1).
+    x_m, upper_m, lower_m = section(airfoil, 1.0, 0.12)
+    assert upper_m[x_m == 0.5] == pytest.approx([0.0586], rel=1e-12)
+    assert (upper_m[-1], lower_m[-1]) == pytest.approx((-0.0067, -0.0125), rel=1e-12)
+    for bad in BAD:
+        with pytest.raises(ValueError, match="chord_m must be positive"):
+            section(airfoil, bad, 0.12)
+        with pytest.raises(ValueError, match="thickness must be positive"):
+            section(airfoil, 1.0, bad)

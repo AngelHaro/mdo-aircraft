@@ -269,3 +269,71 @@ def cranked_wing(
         sweep_le_rad=math.atan(tan_le),
         sweep_c4_rad=sweep_c4_rad,
     )
+
+
+def section_thickness(thickness_mean: float, identity: Any) -> tuple[float, float, float]:
+    """t/c at side, kink and tip: the A320's times thickness_mean / 0.119.
+
+    Root, kink and tip move together (SPECIFICATIONS §1.5); 0.119 is the mean of the identity file.
+
+    Parameters
+    ----------
+    thickness_mean : float
+        Mean t/c of the design, as a fraction.
+    identity : Any
+        Loaded ``a320_identity.yaml``.
+
+    Returns
+    -------
+    tuple[float, float, float]
+        Thickness ratios as fractions.
+
+    Raises
+    ------
+    ValueError
+        ``thickness_mean`` not positive and finite.
+    """
+    _require_positive(thickness_mean=thickness_mean)
+    w = identity.wing
+    scale = thickness_mean / w.thickness_mean_nd
+    return (
+        w.thickness_root_nd * scale,
+        w.thickness_kink_nd * scale,
+        w.thickness_tip_nd * scale,
+    )
+
+
+def section(
+    airfoil: Any, chord_m: float, thickness: float
+) -> tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]:
+    """x, upper z and lower z in m: ordinates times thickness / airfoil.thickness_nd.
+
+    Scaling both ordinates scales the camber with the thickness; no twist. A drawing hypothesis: the
+    A320 sections are not public.
+
+    Parameters
+    ----------
+    airfoil : Any
+        ``airfoil`` of the loaded ``a320_drawing.yaml`` (``x_nd``, ``upper_nd``, ``lower_nd``,
+        ``thickness_nd``).
+    chord_m : float
+    thickness : float
+        t/c of the section, as a fraction.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]
+        Stations from the leading edge, upper and lower ordinates from the chord line.
+
+    Raises
+    ------
+    ValueError
+        ``chord_m`` or ``thickness`` not positive and finite.
+    """
+    _require_positive(chord_m=chord_m, thickness=thickness)
+    scale_m = chord_m * thickness / airfoil.thickness_nd
+    return (
+        chord_m * numpy.asarray(airfoil.x_nd),
+        scale_m * numpy.asarray(airfoil.upper_nd),
+        scale_m * numpy.asarray(airfoil.lower_nd),
+    )
