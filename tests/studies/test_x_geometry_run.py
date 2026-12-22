@@ -204,9 +204,25 @@ def test_committed_reproducible(out_dir):
     assert altered(change_hash) == ["/config_hash"]
 
 
-def test_equal_axes(study):
+@pytest.fixture(scope="module")
+def scene(study):
+    return study.build_scene(yaml.safe_load(study.STUDY_FILE.read_text(encoding="utf-8")))
+
+
+def test_tail_outline(study, scene):
+    """The drawn tail ends where the Airbus drawing puts it: a wrong sign or arm would move it.
+
+    Trailing edge of the tip 36.71 m from the nose (``tail_position`` of ``a320_balance.yaml``) and
+    span 12.45 m (Jenkinson, Data A); 1 mm absorbs the rounding of the tabulated aspect ratio 5.0.
+    """
+    y_m, x_m = study._tail_outline(scene)
+    assert max(y_m) - min(y_m) == pytest.approx(12.45, abs=1e-3)
+    tip_m = [x for y, x in zip(y_m, x_m, strict=True) if y == max(y_m)]
+    assert max(tip_m) == pytest.approx(36.71, abs=1e-3)
+
+
+def test_equal_axes(study, scene):
     """Every panel is to scale (one metre is the same in both directions), sections at one scale."""
-    scene = study.build_scene(yaml.safe_load(study.STUDY_FILE.read_text(encoding="utf-8")))
     figures = {
         "planform": (study.planform_figure(scene), 3),
         "sections": (study.sections_figure(scene), 3),
