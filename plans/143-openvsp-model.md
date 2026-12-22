@@ -3,7 +3,7 @@
 Implementation: S10 · Issue: #143 · Branch: created by the queue
 Type: code
 Smoke: python studies/x_openvsp/run.py --out {run}
-Status: queued
+Status: done
 
 ## Goal
 #142 draws the three aircraft in 2D. This step builds them in 3D with OpenVSP from its `geometry.json`,
