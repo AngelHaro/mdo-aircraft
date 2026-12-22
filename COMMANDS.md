@@ -34,9 +34,15 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 |---|---|
 | Question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`) | `PY studies/q1_validation/run.py` (#32) |
 | A321ceo/neo cross-check with the A320 calibration (a few seconds) | `PY studies/x_a321/run.py` (#46) |
+| Drawings of the A320ceo, A320neo and remodelled A320 (a few seconds) | `PY studies/x_geometry/run.py` (#142) |
+| 3D model of the three aircraft: STEP files for CATIA and two figures (needs OpenVSP 3.57.1, under 1 min) | `PY studies/x_openvsp/run.py` (#143) |
 | Check of our optima against OpenMDAO (needs the extra `[omdao]`, about 1 min) | `PY studies/x_openmdao/run.py` (#44) |
 | Re-run the ceo calibration and compare it with the committed file (exit 1 if a knob differs; writes nothing) | `PY -m mdo.aircraft.calibration` (#30, #129) |
 | Write the ceo calibration (frozen since G4: only on purpose) | `PY -m mdo.aircraft.calibration --write [--out PATH]` |
+
+The 3D model needs the folder of `vsp.exe` in the variable `OPENVSP_DIR` (or `--openvsp DIR`). To set it for good in
+PowerShell: `[Environment]::SetEnvironmentVariable("OPENVSP_DIR", "<folder>", "User")`, then open a new terminal. The
+STEP files are in `results/x_openvsp/raw/`. Without the variable, the tests that build in OpenVSP are skipped.
 
 ## Documents
 

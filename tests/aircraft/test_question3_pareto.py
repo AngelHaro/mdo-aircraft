@@ -29,7 +29,7 @@ NEO_BLOCK_TIME_S = 19617.15  # step spec #42, Validation
 REL_FUEL = 1e-5  # step spec #42, Validation and Measurement
 REL_PROTOTYPE_COST_INDEX = 5e-3
 FRONT = {  # prototype: time factor -> fuel (kg), cost index (kg/min)
-    0.985: (3287.374, 24.72),
+    0.985: (3288.692, 25.80),
     1.000: (3260.570, 16.00),
     1.015: (3240.180, 13.22),
 }

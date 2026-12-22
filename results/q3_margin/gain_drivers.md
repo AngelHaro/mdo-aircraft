@@ -1,5 +1,7 @@
 # What the gains of the margin check contain
 
+> Measured with the former tail arm (13.53 m); #141 replaced it with 17.56 m.
+>
 > Measured with the fixed flap moment −0.35 at `fb1119c`; superseded by #126 for the flap moment
 > (each wing its own, `docs/knowledge/spec/2.11-question3.md`, *Balance*).
 

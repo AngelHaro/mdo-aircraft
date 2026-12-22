@@ -1,6 +1,6 @@
 {
- "commit": "a41ee981d125609310a388f8a6c73c89f63734c4",
- "config_hash": "9f66d02139a3fb4d0234b1f86966b7f8d8dbbe3faa6c797d1e832431393be0d6",
+ "commit": "b9b3c140191533cad4fdfff325fbf67dddf0a462",
+ "config_hash": "6440bbf2933cb179a9095fc61ff5b069d47cd794deeafdc9f328d65964b1f032",
  "ranking_failures": [],
  "ranking_valid": true,
  "seeds": {
@@ -47,8 +47,8 @@
     "landing_weight_ratio_missions[4]:upper": 0.0,
     "nacelle_clearance_m:lower": 0.378,
     "span_total_m:upper": 0.0,
-    "static_margin_change_cruise:lower": 0.538,
-    "static_margin_change_low:lower": 0.53,
+    "static_margin_change_cruise:lower": 0.546,
+    "static_margin_change_low:lower": 0.544,
     "tail_load_ratio:upper": 0.466,
     "takeoff_field_length_m:upper": 0.452,
     "thrust_ceiling_ratio_requirement:lower": 0.562
@@ -97,8 +97,8 @@
     "landing_weight_ratio_missions[4]:upper": 0.0,
     "nacelle_clearance_m:lower": 0.394,
     "span_total_m:upper": 0.0,
-    "static_margin_change_cruise:lower": 0.522,
-    "static_margin_change_low:lower": 0.53,
+    "static_margin_change_cruise:lower": 0.526,
+    "static_margin_change_low:lower": 0.526,
     "tail_load_ratio:upper": 0.486,
     "takeoff_field_length_m:upper": 0.464,
     "thrust_ceiling_ratio_requirement:lower": 0.574

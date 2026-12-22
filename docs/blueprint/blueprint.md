@@ -70,7 +70,7 @@ documentation, technical report).
   meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
   gain is measured against the neo with only its engine optimised, and is stated as **the distance
   of the neo to its constrained optimum**: −1.22 % of weighted trip fuel at the nominal model,
-  −0.97 to −2.25 % within its uncertainty (margin check #118;
+  −0.97 to −2.20 % within its uncertainty (margin check #118, tail arm of #141;
   `docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
@@ -387,7 +387,8 @@ only data that Airbus or EASA publish for the neo (weights, engine) change.
 **Purpose.** One folder per question; each produces its numbers and figures with one command.
 
 **Contract.** `studies/q1_validation/`, `studies/q2_bpr/`, `studies/q2_mission_mix/`,
-`studies/q3_remodelled/`, `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
+`studies/q3_remodelled/`, `studies/x_a321/`, `studies/x_geometry/` (drawings, #142),
+`studies/x_openvsp/` (3D model, #143): a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
@@ -436,7 +437,9 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 | `src/mdo/common/` | laptop, CI | Units, ISA, constants, data loading (2.1) |
 | `src/mdo/core/` | laptop, CI | Variables, disciplines, MDA, drivers (2.2) |
 | `config/reference/` | – | Sourced data (2.3) |
-| `src/mdo/aircraft/geometry.py` | laptop, CI | Geometry (2.4) |
+| `src/mdo/aircraft/geometry.py`, `planform.py` | laptop, CI | Geometry and drawn wing (2.4) |
+| `src/mdo/aircraft/model3d.py`, `render3d.py` | laptop, CI | Parts and views of the 3D model (2.4) |
+| `src/mdo/aircraft/openvsp_export.py` | laptop (needs OpenVSP) | 3D model in OpenVSP, STEP files (2.4) |
 | `src/mdo/aircraft/propulsion/` | laptop, CI | Cycle, sizing, weight, lapse (2.5) |
 | `src/mdo/aircraft/aero.py` | laptop, CI | Aerodynamics (2.6) |
 | `src/mdo/aircraft/weights.py` | laptop, CI | Weights (2.7) |
@@ -510,6 +513,7 @@ calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
 | Figures | matplotlib | PSF-based |
 | Multi-objective | pymoo (NSGA-II), question 3 only, optional extra `[moo]` | Apache-2.0 |
 | Reference framework | OpenMDAO 3.45.x, optional extra `[omdao]` | Apache-2.0 |
+| 3D geometry | OpenVSP 3.57.1, only for `x_openvsp`; a program found by `OPENVSP_DIR` | NASA Open Source Agreement; not a Python dependency, not in CI |
 | Tests and lint | pytest, ruff 0.17.6 (pinned) | MIT |
 | Documentation | Sphinx (theme and extensions from `/daily:sphinx-docs`), LaTeX with latexmk | – |
 | Agents | Jaro (Claude Code) for steps; GitHub Actions CI | – |
@@ -525,6 +529,8 @@ mdo-aircraft/
 |-- .github/            issue forms, PR template, CI, dependabot
 |-- config/
 |   |-- reference/      sourced data (2.3)
+|   |-- geometry/       data of the drawings (2.4, #142)
+|   |-- model3d/        shapes of the 3D model (2.4, #143)
 |   `-- calibration/    ceo calibration result (new, #30)
 |-- docs/
 |   |-- blueprint/      this document
@@ -537,7 +543,7 @@ mdo-aircraft/
 |   |-- core/           2.2
 |   |-- aircraft/       2.4–2.10 (propulsion/ is a sub-package)
 |   `-- omdao/          2.12
-|-- studies/            2.11: q1_validation, q2_bpr, q2_mission_mix, q3_remodelled, x_a321
+|-- studies/            2.11: q1_validation, q2_bpr, q2_mission_mix, q3_remodelled, x_a321, x_geometry, x_openvsp
 |-- tests/              mirrors src/mdo
 `-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```
@@ -620,7 +626,7 @@ Each implementation ends with something usable. Issue numbers are the real GitHu
 | S7 (#34) | Question 2 (MVP) | gate G4 | S6 | `studies/q2_bpr/`, `studies/q2_mission_mix/` |
 | S8 (#38) | Question 3: remodelled A320 | MDF vs IDF table and Pareto front produced; active identity bounds reported | S7 | `studies/q3_remodelled/` |
 | S9 (#43) | OpenMDAO check | comparison table produced | S5 | `src/mdo/omdao/` |
-| S10 (#45) | Report, documentation, publication | gate G6 | S8, S9 | `docs/`, `studies/x_a321/` |
+| S10 (#45) | Report, documentation, publication | gate G6 | S8, S9 | `docs/`, `studies/x_a321/`, `studies/x_geometry/`, `studies/x_openvsp/` |
 
 ## Issue order
 Kind: `st` step, `dt` design task (`M` major, `m` minor), `tk` human task. Solo project: no *Needs* column. Hours are estimates
@@ -723,6 +729,8 @@ S5 (#28), S7 (#35), S8 (#39).
 | `.venv/Scripts/python -m pytest` | tests and doctests |
 | **Studies** | |
 | `.venv/Scripts/python studies/q1_validation/run.py` | question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`, `x_a321`) |
+| `.venv/Scripts/python studies/x_geometry/run.py` | drawings of the three aircraft |
+| `.venv/Scripts/python studies/x_openvsp/run.py` | 3D model and STEP files (needs `OPENVSP_DIR`) |
 | `.venv/Scripts/python -m mdo.aircraft.calibration` | re-run the ceo calibration |
 | **Documents** | |
 | `.venv/Scripts/python docs/primer/scripts/make_artifacts.py` | regenerate primer values and figures |

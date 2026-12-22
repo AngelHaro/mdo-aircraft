@@ -112,8 +112,8 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 | #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | done |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #126 | G5 | [plans/41-q3-mdf-idf.md](plans/41-q3-mdf-idf.md) | done |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index against published ones | #40 | G5 | [plans/42-q3-pareto.md](plans/42-q3-pareto.md) | done |
-| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer, tolerance of the pair of #41 (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | in review (PR #136) |
-| #141 | step | Question 3: tail arm from the Airbus drawing, and its four studies run again (after #46) | #44 | G5 | [plans/141-tail-arm.md](plans/141-tail-arm.md) | open |
+| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer, tolerance of the pair of #41 (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | done |
+| #141 | step | Question 3: tail arm from the Airbus drawing, and its four studies run again (after #46) | #44 | G5 | [plans/141-tail-arm.md](plans/141-tail-arm.md) | done |
 
 ## S9 · OpenMDAO check (#43)
 
@@ -121,18 +121,19 @@ Done when: comparison table produced. Depends on: S8. Touches: `src/mdo/omdao/`,
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #44 | step | OpenMDAO check of Sellar, the open mission of #41 and question 3, with SLSQP and COBYLA (after #129) | #40, #41 | G5 | [plans/44-openmdao-check.md](plans/44-openmdao-check.md) | in review (PR #138) |
+| #44 | step | OpenMDAO check of Sellar, the open mission of #41 and question 3, with SLSQP and COBYLA (after #129) | #40, #41 | G5 | [plans/44-openmdao-check.md](plans/44-openmdao-check.md) | done |
 
 ## S10 · Report, documentation, publication (#45)
 
-Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`.
+Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`, `studies/x_geometry/`, `studies/x_openvsp/`, `config/geometry/`, `config/model3d/`, `planform.py`, `model3d.py`, `openvsp_export.py`, `render3d.py`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | in review (PR #139) |
+| #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | done |
 | #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
-| #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | open |
-| #137 | design | OpenVSP geometry of the A320 and the remodelled A320, before the report | none | G6 | — | open |
-| #142 | step | Geometry of the A320ceo, A320neo and remodelled A320: cranked wing, figures and page 2.4 | #141 | G6 | [plans/142-geometry-figures.md](plans/142-geometry-figures.md) | open |
-| #49 | step | Technical report with figures from the studies | #48, #46, #137 | G6 | — | open |
+| #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | in review (PR #144) |
+| #137 | design | OpenVSP geometry of the A320 and the remodelled A320, before the report | none | G6 | — | done |
+| #142 | step | Geometry of the A320ceo, A320neo and remodelled A320: cranked wing, figures and page 2.4 | #141 | G6 | [plans/142-geometry-figures.md](plans/142-geometry-figures.md) | done |
+| #143 | step | OpenVSP model of the A320ceo, A320neo and remodelled A320: STEP files and 3D views | #142, #141 | G6 | [plans/143-openvsp-model.md](plans/143-openvsp-model.md) | done |
+| #49 | step | Technical report with figures from the studies | #48, #46, #143 | G6 | — | open |
 | #50 | task | Publication: licence, copyright review of data and primer, consent of the Starship authors, make public | #49 | G6 | — | open |

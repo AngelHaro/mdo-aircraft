@@ -44,6 +44,18 @@ engine_position:
   # and 7-3-0 give 2.527-2.561 m (design session of #39), so 2.53 m.
   nose_station_m: 2.53
 
+tail_position:
+  # Trailing edge of the horizontal-tail tip, from the nose, on the scale of the 37.57 m length.
+  # With the tail trapezoid of a320_design_data.yaml it gives the tail arm, 17.56 m between the MAC
+  # quarter chords. Jenkinson Data A lists 13.53 m without defining it; the drawing rules it out.
+  source:
+    document: "Airbus A320 AC, rev. May 01/23"
+    read_on: 2026-12-22
+    locator: "FIGURE-2-2-0-991-009-A01 sheet 2 (p. 46 of the PDF), measured on the drawing, +-0.1 m"
+    url: https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf
+  status: verified
+  tip_trailing_edge_to_nose_m: 36.71
+
 flap_moment:
   # Section moment with landing flaps: eqs. 11.30 and 11.31; wing: eq. 11.33 without twist.
   source:

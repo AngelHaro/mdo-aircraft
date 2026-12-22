@@ -1,5 +1,7 @@
 # lhs_01, full problem: why the optimum does not pass the KKT test
 
+> Measured with the former tail arm (13.53 m); #141 replaced it with 17.56 m.
+>
 > Measured with the fixed flap moment −0.35 (before #126). With the flap moment of each wing the
 > third start converges and the two sides do not (`docs/knowledge/spec/2.11-question3.md`,
 > *Optimum at the tropopause*).
