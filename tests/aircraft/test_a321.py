@@ -7,13 +7,14 @@ printed to 1e-3 NM or kg: they check the implementation, not the physics.
 
 import dataclasses
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
 from mdo.aircraft import a321
 from mdo.aircraft.calibration import chart_weights, load_knobs
-from mdo.common.data import load
+from mdo.common.data import ReferenceDataError, load
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 REFERENCE_DIR = REPO_DIR / "config" / "reference"
@@ -121,6 +122,19 @@ def test_overlay_bad_length(length_m):
     with (
         pytest.raises(ValueError, match="fuselage_length_m"),
         a321.a321_reference_dir(length_m, REFERENCE_DIR),
+    ):
+        pass
+
+
+def test_overlay_malformed_base(tmp_path):
+    """A repeated key in the base identity file is refused, not resolved silently."""
+    base = tmp_path / "reference"
+    shutil.copytree(REFERENCE_DIR, base)
+    with open(base / "a320_identity.yaml", "a", encoding="utf-8") as stream:
+        stream.write("\nclass_a:\n  fuselage:\n    length_m: 1.0\n")
+    with (
+        pytest.raises(ReferenceDataError, match="duplicate key"),
+        a321.a321_reference_dir(44.51, base),
     ):
         pass
 
