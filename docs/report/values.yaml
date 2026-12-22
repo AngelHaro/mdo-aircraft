@@ -23,7 +23,6 @@ KornSlope: {file: x_drag_law/drag_law.json, key: [fit, korn, sweep_slope_per_10d
 KornSlopeSe: {file: x_drag_law/drag_law.json, key: [fit, korn, sweep_slope_se], decimals: 3}
 TorenbeekRms: {file: x_drag_law/drag_law.json, key: [fit, torenbeek, rms_error], decimals: 3}
 KornRms: {file: x_drag_law/drag_law.json, key: [fit, korn, rms_error], decimals: 3}
-KornQTwoBpr: {file: x_drag_law/drag_law.json, key: [questions, korn, question2, bpr], decimals: 2}
 TorenbeekSweep: {file: q3_margin/margin.json, key: [cases, torenbeek, full, design, sweep_c4_rad], scale: 57.29577951308232, decimals: 1}
 GainTorenbeek: {file: q3_margin/margin.json, key: [cases, torenbeek, gain], scale: 100, decimals: 2}
 LongFuelShare: {file: q1_mission_mix/decomposition_mix.json, key: [by_mission, 4, trip_fuel_kg, ceo], scale: 7, over: {file: q1_mission_mix/decomposition_mix.json, key: [trip_fuel_kg, ceo]}, decimals: 1}
@@ -81,8 +80,6 @@ GainLargestAbs: {file: q3_margin/margin.json, key: [cases, "*", gain], skip: tor
 MarginCases: {file: q3_margin/margin.json, key: [cases, "*", gain], skip: torenbeek, reduce: count, decimals: 0}
 MarginBelowOne: {file: q3_margin/margin.json, key: [cases, "*", gain], skip: torenbeek, reduce: count_above, limit: -0.01, decimals: 0}
 NeoFuel: {file: q3_remodelled/optimum.json, key: [neo, weighted_trip_fuel_kg], decimals: 1}
-EngineOnlyFuel: {file: q3_remodelled/optimum.json, key: [engine_only, weighted_trip_fuel_kg], decimals: 1}
-BestFuel: {file: q3_remodelled/optimum.json, key: [best, weighted_trip_fuel_kg], decimals: 1}
 EngineOnlyExcess: {file: q3_remodelled/optimum.json, key: [engine_only, weighted_trip_fuel_kg], over: {file: q3_remodelled/optimum.json, key: [neo, weighted_trip_fuel_kg]}, offset: -1, scale: 100, decimals: 3}
 StaticMarginLow: {file: q3_remodelled/optimum.json, key: [best, outputs, static_margin_change_low], scale: 100, decimals: 2}
 ShapleyPlanform: {file: q3_remodelled/gain_split.json, key: [shapley, planform], scale: 100, decimals: 2}

@@ -1,37 +1,29 @@
 \section{Limits and conclusions}\label{sec:conclusions}
 
-\subsection{What the results do not show}
-
-\begin{itemize}
-  \item \emph{The thickness of the wing.} About half of the gain of question 3 needs a wing as thin as the bound allows, and that
-  bound is where the model stops being valid. The loss of maximum lift, the depth left for the structure and the tanks, and the real airfoils
-  need better tools. The gain with the thickness fixed, \pct{\ValGainFixedThicknessAbs}, is the part that does not depend on it.
-  \item \emph{The new engine.} The model does not predict the cruise consumption of the LEAP-1A26 well enough and corrects it with
-  a factor fitted on flight plans. The factor is assumed equal at every bypass ratio.
-  \item \emph{The climb thrust of the new engine} is a prediction, because no official value is published. In the model the neo at its maximum
-  weight cannot reach \qty{35000}{\foot} with \qty{300}{\foot\per\minute} in hand. The bypass ratio of question 2 is
-  sensitive to this.
-  \item \emph{The empty weight} of the modelled neo is \qval{\ValOewLowMin}{\kilogram} to \qval{\ValOewLowMax}{\kilogram} below the one implied by its charts. It almost cancels in the comparisons of question 3, but not
-  in the absolute ranges.
-  \item \emph{What is not modelled:} trim drag, aeroelasticity, engine-out control, noise, and the cost of developing and certifying a new wing. The
-  tail is not resized, and it is a cost of the A320 identity and not an optimum.
-  \item \emph{The commonality of the family.} The A319, the A320 and the A321 share most of their wing. The one found here suits the A320
-  alone.
+\paragraph{What the results do not show.}
+\begin{itemize}\setlength{\itemsep}{0pt}
+  \item \emph{The thickness.} About half of the gain of question 3 needs a wing as thin as the model can judge. Maximum lift, depth for structure and
+  tanks, and real airfoils need better tools. The \pct{\ValGainFixedThicknessAbs} with the thickness fixed does not depend on it.
+  \item \emph{The new engine.} Its cruise consumption is corrected with a factor fitted on flight plans, assumed equal at every bypass ratio. Its climb
+  thrust is a prediction, because no official value is published, and question 2 is sensitive to it: in the model, the neo at maximum weight cannot
+  reach \qty{35000}{\foot} with \qty{300}{\foot\per\minute} in hand.
+  \item \emph{The empty weight} of the modelled neo is too low (\cref{sec:q3form}). This almost cancels in question 3, but not in the absolute ranges.
+  \item \emph{What is not modelled:} trim drag, aeroelasticity, engine-out control, noise, and the cost of developing and certifying a wing. The
+  tail is that of the A320, not an optimum.
+  \item \emph{The family.} The A319, the A320 and the A321 share most of their wing; the one found here suits the A320 alone.
 \end{itemize}
 
-\subsection{Conclusions}
+\paragraph{Conclusions.} A model calibrated on the A320ceo with one published datum per parameter reproduces the ranges of the A320neo within
+\qty{5}{\percent}, but only after one correction of the cruise consumption of its engine. The failure of the first attempt is part of the
+result: two independent sources place the error in the same term.
 
-A model calibrated on the A320ceo, with one published datum per parameter, reproduces the published ranges of the A320neo within
-\qty{5}{\percent}, but only after one correction of the cruise consumption of its engine. The failure of the first attempt is
-part of the result: two independent sources place the error in the same term.
+With the airframe fixed, the best bypass ratio is \val{\ValQTwoBpr}, close to that of the real engine. Take-off and climb ceiling set it, asking
+for thrust at opposite ends of the climb; the room under the wing does not.
 
-With the airframe fixed, the best bypass ratio is \val{\ValQTwoBpr}, close to that of the real engine. It is set by the take-off and the
-climb ceiling, which ask for thrust at opposite ends of the climb, and not by the room under the wing.
+With wing and cruise point also free, and everything that makes the aircraft an A320 kept, the fuel falls by a further
+\pct{\ValGainNominalAbs}, and by \pct{\ValGainWorstAbs} in the worst case studied. In the model the gain is robust in its sign and small: within its own
+limits, the A320neo is close to its optimum. Span, field length and speed leave little room, and a larger improvement needs another aircraft
+and not another A320.
 
-With the wing and the cruise point also free, and everything that makes the aircraft an A320 kept, the fuel falls by a further
-\pct{\ValGainNominalAbs}, and by \pct{\ValGainWorstAbs} in the worst case studied. The gain is real in the model and robust in its sign, and it
-is small: within its own limits, the A320neo is close to its optimum. The span limit, the field length and the speed leave little
-room, and they are the reasons why a larger improvement needs another aircraft and not another A320.
-
-The most general lesson is about the method. The thinner wing is worth almost nothing alone and is the most valuable change when
-the rest can follow. No study of one variable at a time would have found it.
+The most general lesson is about the method. The thinner wing is worth almost nothing alone and is the most valuable change when the rest can
+follow. No study of one variable at a time would have found it.

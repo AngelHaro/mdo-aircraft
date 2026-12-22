@@ -1,3 +1,54 @@
+\section{Model details}\label{app:model}
+
+\begin{table}[htb]
+\centering\small
+\caption{Disciplines, methods and sources. Course notes: AAF, \emph{Aeronaves de Ala Fija} (UPM); FP,
+\emph{Flight Propulsion} (TUM).}\label{tab:disciplines}
+\begin{tabularx}{\linewidth}{@{}lYl@{}}
+\toprule
+Discipline & Method & Sources \\
+\midrule
+Propulsion & Separate-flow turbofan cycle; fan sized at top of climb by continuity; engine weight from a
+historical law & FP \cite{tum_fp}, \cite{drela2016} \\
+Geometry & Reference trapezoid, nacelle clearance, tank volume & \cite{airbus_ac,scholz_ad} \\
+Aerodynamics & Parabolic polar, component build-up of the parasite drag, wave drag, buffet onset, maximum lift
+& AAF \cite{upm_aaf}, \cite{nita2012,berard2009} \\
+Weights & Wing by Torenbeek; engine group from propulsion; the rest calibrated &
+AAF, \cite{torenbeek1982} \\
+Mission & Breguet cruise, fuel fractions of the short segments, EASA reserves & AAF, \cite{roskam1986,easa_ops} \\
+Speeds & Reference speeds from the stall speed & \cite{cs25} \\
+Performance & Climb gradients, field lengths, climb ceiling, buffet margin & AAF, \cite{cs25,airbus_gtg_perf,scholz_ad} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Turbine.} The power balance of the turbine ties the bypass ratio to the rest of the cycle,
+\begin{equation}
+  T_{t5} = T_{t4} - \frac{(T_{t3}-T_{t0}) + \BPR\,(T_{t13}-T_{t0})}{\eta_m\,(1+f)},
+  \label{eq:turbine}
+\end{equation}
+where $T_{t0}$, $T_{t3}$, $T_{t4}$, $T_{t5}$ and $T_{t13}$ are the total temperatures of the free stream, the compressor exit, the turbine entry,
+the turbine exit and the fan exit, and $\eta_m$ is the mechanical efficiency: the turbine drives the compressor of the core and a fan that moves
+$\BPR$ times more air.
+
+\paragraph{Ratings.} The fan is assumed to work always at the same corrected flow, the Mach-number similitude of \cite{tum_fp}, so the thrust at
+any other condition follows from that at the top of climb (TOC):
+\begin{equation}
+  T(M,h) = \dot m_{0,\mathrm{TOC}}\,\frac{p_{t2}}{p_{t2,\mathrm{TOC}}}
+  \sqrt{\frac{T_{t2,\mathrm{TOC}}}{T_{t2}}}\;\frac{F_N}{\dot m_0}(M,h).
+  \label{eq:lapse}
+\end{equation}
+The take-off rating adds a fixed increment of $T_{t4}$, chosen so that the CFM56-5B4 has its published ratio of climb to take-off thrust.
+
+\paragraph{Balance.} The stick-fixed neutral point is \cite{upm_mv,tum_eq}
+\begin{equation}
+  x_{N} = \frac{k\,(l_h-d)}{a_w+k} + d, \qquad
+  k = a_h\left(1-\frac{d\varepsilon}{d\alpha}\right)\eta_h\frac{S_h}{S},
+  \label{eq:neutral}
+\end{equation}
+with $a_w$ and $a_h$ the lift slopes of wing and tail, $l_h$ the tail arm, $d$ the displacement of the wing aerodynamic centre, $S_h$ the tail
+area, $\eta_h$ its dynamic-pressure ratio and $d\varepsilon/d\alpha$ the downwash gradient \cite{scholz_ad}.
+
 \section{Reference data}\label{app:data}
 
 \Cref{tab:data} lists the inputs with the largest weight in the results. The complete set, with the document, the page and the date of
@@ -26,6 +77,26 @@ Stage-length distribution & 180--200 seats & \cite{hornung_l2} \\
 \bottomrule
 \end{tabularx}
 \end{table}
+
+\section{Coupling strength and architecture}\label{app:coupling}
+
+The aircraft is on the favourable side of Gauss--Seidel. The linear pair
+\begin{equation}
+  y_1 = 0.5 + x + k\,y_2, \qquad y_2 = 0.3 + k\,y_1,
+  \label{eq:pair}
+\end{equation}
+shows the other one (\cref{fig:coupling}). Each iteration multiplies its error by $k^2$, so the method is fast for a weak coupling and useless as $k$ approaches
+one. With $k=0.9$, MDF with Gauss--Seidel needs \val{\ValPairGaussSeidelStrong} discipline calls and IDF about \val{\ValPairIdfStrong}, almost
+the same as with no coupling at all. The cost that grows belongs to the iteration and not to MDF: Newton's method solves this linear system in one
+step whatever $k$ is, at the price of the derivatives of every discipline.
+
+\begin{figure}[htb]
+\centering
+\reportfigure[0.55\linewidth]{fig_coupling}{study q3\_mdf\_idf}
+\caption{Cost of one optimisation of the pair of \cref{eq:pair} against the strength of its coupling: median of ten starts. The analytic
+derivatives of Newton's method are not counted. With Gauss--Seidel and $k\ge0.9$ some starts stop short of the accepted residual.}
+\label{fig:coupling}
+\end{figure}
 
 \section{Question 2 on one route}\label{app:q2route}
 
@@ -66,6 +137,15 @@ with CFM56 engines \cite{airbus_ci}. They agree at \qty{20}{\kilogram\per\minute
 \caption{Cost index against cruise Mach number at \qty{35000}{\foot}: model (reference aircraft) and Airbus \cite{airbus_ci}, for 60 to
 \qty{70}{\tonne}.}
 \label{fig:ci}
+\end{figure}
+
+\section{The three aircraft}\label{app:views}
+
+\begin{figure}[htb]
+\centering
+\reportpicture[0.6\linewidth]{fig_aircraft}{study x\_openvsp, issue 143}
+\caption{A320ceo, A320neo and remodelled A320.}
+\label{fig:views}
 \end{figure}
 
 \section{Cases of the uncertainty study}\label{app:margin}

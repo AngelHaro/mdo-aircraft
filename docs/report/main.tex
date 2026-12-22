@@ -47,11 +47,18 @@
 \newcommand{\pct}[1]{\showval{#1}{\qty{\reportval}{\percent}}}
 
 % --- Figures and tables of the script; a frame with the source while they do not exist.
+% The frame is as tall as the figure or table will be, so the page count of the draft is the real one.
+\newcommand{\pendingframe}[2]{\fbox{\parbox[c][#1][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\centering\pendingbox{#2}}}}
 \newcommand{\reportfigure}[3][\linewidth]{\IfFileExists{generated/#2.pdf}%
-  {\includegraphics[width=#1]{#2.pdf}}%
-  {\fbox{\parbox[c][3.2cm][c]{0.9\linewidth}{\centering\pendingbox{#3}}}}}
+  {\includegraphics[width=#1]{#2.pdf}}{\pendingframe{5.6cm}{#3}}}
+\newcommand{\reportpicture}[3][\linewidth]{\IfFileExists{generated/#2.png}%
+  {\includegraphics[width=#1]{#2.png}}{\pendingframe{4.6cm}{#3}}}
+\newcommand{\reportfigurepair}[4]{%
+  \begin{minipage}{0.485\linewidth}\centering\IfFileExists{generated/#1.pdf}%
+    {\includegraphics[width=\linewidth]{#1.pdf}}{\pendingframe{4.6cm}{#2}}\end{minipage}\hfill
+  \begin{minipage}{0.485\linewidth}\centering\reportpicture{#3}{#4}\end{minipage}}
 \newcommand{\reporttable}[2]{\IfFileExists{generated/#1.tex}{\input{generated/#1.tex}}%
-  {\fbox{\parbox[c][1.6cm][c]{0.9\linewidth}{\centering\pendingbox{#2}}}}}
+  {\pendingframe{2.9cm}{#2}}}
 
 \newcommand{\MDD}{M_{\mathrm{DD}}}
 \newcommand{\CL}{C_L}

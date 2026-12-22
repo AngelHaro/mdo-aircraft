@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[3]
 REPORT = ROOT / "docs" / "report"
 PENDING = "?"
 WIDTH_IN = 6.3  # text width of the page
+HALF_IN = 3.05  # a figure that shares the row with another
 CEO, NEO, NEW, GREY = "#4C72B0", "#DD8452", "#2A9D6F", "#7A7A7A"
 STYLE = {
     "font.size": 8.5,
@@ -325,7 +326,7 @@ def fig_drag_laws() -> Figure:
     """M_DD against sweep, and the errors of both laws on the 29 aircraft."""
     data = read("x_drag_law/drag_law.json")
     sweep = read("config/drag_law/ciornei_2005.yaml")["sweep_c4_deg"]
-    figure, (left, right) = _figure(2.6, 2)
+    figure, (left, right) = _figure(2.2, 2)
     for law, colour, label in (("torenbeek", NEO, "Torenbeek"), ("korn", NEW, "Korn")):
         left.plot(data["trend"]["sweep_deg"], data["trend"][law], color=colour, label=label)
         right.plot(sweep, data["fit"][law]["errors"], "o", ms=3.5, color=colour, label=label)
@@ -356,7 +357,7 @@ def fig_payload_range() -> Figure:
     """Airbus payload-range charts and the ranges of the model, both stages."""
     ac = read("config/reference/a320_airbus_ac.yaml")["payload_range"]
     charts = (("ceo", "ceo_sharklet", 78, CEO), ("neo", "neo", 79, NEO))
-    figure, both = _figure(2.8, 2, sharey=True)
+    figure, both = _figure(2.3, 2, sharey=True)
     for axes, file in zip(both, ("prediction.json", "prediction_stage2.json"), strict=True):
         ranges = read(f"q1_validation/{file}")["chart_ranges_nm"]
         for variant, block, mtow_t, colour in charts:
@@ -377,8 +378,8 @@ def fig_gain_source() -> Figure:
     """Stacked Shapley terms of the gain of the neo, per mission and for the mix."""
     data = read("q1_mission_mix/decomposition_mix.json")
     columns = [*data["by_mission"], data]
-    labels = [f"{m['range_nm']:.0f} NM\n{100 * m['weight']:.0f} %" for m in data["by_mission"]]
-    figure, axes = _figure(2.8, width_in=5.4)
+    labels = [f"{m['range_nm']:.0f}" for m in data["by_mission"]]
+    figure, axes = _figure(2.75, width_in=HALF_IN)
     up = [0.0] * len(columns)
     terms = (
         ("tsfc", CEO, "Consumption"),
@@ -399,12 +400,12 @@ def fig_gain_source() -> Figure:
     axes.plot(range(len(columns)), totals, "D", ms=4, color="black", label="Total")
     for x, y in enumerate(totals):
         axes.annotate(f"{y:.1f}", (x, y), xytext=(0, 5), textcoords="offset points", ha="center",
-                      color="white", fontsize=7.5)  # fmt: skip
+                      color="white", fontsize=6)  # fmt: skip
     axes.axhline(0.0, color="black", lw=0.8)
-    axes.set_xticks(range(len(columns)), [*labels, "Average\ndeparture"])
-    axes.set(ylabel="Change of trip fuel (%)", ylim=(-21, 7))
+    axes.set_xticks(range(len(columns)), [*labels, "Mean"], fontsize=7)
+    axes.set(xlabel="Distance (NM)", ylabel="Change of trip fuel (%)", ylim=(-21, 11))
     axes.grid(axis="x", visible=False)
-    axes.legend(ncols=3, loc="upper center")
+    axes.legend(ncols=2, loc="upper center", fontsize=6.5, columnspacing=1.0)
     return figure
 
 
@@ -413,9 +414,9 @@ def fig_bpr() -> Figure:
     sweep = read("q2_mission_mix/bpr_sweep.json")["rubber"]
     optimum = read("q2_mission_mix/optimum.json")
     leap_n = optimum["neo_as_built"]["thrust_toc_n"]
-    figure, (top, bottom) = plt.subplots(2, 1, figsize=(4.6, 3.9), sharex=True)
+    figure, (top, bottom) = plt.subplots(2, 1, figsize=(HALF_IN, 2.75), sharex=True)
     series = (
-        (top, lambda p: p["trip_fuel_kg"], "Weighted trip fuel (kg)"),
+        (top, lambda p: p["trip_fuel_kg"], "Trip fuel (kg)"),
         (bottom, lambda p: p["thrust_toc_n"] / leap_n, "Thrust / LEAP-1A26"),
     )
     for axes, quantity, label in series:
@@ -431,14 +432,14 @@ def fig_bpr() -> Figure:
         axes.plot(best["bpr"], quantity(best), "*", ms=10, color=NEW, label="Optimum")
         axes.set(ylabel=label)
     bottom.set(xlabel="Bypass ratio")
-    top.legend()
+    top.legend(fontsize=6.5)
     return figure
 
 
 def fig_planform() -> Figure:
     """Half wing of the neo and of the remodelled aircraft, equal axes."""
     aircraft = read("x_geometry/geometry.json")["aircraft"]
-    figure, axes = _figure(3.4, width_in=5.0)
+    figure, axes = _figure(2.0, width_in=HALF_IN)
     for name, colour, label in (("neo", NEO, "A320neo"), ("remodelled", NEW, "Remodelled")):
         wing = aircraft[name]["wing"]
         lead, chord, y = wing["leading_edge_x_m"], wing["chord_m"], wing["y_m"]
@@ -457,7 +458,7 @@ def fig_margin() -> Figure:
     cases = read("q3_margin/margin.json")["cases"]
     rows = sorted((c["gain"], c["gain_fixed_thickness"], n) for n, c in cases.items()
                   if n != "torenbeek")  # fmt: skip
-    figure, axes = _figure(2.6, width_in=5.4)
+    figure, axes = _figure(2.2, width_in=HALF_IN)
     x = range(1, len(rows) + 1)
     axes.plot(x, [100 * r[0] for r in rows], "o", ms=4, color=NEW, label="Thickness free")
     axes.plot(x, [100 * r[1] for r in rows], "o", ms=3, color=GREY, label="Thickness fixed")
@@ -476,18 +477,19 @@ def fig_gain_split() -> Figure:
     """Gain of each group of variables: first, Shapley and last."""
     split = read("q3_remodelled/gain_split.json")
     groups = ("planform", "thickness", "engine", "cruise")
-    figure, axes = _figure(2.6, width_in=5.0)
+    figure, axes = _figure(2.2, width_in=HALF_IN)
     for i, (key, colour, label) in enumerate(
         (("first", CEO, "Alone"), ("shapley", NEW, "Shapley"), ("last", NEO, "Added last"))
     ):
-        x = [g + 0.27 * (i - 1) for g in range(len(groups))]
-        bars = axes.bar(x, [100 * split[key][g] for g in groups], 0.25, color=colour, label=label)
+        y = [g + 0.27 * (i - 1) for g in range(len(groups))]
+        bars = axes.barh(y, [100 * split[key][g] for g in groups], 0.25, color=colour, label=label)
         axes.bar_label(bars, fmt="%.2f", fontsize=6.5, padding=2)
-    axes.axhline(0.0, color="black", lw=0.8)
-    axes.set_xticks(range(len(groups)), ["Planform", "Thickness", "Engine", "Cruise point"])
-    axes.set(ylabel="Change of fuel (%)", ylim=(-0.75, 0.0))
-    axes.grid(axis="x", visible=False)
-    axes.legend(loc="lower right")
+    axes.axvline(0.0, color="black", lw=0.8)
+    axes.set_yticks(range(len(groups)), ["Planform", "Thickness", "Engine", "Cruise"])
+    axes.set(xlabel="Change of fuel (%)", xlim=(-0.78, 0.0))
+    axes.invert_yaxis()
+    axes.grid(axis="y", visible=False)
+    axes.legend(loc="lower left", fontsize=6.5)
     return figure
 
 
@@ -495,9 +497,9 @@ def fig_front() -> Figure:
     """Fuel-time front, reference aircraft, NSGA-II and the neo."""
     data = read("q3_pareto/front.json")
     minutes = data["neo"]["mean_time_min"]
-    figure, axes = _figure(3.0, width_in=5.0)
+    figure, axes = _figure(2.5, width_in=HALF_IN)
     for key, colour, label in (
-        ("reference", NEO, "Reference aircraft at other speeds"),
+        ("reference", NEO, "Reference aircraft"),
         ("front", NEW, "Redesigned aircraft"),
     ):
         points = data[key]
@@ -511,28 +513,33 @@ def fig_front() -> Figure:
     axes.plot(minutes, data["neo"]["weighted_trip_fuel_kg"], "*", ms=10, color="black",
               label="A320neo")  # fmt: skip
     axes.set(xlabel="Mean block time (min)", ylabel="Weighted trip fuel (kg)")
-    axes.legend()
+    axes.legend(fontsize=6.5)
     return figure
 
 
 def fig_a321() -> Figure:
-    """Ranges of the A321 against the Airbus charts."""
+    """Error of the ranges of the A321 against the Airbus charts, with both altitude rules."""
     data = read("x_a321/cross_check.json")
-    figure, both = _figure(2.7, 2, sharey=True)
-    for axes, variant in zip(both, ("ceo", "neo"), strict=True):
-        names = [n for n in data["points"] if n.startswith(variant)]
-        payload = [data["points"][n]["payload_kg"] / 1000.0 for n in names]
-        airbus = [data["points"][n]["airbus_range_nm"] for n in names]
-        axes.plot(airbus, payload, "x", ms=6, color="black", label="Airbus")
-        for key, colour, face, label in (
-            ("charts", NEW, NEW, "Model, highest level with buffet margin"),
-            ("charts_fl350", GREY, "none", "Model at FL350"),
-        ):
-            x = [data["baseline"][key][n]["range_nm"] for n in names]
-            axes.plot(x, payload, "o", ms=4.5, color=colour, mfc=face, label=label)
-        axes.set(xlabel="Range (NM)", title=f"A321{variant}")
-    both[0].set(ylabel="Payload (t)")
-    both[0].legend(loc="center")
+    names = list(data["points"])
+    airbus = [data["points"][n]["airbus_range_nm"] for n in names]
+    figure, axes = _figure(2.5, width_in=HALF_IN)
+    for key, colour, face, label in (
+        ("charts_fl350", GREY, "none", "At FL350"),
+        ("charts", NEW, NEW, "With margin"),
+    ):
+        ranges = [data["baseline"][key][n]["range_nm"] for n in names]
+        errors = [100.0 * (x / ref - 1.0) for x, ref in zip(ranges, airbus, strict=True)]
+        axes.plot(errors, range(len(names)), "o", ms=4.5, color=colour, mfc=face, label=label)
+    axes.axvline(0.0, color="black", lw=0.8)
+    labels = []
+    for name in names:
+        variant, mtow_t, _ = name.split("_")
+        payload_t = data["points"][name]["payload_kg"] / 1000.0
+        labels.append(f"{variant}, {mtow_t} t, {payload_t:.1f} t")
+    axes.set_yticks(range(len(names)), labels, fontsize=7)
+    axes.set_ylim(len(names) + 1.6, -0.6)
+    axes.set(xlabel="Error of the range (%)")
+    axes.legend(loc="lower left", fontsize=6.5, ncols=2, columnspacing=0.8, handletextpad=0.2)
     return figure
 
 

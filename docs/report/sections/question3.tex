@@ -1,16 +1,13 @@
 \section{Question 3: engine, wing and cruise together}\label{sec:q3}
 
-\draftnote{The numbers of this section are those of the committed studies. Issue 141 runs four of them again with
-the tail arm measured on the Airbus drawing. Its prototype leaves the nominal gain and the worst case as they are, and moves the gain with
-fixed thickness, the split and the fast half of the front. The macros take the new values when it is merged; the text has been written to hold with
-both. The two figures of the geometry wait for issues 142 and 143.}
+\draftnote{Issue 141 runs four of these studies again. The macros take the new values when it is merged. \Cref{fig:planform} waits for issues
+142 and 143.}
 
 \subsection{Formulation}\label{sec:q3form}
 
-Eight variables are now free (\cref{tab:q3}), inside narrow bounds around the real aircraft. What is not in the table does not
-move: fuselage, tail, landing gear, engine position, taper of the wing and family of airfoils. Everything the A320neo does today must be done
-at least as well by the new aircraft. That includes flying as fast: the block time may not grow, because a slower aircraft always
-burns less and the gain would then be bought with the time of the passengers.
+Eight variables are free inside narrow bounds around the real aircraft (\cref{tab:q3}). Fuselage, tail, landing gear, engine position, taper
+and family of airfoils do not move, and the new aircraft must do everything the neo does at least as well. That includes the block time: a slower aircraft
+burns less, and the gain would be bought with the time of the passengers. Three choices fix the meaning of the result.
 
 \begin{table}[tb]
 \centering\small
@@ -26,32 +23,27 @@ Aspect ratio & 9.40 & 8.4--10.6 & Climb ceiling at \qty{1500}{\nauticalmile} \\
 Sweep, \unit{\degree} & 24.97 & 22--28 & Buffet margin, fuel volume, landing weight \\
 Mean thickness ratio, \unit{\percent} & 11.9 & 10.9--12.9 & Span $\le\qty{36}{\metre}$; clearance $\ge\qty{0.457}{\metre}$ \\
 Cruise Mach number & 0.78 & 0.76--0.80 & Payload--range point at \qty{79}{\tonne} kept \\
-Cruise flight level & 350 & 330--390 & Balance no worse than the neo (\cref{sec:balance}) \\
+Cruise flight level & 350 & 330--390 & Balance no worse than the neo (\cref{sec:limits}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Three choices of the formulation fix the meaning of the result.
+\paragraph{The reference is the neo with its engine optimised.} The gain is measured against the same problem with only the two
+engine variables free, so it is the value of designing the wing \emph{with} the engine and nothing that a better engine alone would give. The
+two references differ by \pct{\ValEngineOnlyExcess}, but the distinction matters when the model is perturbed.
 
-\paragraph{The reference is not the neo but the neo with its engine optimised.} The gain is measured against the same problem with
-only the two engine variables free. The difference is then the value of designing the wing \emph{with} the engine, and nothing that a
-better engine alone would give is counted. The two references differ by only \pct{\ValEngineOnlyExcess}, but the distinction matters when the
-model is perturbed.
+\paragraph{The certified weights are anchored.} The take-off weight stays at \qty{79}{\tonne} and the other two move with the weight of wing
+and engines. The model gives the neo an empty weight \qval{\ValOewLowMin}{\kilogram} to \qval{\ValOewLowMax}{\kilogram} below the one its charts
+imply; with a free take-off weight, the optimiser would present that error as a gain.
 
-\paragraph{The certified weights are anchored.} The take-off weight stays at \qty{79}{\tonne} and the other two certified
-weights move with the weight of the wing and the engines. The model gives the neo an empty weight \qval{\ValOewLowMin}{\kilogram} to
-\qval{\ValOewLowMax}{\kilogram} below the one its charts imply. With a free take-off weight the optimiser would turn that error into a lighter aircraft and present it as a gain.
-
-\paragraph{The thickness has a bound of validity.} The model always asks for a thinner wing. Wave and form drag fall with $t/c$, the
-weight in \cref{eq:wing} grows only as $(t/c)^{-0.3}$, and the maximum lift that a thin wing loses is not modelled. The lower bound of
-\qty{10.9}{\percent} is therefore the edge of what the model can judge, not a design limit. Each gain is given twice, with
-$t/c$ free and with $t/c$ fixed at the A320 value.
+\paragraph{The thickness has a bound of validity.} The model always asks for a thinner wing: wave and form drag fall with $t/c$, the weight in
+\cref{eq:wing} grows only as $(t/c)^{-0.3}$, and the loss of maximum lift is not modelled. The bound of \qty{10.9}{\percent} is
+the edge of what the model can judge, not a design limit, so each gain is given with $t/c$ free and with $t/c$ fixed.
 
 \subsection{The optimum}\label{sec:q3opt}
 
-The remodelled A320 burns \pct{\ValGainNominalAbs} less fuel than the reference, \val{\ValBestFuel} against
-\qval{\ValEngineOnlyFuel}{\kilogram} per average departure (\cref{tab:designs}). With the thickness fixed the gain is
-\pct{\ValGainFixedThicknessAbs}. The ten starting points reach the same optimum.
+The remodelled A320 burns \pct{\ValGainNominalAbs} less fuel than the reference, and \pct{\ValGainFixedThicknessAbs} less with the thickness
+fixed (\cref{tab:designs}). The ten starting points agree.
 
 \begin{table}[tb]
 \centering\small
@@ -59,103 +51,85 @@ The remodelled A320 burns \pct{\ValGainNominalAbs} less fuel than the reference,
 \reporttable{tab_designs}{study q3\_remodelled}
 \end{table}
 
-The changes are small, and each has a reason. The span grows to the \qty{36}{\metre} limit, since induced drag falls with its
-square. The wing is thinner, down to its bound, and has one degree more of sweep; both raise $\MDD$, and the wave drag falls. The area
-grows by \pct{\ValBestAreaIncrease} to recover the maximum lift that the sweep takes away at landing. On the most common flights $L/D$ improves by
-\pct{\ValBestLdIncrease}, and the wing pays for it with \qval{\ValBestWingWeightIncrease}{\kilogram} more of weight. The aircraft does not fly faster: it
-cruises slightly higher, where the air is colder, and the Mach number rises only to keep the true airspeed that the block time
-requires. The bypass ratio
-barely moves: the engine that suits the new wing is almost the engine that suited the old one.
+The changes are small, and each has a reason (\cref{fig:planform}). The span grows to its limit, since induced drag falls with its square. The
+wing is thinner, down to its bound, and has one degree more of sweep; both raise $\MDD$ and lower the wave drag. The area grows by
+\pct{\ValBestAreaIncrease} to recover the maximum lift that sweep takes away at landing. On the most common flights $L/D$ improves by
+\pct{\ValBestLdIncrease}, for \qval{\ValBestWingWeightIncrease}{\kilogram} more of wing. The aircraft does not fly faster: it cruises slightly higher, where the air
+is colder, and the Mach number rises only to keep the true airspeed that the block time requires. The bypass ratio barely moves.
 
-Six limits are active: take-off and landing field length, span, block time, climb ceiling and the bound of $t/c$. The balance is not one of
-them, although the static margin at low speed uses most of its tolerance (\pct{\ValStaticMarginLow} of the mean chord, of \qty{-0.5}{\percent} allowed).
+Six limits are active: take-off and landing field length, span, block time, climb ceiling and the bound of $t/c$. The balance is not, although
+the static margin at low speed uses most of its tolerance (\pct{\ValStaticMarginLow} of the mean chord, of \qty{-0.5}{\percent} allowed).
 
 \begin{figure}[tb]
 \centering
-\reportfigure{fig_planform}{study x\_geometry, issue 142}
-\caption{Planform of the A320neo and of the remodelled A320, to scale. The model optimises a trapezoid; the drawing uses
-the real cranked wing scaled to the optimum.}
+\reportfigurepair{fig_planform}{study x\_geometry, issue 142}{fig_wing_change}{study x\_openvsp, issue 143}
+\caption{Left: planforms of the A320neo and of the remodelled A320; the model optimises a trapezoid, and the drawing scales the real cranked
+wing to it. Right: change of the wing, to scale and magnified five times.}
 \label{fig:planform}
-\end{figure}
-
-\begin{figure}[tb]
-\centering
-\IfFileExists{generated/fig_aircraft.png}{%
-\includegraphics[width=0.49\linewidth]{fig_aircraft.png}\hfill
-\includegraphics[width=0.49\linewidth]{fig_wing_change.png}}{%
-\fbox{\parbox[c][3.2cm][c]{0.9\linewidth}{\centering\pendingbox{study x\_openvsp, issue 143}}}}
-\caption{Left: A320ceo, A320neo and remodelled A320. Right: change of the wing to scale and magnified five times.}
-\label{fig:views}
 \end{figure}
 
 \subsection{Does it survive the uncertainty of the model?}\label{sec:margin}
 
-A gain of about one per cent is smaller than many errors of a conceptual model. Most of those errors cancel, because the reference has them
-too. Those that do not cancel are the ones that change the balance between wing and engine, and three were identified: the
-technology constant of the drag-divergence law ($\kappa\pm0.01$), the change of wing weight ($\pm\qty{20}{\percent}$, the spread of the published constants of the
-method) and the climb thrust for a given take-off thrust ($\pm\qty{5}{\percent}$). Both problems, reference and full, were solved again for
-\val{\ValMarginCases} combinations: the nominal one, each uncertainty alone, the eight corners and 32 points in between.
+A gain of one per cent is smaller than many errors of a conceptual model. Most cancel, because the reference has them too. Three do not, since
+they change the balance between wing and engine: the technology constant of the drag-divergence law ($\kappa\pm0.01$), the change of wing weight
+($\pm\qty{20}{\percent}$, the spread of the published constants of the method) and the climb thrust for a given take-off thrust
+($\pm\qty{5}{\percent}$). Reference and full problem were solved again for \val{\ValMarginCases} combinations: the nominal one, each
+uncertainty alone, the eight corners and 32 points in between.
 
-A rule had been set in advance. If every gain stayed above \qty{1}{\percent}, the result would be called the value of simultaneous
-design; if any fell below, the distance of the neo to its constrained optimum. The gains go from \pct{\ValGainWorstAbs} to
-\pct{\ValGainLargestAbs}, and \val{\ValMarginBelowOne} of the \val{\ValMarginCases} is below the line (\cref{fig:margin}): the one with a later drag divergence, a heavier wing and less climb
-thrust, where a new wing has least to offer. By the rule, the second statement is the right one. The sign never changes, though, and the gain is
-positive in every case even with the thickness fixed.
+The rule was set in advance. If every gain stayed above \qty{1}{\percent}, the result would be called the value of simultaneous design; if any
+fell below, \emph{the distance of the neo to its constrained optimum}. The gains go from \pct{\ValGainWorstAbs} to \pct{\ValGainLargestAbs}, with
+\val{\ValMarginBelowOne} of \val{\ValMarginCases} below the line (\cref{fig:margin}): the one with a later drag divergence, a heavier wing and less
+climb thrust, where a new wing has least to offer. The second statement is therefore the right one. The sign never changes, even with the
+thickness fixed.
 
 \begin{figure}[tb]
+\begin{minipage}[t]{0.485\linewidth}
 \centering
-\reportfigure[0.85\linewidth]{fig_margin}{study q3\_margin}
-\caption{Gain in each combination of the uncertainties, sorted, with the thickness free and fixed. The dashed line is the
-\qty{1}{\percent} of the rule.}
+\reportfigure{fig_margin}{study q3\_margin}
+\caption{Gain in each combination of the uncertainties, sorted. The dashed line is the \qty{1}{\percent} of the rule.}
 \label{fig:margin}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.485\linewidth}
+\centering
+\reportfigure{fig_gain_split}{study q3\_remodelled}
+\caption{Gain of each group of variables when freed alone, on average over the orders (Shapley) and when freed last.}
+\label{fig:split}
+\end{minipage}
 \end{figure}
 
 \subsection{Where the gain comes from}\label{sec:q3split}
 
-The Shapley value of \cref{eq:shapley} is used again, now on four groups of variables: engine, planform (area, aspect ratio and sweep), thickness and
-cruise point. This takes an optimisation for each of the 15 subsets (\cref{fig:split}).
-
-The planform brings half of the gain (\pct{\ValShapleyPlanform}) and is the only group worth something alone (\pct{\ValFirstPlanform}). The
-thickness is the most instructive case. Alone it gives almost nothing (\pct{\ValFirstThickness}), because a thinner wing on the old
-planform runs into the field lengths and the block time. Added last it gives the most of all (\pct{\ValLastThickness}). Its value exists only in company, and a
-study that moved one variable at a time would have discarded it. The engine and the cruise point gain nothing by themselves, and
-\pct{\ValShapleyEngine} and \pct{\ValShapleyCruise} next to a new wing. That is the case for doing this as one problem.
-
-\begin{figure}[tb]
-\centering
-\reportfigure[0.8\linewidth]{fig_gain_split}{study q3\_remodelled}
-\caption{Contribution of each group of variables when it is freed alone, on average over the orders (Shapley) and when it is
-freed last.}
-\label{fig:split}
-\end{figure}
+The Shapley value of \cref{eq:shapley} is used again on four groups of variables, with one optimisation for each of their 15 subsets
+(\cref{fig:split}). The planform (area, aspect ratio and sweep) brings half of the gain (\pct{\ValShapleyPlanform}) and is the only group worth
+something alone (\pct{\ValFirstPlanform}). The thickness is the most instructive. Alone it gives almost nothing (\pct{\ValFirstThickness}), because
+a thinner wing on the old planform runs into the field lengths and the block time; added last it gives the most of all
+(\pct{\ValLastThickness}). A study that moved one variable at a time would have discarded it. The engine and the cruise point gain nothing by
+themselves, and \pct{\ValShapleyEngine} and \pct{\ValShapleyCruise} next to a new wing. That is the case for solving this as one problem.
 
 \subsection{Fuel against time}\label{sec:pareto}
 
-The block-time limit is a choice, and its price can be calculated. The problem is solved again with the limit moved from
-\qty{-3}{\percent} to \qty{+3}{\percent}, which draws the front of \cref{fig:front}. Its slope is the cost index,
-\begin{equation}
-  \mathrm{CI} = -\frac{\mathrm{d}\bar m_f}{\mathrm{d}\bar t},
-  \label{eq:ci}
-\end{equation}
-the fuel that a minute costs, and by the envelope theorem it is the multiplier of the time constraint. At the speed of the neo it is
-\qval{\ValCostIndexNominal}{\kilogram\per\minute}. The costs of crew and maintenance published for European airlines \cite{beacon2021} give a
-base value of \qval{\ValCostIndexBase}{\kilogram\per\minute}, with a wide range around it, and the usual $M=0.78$ of the reference aircraft
-implies \qval{\ValCostIndexNeoMach}{\kilogram\per\minute}. The speed of the A320 is about where an airline would put it.
+The block-time limit is a choice with a price. Moving it from \qty{-3}{\percent} to \qty{+3}{\percent} draws the front of \cref{fig:front}, where
+each point is a different aircraft. Its slope, $-\mathrm{d}\bar m_f/\mathrm{d}\bar t$, is the cost index: the fuel that a minute is worth, and
+also the multiplier of the time constraint. At the speed of the neo it is \qval{\ValCostIndexNominal}{\kilogram\per\minute}. The published costs of
+crew and maintenance \cite{beacon2021} give \qval{\ValCostIndexBase}{\kilogram\per\minute}, with a wide range around it, and the usual $M=0.78$ of the reference aircraft
+implies \qval{\ValCostIndexNeoMach}{\kilogram\per\minute}: the A320 flies about as fast as an airline would ask (\cref{app:ci}).
 
-The advantage of the redesign grows with speed, from \pct{\ValFrontGainSlowAbs} at \qty{+3}{\percent} of time to
-\pct{\ValFrontGainFastAbs} at \qty{-3}{\percent}, where it levels off. This is
-what a wing with less wave drag should do, although the terms were not separated along the front. Each point of the front is a
-different aircraft, not the same one flown at another speed. The second curve is the reference aircraft flown faster or slower, and the distance between
-the two is what the redesign is worth.
-
-As a test of the optimiser, the front was also searched with NSGA-II \cite{deb2002,blank2020}, a genetic algorithm that uses no gradients and does
-not start from the neo. None of its \val{\ValNsgaIndividuals} final designs is below the front. Ten of them, refined with
-gradients, end on it. No better region was found.
+The advantage over the reference aircraft flown at other speeds grows from \pct{\ValFrontGainSlowAbs} at \qty{+3}{\percent} of time to
+\pct{\ValFrontGainFastAbs} at \qty{-3}{\percent}, where it levels off. A wing with less wave drag should do this, although the terms were not
+separated along the front. The front was also searched with NSGA-II \cite{deb2002,blank2020}, a genetic algorithm without gradients that does not
+start from the neo. None of its \val{\ValNsgaIndividuals} final designs is below the front, and ten of them, refined with gradients, end on it.
 
 \begin{figure}[tb]
+\begin{minipage}[t]{0.485\linewidth}
 \centering
-\reportfigure[0.8\linewidth]{fig_front}{study q3\_pareto}
-\caption{Weighted trip fuel against mean block time: redesigned aircraft, reference aircraft flown at other speeds and
-final population of NSGA-II.}
+\reportfigure{fig_front}{study q3\_pareto}
+\caption{Weighted trip fuel against mean block time: redesigned aircraft, reference aircraft at other speeds and last generation of NSGA-II.}
 \label{fig:front}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.485\linewidth}
+\centering
+\reportfigure{fig_a321}{study x\_a321}
+\caption{Error of the predicted ranges of the A321, by variant, take-off weight and payload: at the highest level with buffet margin and at FL350.}
+\label{fig:a321}
+\end{minipage}
 \end{figure}

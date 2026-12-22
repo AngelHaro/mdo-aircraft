@@ -1,18 +1,11 @@
 \section{Independent checks}\label{sec:checks}
 
-The checks so far use the code, and the aircraft, that produced the results. Each of the two in this section changes one of them: the
-first keeps the physics and replaces the numerical method, and the second keeps the code and replaces the aircraft.
-
-\subsection{The optimiser: the same problems in OpenMDAO}\label{sec:openmdao}
-
-OpenMDAO \cite{gray2019} is the reference open-source framework for this kind of problem. Three of them were rebuilt in it with the same
-disciplines: the analytical problem of Sellar \cite{sellar1996}, the single mission of \cref{sec:mdfidf} and question 3. Its solver closes the couplings, and its
-derivatives come from a coupled linear system instead of differences of the whole analysis. Two optimisers were used. SLSQP is the same algorithm as ours, so its agreement
-says little; COBYLA \cite{powell1994} uses no gradients at all, and is the independent one.
-
-Every optimum agrees within \val{\ValOmdaoWorst} in relative terms (\cref{tab:openmdao}), with the same active limits. The solver, the
-derivatives and the optimiser are therefore not what fixes the results. The check has a clear limit: both codes call the same
-physics, and a wrong formula would give the same wrong optimum in the two.
+\paragraph{The numerics: the same problems in OpenMDAO.}\phantomsection\label{sec:openmdao} Three problems were rebuilt in the open-source framework OpenMDAO
+\cite{gray2019} with the same disciplines: that of Sellar \cite{sellar1996}, the single mission of \cref{sec:method} and question 3. Its solver
+closes the couplings, and its derivatives come from a coupled linear system instead of differences of the whole analysis. SLSQP is
+the algorithm used here, so its agreement says little; COBYLA \cite{powell1994} uses no gradients and is the independent one. Every optimum
+agrees within \val{\ValOmdaoWorst} in relative terms, with the same active limits (\cref{tab:openmdao}). The results do not depend on the
+numerics. This does not test the physics: both codes call the same formulas.
 
 \begin{table}[tb]
 \centering\small
@@ -20,26 +13,12 @@ physics, and a wrong formula would give the same wrong optimum in the two.
 \reporttable{tab_openmdao}{study x\_openmdao}
 \end{table}
 
-\subsection{The physics: an aircraft that was never fitted}\label{sec:a321}
-
-The second check looks at the physics. The A321 is a longer A320 with, in its basic form, the same wing. One number of the model changes, the
-length of the fuselage (from \num{37.57} to \qty{44.51}{\metre}), the weights are those of the Airbus charts \cite{airbus_ac_a321}, and nothing is
-calibrated again. The ranges of the A321ceo and A321neo are then predicted at nine published points.
-
-The root mean square error is \pct{\ValAThreeTwoOneRms}, and the worst point is \pct{\ValAThreeTwoOneWorst}
-(\cref{fig:a321}). That number needs its condition: the A321 is heavier, and at the \qty{35000}{\foot} of the
-calibration it would fly without the \qty{1.3}{g} buffet margin at \val{\ValAThreeTwoOneNoMargin} of the nine points. The altitude is therefore the
-highest flight level that keeps the margin. The rule is physical, but it was adopted after seeing both sets of results, so the
-other is given as well: with every point at \qty{35000}{\foot} the error is \pct{\ValAThreeTwoOneRmsFixed}.
-
-The errors are not random. The model falls short at most of the heavy points and goes too far without payload, as it does in the
-largest charts of the A320. The trend belongs to the model, not to the A321.
-The wing area is also uncertain: a second source gives \qty{128}{\metre\squared} instead of \qty{122.4}{\metre\squared}, and with it the error is
-\pct{\ValAThreeTwoOneRmsWing}.
-
-\begin{figure}[tb]
-\centering
-\reportfigure{fig_a321}{study x\_a321}
-\caption{Ranges of the A321ceo (left) and A321neo (right): Airbus and model, with the parameters of the A320.}
-\label{fig:a321}
-\end{figure}
+\paragraph{The physics: an aircraft that was never fitted.}\phantomsection\label{sec:a321} The A321 is a longer A320 with, in its basic form, the same wing. One number of the
+model changes, the length of the fuselage (from \num{37.57} to \qty{44.51}{\metre}), the weights are those of the Airbus charts
+\cite{airbus_ac_a321}, and nothing is calibrated again. The nine published ranges of the A321ceo and A321neo are predicted with a root mean
+square error of \pct{\ValAThreeTwoOneRms}; the worst is \pct{\ValAThreeTwoOneWorst} (\cref{fig:a321}). That number has a condition. At
+the \qty{35000}{\foot} of the calibration the heavier A321 would lack the \qty{1.3}{g} buffet margin at \val{\ValAThreeTwoOneNoMargin} of the nine
+points, so it flies at the highest level that keeps the margin. The rule is physical, but it was adopted after seeing both sets of results;
+at \qty{35000}{\foot} the error is \pct{\ValAThreeTwoOneRmsFixed}. The errors are not random either: the model falls short at most of the heavy
+points and goes too far without payload, as in the largest charts of the A320. The wing area is uncertain too: with the
+\qty{128}{\metre\squared} of a second source, instead of \qty{122.4}{\metre\squared}, the error is \pct{\ValAThreeTwoOneRmsWing}.

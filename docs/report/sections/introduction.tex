@@ -1,38 +1,21 @@
 \section{Introduction}\label{sec:introduction}
 
-The A320neo keeps the airframe of the A320 and changes its engines. Airbus launched it in December 2010
-with two new engines, larger wing-tip devices and \qty{95}{\percent} of commonality with the previous
-aircraft, now called A320ceo \cite{airbus_history}. Its chief executive presented it as the largest benefit for the
-smallest change \cite{ausav2010}. The smallest change also has a price, and it is harder to see. The wing dates
-from the 1980s and was designed for another engine, and the new one had to fit under it.
-The wing and the engine of the A320neo were chosen one after the other, not together.
+The A320neo keeps the airframe of the A320, now called A320ceo, and changes its engines. Airbus launched it in December 2010 with
+\qty{95}{\percent} of commonality \cite{airbus_history}, as the largest benefit for the smallest change \cite{ausav2010}. That choice has
+a price that is harder to see: the wing dates from the 1980s, was designed for another engine, and the new one had to fit under it. Wing
+and engine were chosen one after the other, not together.
 
-This report asks how much fuel that sequence costs. It does so with a small multidisciplinary design
-optimisation (MDO) code, written for this study, that couples propulsion, aerodynamics, weights, mission and
-performance at the level of conceptual design. The work is organised in three questions, each of which needs
-the answer to the previous one:
-
-\begin{enumerate}
-  \item \emph{Can the model be trusted?} It is calibrated on the A320ceo only and then has to predict the
-  A320neo. The answer is mixed: the pure prediction misses one of the published ranges by
-  \pct{\ValStageOneWorst}, outside the \qty{\pm5}{\percent} set in advance. One correction of the cruise
-  consumption of the new engine, taken from airline flight plans, brings every published range inside the limit.
-  \item \emph{Is the new engine the right one for the old wing?} With the airframe fixed, the bypass ratio
-  that burns least fuel is \val{\ValQTwoBpr}. The real engine has about 11.
-  \item \emph{What is left if the wing can change too?} Within the limits of an A320 --- same fuselage, tail,
-  landing gear, span limit and field performance --- the engine, the wing and the cruise point chosen
-  together save a further \pct{\ValGainNominalAbs} of fuel.
+This report asks how much fuel that sequence costs, with a multidisciplinary design optimisation (MDO) code of conceptual level written for
+this study. Three questions lead to the answer, and each needs the previous one:
+\begin{enumerate}\setlength{\itemsep}{0pt}
+  \item \emph{Can the model be trusted?} It is calibrated on the A320ceo and must then predict the A320neo (\cref{sec:q1}).
+  \item \emph{Is the new engine the right one for the old wing?} The airframe is fixed and the engine free (\cref{sec:q2}).
+  \item \emph{What is left if the wing can change too?} Engine, wing and cruise point are free, within the fuselage, tail, landing gear,
+  span limit and field performance of an A320 (\cref{sec:q3}).
 \end{enumerate}
 
-The last figure is small, and most of the report is about how far it can be believed. It falls to
-\pct{\ValGainWorstAbs} in the worst combination of the model uncertainties, and about half of it depends on
-making the wing thinner than the model can judge. The result is thus stated as \emph{the distance of the
-A320neo to its constrained optimum}, not as a promise of a better aircraft.
-
-Aerostructural optimisations with high-fidelity tools explore wider design spaces and report larger gains: a
-\qty{3.6}{\percent} reduction of fuel for a regional jet whose span could grow \cite{bons2022}, or \qty{11.2}{\percent} for a
-transport configuration \cite{kenway2014}. The interest here is the opposite one: every constraint that makes the aircraft an A320 is kept, every input has a stated source or is
-declared as an estimate, and every result in the text is produced from the repository by a script. \Cref{sec:model} describes
-the model, \cref{sec:method} the numerical method and \cref{sec:calibration} the calibration.
-\Cref{sec:q1,sec:q2,sec:q3} answer the three questions, \cref{sec:checks} checks the results with an
-independent code and another aircraft, and \cref{sec:conclusions} states what they do not show.
+The answer to the third, a further \pct{\ValGainNominalAbs} of fuel, is small, and much of the report is about how far it can be believed. Aerostructural
+optimisations with high-fidelity tools and wider design spaces report more: \qty{3.6}{\percent} of fuel for a regional jet whose span could
+grow \cite{bons2022}, \qty{11.2}{\percent} for a transport configuration \cite{kenway2014}. The interest here is the opposite one: what
+remains when every constraint that makes the aircraft an A320 is kept. Every input has a stated source or is declared as an estimate, and
+every result is written into the text by a script.

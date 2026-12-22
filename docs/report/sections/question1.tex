@@ -1,81 +1,66 @@
 \section{Question 1: does the model predict the A320neo?}\label{sec:q1}
 
-\subsection{What is changed and what is tested}
+The A320neo is the calibrated A320ceo with three changes: the engine, the certified weights and the usable fuel. The weight, nacelle and thrust
+of the engine are published; its cycle is an estimate made before the comparison. The test is the payload--range diagram of
+Airbus \cite{airbus_ac}, with two criteria fixed beforehand: each of its five range points within \qty{\pm5}{\percent}, and the ratio of range
+parameters $K_{neo}/K_{ceo}$ within three points of the one the charts imply.
 
-The A320neo is built from the calibrated A320ceo by changing only three things: the engine, the certified weights and the usable
-fuel. The weight, the nacelle and the thrust of the engine are published; its cycle, as said in \cref{sec:propulsion}, is an estimate made
-before the comparison. The wing, the tail, the fuselage
-and every calibrated factor stay. The test is the payload--range diagram that Airbus publishes for the neo
-\cite{airbus_ac}. Two criteria were fixed beforehand: each of its five range points within \qty{\pm5}{\percent}, and the
-ratio of the range parameters $K_{neo}/K_{ceo}$ within three points of the one the Airbus charts imply.
-
-\subsection{First stage: the pure prediction fails}\label{sec:stage1}
-
-It does not pass (\cref{fig:payload}, left). Four of the five ranges are inside the limit, but the range at maximum payload and
-\qty{79}{\tonne} is \pct{\ValStageOneWorst} off, and the ratio of range parameters misses by \val{\ValKRatioStageOne}
-points. The model gives the neo about three quarters of its real improvement.
-
-A miss is only useful if its cause can be found. The candidates were examined one by one:
-
-\begin{itemize}
-  \item \emph{Drag and weight} cannot explain it. Even without the loss of $L/D$ due to the larger nacelles, most of the gap
-  would remain.
-  \item \emph{The charts} are not the odd ones out. The flight plans of an independent source \cite{ac2019} give
-  the neo the same advantage: both sources ask for almost
-  the same correction of its consumption.
-  \item \emph{The engine at sea level} is right. The certification data of both engines \cite{icao_eedb} give a ratio of
-  consumptions at take-off of \val{\ValEedbSlsRatio}, and the cycle is slightly more favourable to the new one.
-  \item \emph{The engine in cruise} is what is left. The model puts the installed consumption of the LEAP-1A26 at
-  \val{\ValTsfcRatioStageOne} of that of the CFM56-5B4, and both external sources imply about \val{\ValTsfcRatioStageTwo}. A cycle with constant
-  pressure ratio, bypass ratio and efficiencies loses too much of the advantage between take-off and cruise.
+\paragraph{First stage: the pure prediction fails.}\phantomsection\label{sec:stage1} Four of the five ranges are inside the limit, but that at maximum payload and
+\qty{79}{\tonne} is \pct{\ValStageOneWorst} off, and the ratio of range parameters misses by \val{\ValKRatioStageOne} points
+(\cref{fig:payload}, left). The model gives the neo about three quarters of its real improvement. The candidates were examined one by one:
+\begin{itemize}\setlength{\itemsep}{0pt}
+  \item \emph{Drag and weight:} no. Even without the loss of $L/D$ due to the larger nacelles, most of the gap would remain.
+  \item \emph{The charts:} no. Independent flight plans \cite{ac2019} ask for almost the same correction of the consumption.
+  \item \emph{The engine at sea level:} no. The certification data \cite{icao_eedb} give a ratio of take-off consumptions of
+  \val{\ValEedbSlsRatio}, and the cycle is slightly more favourable to the new engine.
+  \item \emph{The engine in cruise:} yes. The model puts the installed consumption of the LEAP-1A26 at \val{\ValTsfcRatioStageOne} of that of
+  the CFM56-5B4; both external sources imply about \val{\ValTsfcRatioStageTwo}. A cycle with constant pressure ratio, bypass ratio and
+  efficiencies loses too much of the advantage between take-off and cruise.
 \end{itemize}
 
 \begin{figure}[tb]
 \centering
 \reportfigure{fig_payload_range}{study q1\_validation}
-\caption{Payload--range diagrams of Airbus (lines) and model (symbols) at the weights of each chart. Left: first stage, with no
-datum of the neo. Right: second stage, with the cruise consumption of the LEAP-1A26 corrected on flight
-plans.}
+\caption{Payload--range diagrams of Airbus (lines) and model (symbols) at the weights of each chart. Left: no datum of the neo is used. Right:
+the cruise consumption of the LEAP-1A26 is corrected on flight plans.}
 \label{fig:payload}
 \end{figure}
 
-\subsection{Second stage: one correction}\label{sec:stage2}
+\paragraph{Second stage: one correction.}\phantomsection\label{sec:stage2} One factor on the cruise consumption of the LEAP-1A26, \val{\ValKnobTsfcLeap}, is fitted on
+the ratio of neo to ceo fuel in four flight plans \cite{ac2019}. The Airbus charts take no part in the fit, and all five ranges are now inside
+the limit: the worst is \pct{\ValStageTwoWorst} off, and the ratio of range parameters \val{\ValKRatioStageTwo} points (\cref{fig:payload}, right).
 
-The second stage adds one factor on the cruise consumption of the LEAP-1A26, fitted on the ratio of neo to ceo
-fuel in four flight plans \cite{ac2019}. Its value is \val{\ValKnobTsfcLeap}. The Airbus charts take no part in the
-fit, and with it all five ranges are inside the limit: the worst is \pct{\ValStageTwoWorst} and the ratio of range
-parameters misses by \val{\ValKRatioStageTwo} points (\cref{fig:payload}, right).
+This is weaker evidence than a prediction, for two reasons. The factor was added after seeing the first stage fail, when it was known that
+it would bring the charts inside. And the flight plans give block fuel, with taxi and auxiliary power: if most of the taxi fuel at the high
+end of the published range were burnt by the auxiliary unit, equal in both aircraft, two of the five points would leave the limit. What the
+second stage shows is that a single physical cause is enough to reconcile two independent sources.
 
-This is weaker evidence than a prediction, for two reasons that must be said. The decision to add the
-factor was taken after seeing the first stage fail, and when it was known that it would bring the charts inside. And
-the flight plans give block fuel, which includes taxi and auxiliary power: if most of the taxi fuel at the high end of
-the published range were burnt by the auxiliary unit, equal in both aircraft, two of the five points would leave the limit. What the second
-stage shows is that a single physical cause, the cruise efficiency of the new engine, is enough to reconcile
-two independent sources.
-
-\subsection{Where the gain comes from}\label{sec:gain}
-
-With the model accepted, the gain can be split. The outputs of the new engine are put into the old aircraft
-one group at a time: consumption, fan diameter (which sets the drag of the nacelle) and weight. The result
-depends on the order, because each change acts on an aircraft already modified by the previous ones. The Shapley value
-\cite{shapley1953} removes that dependence by averaging over every order. For a set $N$ of $n$ causes, the part of cause $i$ is
+\paragraph{Where the gain comes from.}\phantomsection\label{sec:gain} The outputs of the new engine are put into the old aircraft one group at a time: consumption, fan
+diameter and weight. The result depends on the order, and the Shapley value \cite{shapley1953} removes that dependence by averaging over every
+order. For a set $N$ of $n$ causes, the part of cause $i$ is
 \begin{equation}
   \phi_i = \sum_{S\subseteq N\setminus\{i\}} \frac{|S|!\,(n-|S|-1)!}{n!}\,\bigl[v(S\cup\{i\})-v(S)\bigr],
   \label{eq:shapley}
 \end{equation}
-where $v(S)$ is the change of fuel with the causes $S$ applied; the parts add up to the total exactly.
+where $v(S)$ is the change of fuel with the causes $S$ applied. The parts add up to the total exactly.
 
-Averaged over the departures of the class, the A320neo burns \pct{\ValGainMixAbs} less trip fuel
-(\cref{fig:gain}). The consumption accounts for \pct{\ValMixTsfc}. The larger engine gives part of it back:
-\pct{\ValMixNacelle} through the drag of its nacelle, \pct{\ValMixWeight} through its weight and \pct{\ValMixProportions} through
-the different proportions of the nacelle, about one seventh of the saving in all. The gain also grows with distance, from \pct{\ValMixGainShortAbs} on the
-\qty{350}{\nauticalmile} flight to \pct{\ValMixGainLongAbs} at \qty{2397}{\nauticalmile}, because the fuel of the climb and the descent is a larger
-share of a short flight and the model does not tie it to the efficiency of the engine.
+The average departure burns \pct{\ValGainMixAbs} less trip fuel in the neo (\cref{fig:gain}). The consumption brings \pct{\ValMixTsfc}, and
+the larger engine gives back about one seventh of it: \pct{\ValMixNacelle} in nacelle drag, \pct{\ValMixWeight} in weight and
+\pct{\ValMixProportions} in the proportions of the nacelle. The gain grows with distance, from \pct{\ValMixGainShortAbs} at
+\qty{350}{\nauticalmile} to \pct{\ValMixGainLongAbs} at \qty{2397}{\nauticalmile}, because climb and descent weigh more in a short flight and the model does not tie their fuel
+to the efficiency of the engine.
 
 \begin{figure}[tb]
+\begin{minipage}[t]{0.485\linewidth}
 \centering
-\reportfigure[0.85\linewidth]{fig_gain_source}{study q1\_mission\_mix}
-\caption{Change of trip fuel from the A320ceo to the A320neo by cause (Shapley values), for each representative flight
-and for the average departure.}
+\reportfigure{fig_gain_source}{study q1\_mission\_mix}
+\caption{Change of trip fuel from ceo to neo by cause (Shapley values), for each representative flight and for the average departure.}
 \label{fig:gain}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.485\linewidth}
+\centering
+\reportfigure{fig_bpr}{study q2\_mission\_mix}
+\caption{Weighted trip fuel and thrust of the engine that meets every requirement at each bypass ratio, by the requirement that sizes it.}
+\label{fig:bpr}
+\end{minipage}
 \end{figure}
