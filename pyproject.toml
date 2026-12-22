@@ -41,7 +41,7 @@ docs = [
     "myst-parser>=5.2.0",             # Markdown guides in docs/
     "sphinx-autobuild>=2025.8.25",  # live preview: rebuilds on every save
 ]
-# Optional extras (SPECIFICATIONS §5); CI installs moo, not omdao.
+# Optional extras (SPECIFICATIONS §5); CI installs moo, and omdao only in the job "studies".
 moo = ["pymoo>=0.6.2,<0.7"]           # NSGA-II, question 3 only
 omdao = ["openmdao>=3.45.2,<3.46"]    # final check of our results only (S9)
 
