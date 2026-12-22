@@ -1,0 +1,12 @@
+# OpenMDAO check (SPECIFICATIONS §2.12, #44): inputs and outputs of run.py.
+# Paths from the repository root. Tolerances and optimiser settings are constants of mdo.omdao.
+reference_dir: config/reference
+question3_dir: config/question3
+calibration: config/calibration/ceo.yaml
+neo_calibration: config/calibration/neo.yaml  # k_tsfc_leap of question 1 stage 2 (#97)
+committed:  # our optima, compared with the run
+  open_mission: results/q3_mdf_idf/comparison.json
+  question3: results/q3_remodelled/optimum.json
+outputs:
+  directory: results/x_openmdao
+  comparison: comparison.json

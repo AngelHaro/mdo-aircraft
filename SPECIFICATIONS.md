@@ -166,7 +166,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
 | 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); rest new |
-| 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | new |
+| 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | built (#44) |
 | 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
 
 ### Common utilities
@@ -467,12 +467,16 @@ solvers). Nothing from it is used to build or tune our code; it can be dropped w
 any other part.
 
 **Contract.** `mdo.omdao`: OpenMDAO components wrapping the same discipline functions; Sellar and
-the aircraft MDF; a comparison table (optimum, evaluations, time).
+the aircraft MDF (the open mission of #41 and question 3); a comparison table (optimum, derivatives,
+multipliers, evaluations, time). `x_openmdao/run.py [--out DIR]
+[--only {sellar,open_mission,question3,all}]` calls `mdo.omdao.comparison` and writes
+`results/x_openmdao/comparison.json`. Detail and results: `docs/knowledge/spec/2.12-openmdao.md`.
 
 **Rules.** Only this package imports `openmdao`; it is an optional dependency. It starts only
-after S5 and never changes code outside `mdo.omdao`.
+after S5 and never changes code outside `mdo.omdao`. Files outside the package: `conftest.py` (skips it
+when the extra is missing), the mock in `docs/sphinx/conf.py` and the study `studies/x_openmdao/`.
 
-**Source and status.** New. OpenMDAO 3.45.2 (PyPI, checked 14 Dec 2026).
+**Source and status.** Built (#44), gate G5 met. OpenMDAO 3.45.2 (PyPI, checked 14 Dec 2026).
 
 ### Documents
 **Purpose.** The written evidence: what was learned, what was found, and how to run it.
@@ -509,7 +513,7 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 | `src/mdo/aircraft/constraints.py` | laptop, CI | Constraint set (2.9) |
 | `src/mdo/aircraft/model.py`, `calibration.py` | laptop, CI | Assembly and calibration (2.10) |
 | `studies/` | laptop | Studies (2.11) |
-| `src/mdo/omdao/` | laptop | OpenMDAO check (2.12) |
+| `src/mdo/omdao/` | laptop, CI (job of the studies) | OpenMDAO check (2.12) |
 | `docs/` | laptop, CI (Sphinx) | Documents (2.13) |
 
 ### Data flow
@@ -574,7 +578,7 @@ calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
 | Configuration | PyYAML; frozen dataclasses (no pydantic) | MIT; decision 17 |
 | Figures | matplotlib | PSF-based |
 | Multi-objective | pymoo (NSGA-II), question 3 only, optional extra `[moo]` | Apache-2.0 |
-| Reference framework | OpenMDAO 3.45.x, optional extra `[omdao]` | Apache-2.0 |
+| Reference framework | OpenMDAO 3.45.x, optional extra `[omdao]` | Apache-2.0; in CI, only in the job of the studies |
 | Tests and lint | pytest, ruff 0.17.6 (pinned) | MIT |
 | Documentation | Sphinx (theme and extensions from `/daily:sphinx-docs`), LaTeX with latexmk | – |
 | Agents | Jaro (Claude Code) for steps; GitHub Actions CI | – |
@@ -602,7 +606,7 @@ mdo-aircraft/
 |   |-- core/           2.2
 |   |-- aircraft/       2.4–2.10 (propulsion/ is a sub-package)
 |   `-- omdao/          2.12
-|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321
+|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321; 2.12: x_openmdao
 |-- tests/              mirrors src/mdo
 `-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```
