@@ -25,7 +25,8 @@ REPORT = ROOT / "docs" / "report"
 PENDING = "?"
 WIDTH_IN = 6.3  # text width of the page
 HALF_IN = 3.05  # a figure that shares the row with another
-CEO, NEO, NEW, GREY = "#4C72B0", "#DD8452", "#2A9D6F", "#7A7A7A"
+CEO, NEO, NEW, GREY = "#4C72B0", "#DD8452", "#2A9D6F", "#7A7A7A"  # one colour per aircraft
+PURPLE, RED, SKY = "#8172B3", "#C44E52", "#3A9FBF"  # laws, methods and causes: not an aircraft
 STYLE = {
     "font.size": 8.5,
     "axes.titlesize": 8.5,
@@ -352,29 +353,34 @@ def _figure(height_in: float, columns: int = 1, width_in: float = WIDTH_IN, **kw
     return figure, axes
 
 
-def fig_drag_laws() -> Figure:
+def fig_drag_laws(root: Path = ROOT) -> Figure:
     """M_DD against sweep, and the errors of both laws on the 29 aircraft."""
-    data = read("x_drag_law/drag_law.json")
-    sweep = read("config/drag_law/ciornei_2005.yaml")["sweep_c4_deg"]
+    data = read("x_drag_law/drag_law.json", root)
+    sweep = read("config/drag_law/ciornei_2005.yaml", root)["sweep_c4_deg"]
+    for law in ("torenbeek", "korn"):  # joined by position: the same aircraft in the same order
+        if len(data["fit"][law]["errors"]) != len(sweep):
+            raise ValueError(
+                f"{law}: {len(data['fit'][law]['errors'])} errors, {len(sweep)} sweeps"
+            )
     figure, (left, right) = _figure(2.2, 2)
-    for law, colour, label in (("torenbeek", NEO, "Torenbeek"), ("korn", NEW, "Korn")):
+    for law, colour, label in (("torenbeek", RED, "Torenbeek"), ("korn", SKY, "Korn")):
         left.plot(data["trend"]["sweep_deg"], data["trend"][law], color=colour, label=label)
         right.plot(sweep, data["fit"][law]["errors"], "o", ms=3.5, color=colour, label=label)
-    left.set(xlabel="Quarter-chord sweep (deg)", ylabel="Drag-divergence Mach number")
+    left.set(xlabel="Quarter-chord sweep (deg)", ylabel="Drag-divergence Mach")
     right.axhline(0.0, color="black", lw=0.8)
-    right.set(xlabel="Quarter-chord sweep (deg)", ylabel="Error of the law, law $-$ data")
+    right.set(xlabel="Quarter-chord sweep (deg)", ylabel="Mach error, law $-$ data")
     left.legend()
     return figure
 
 
-def fig_coupling() -> Figure:
+def fig_coupling(root: Path = ROOT) -> Figure:
     """Discipline calls of each architecture against the coupling strength of the pair."""
-    pair = read("q3_mdf_idf/comparison.json")["pair"]
+    pair = read("q3_mdf_idf/comparison.json", root)["pair"]
     figure, axes = _figure(2.7, width_in=4.2)
     for key, colour, label, mark in (
-        ("mdf_gauss_seidel", CEO, "MDF, Gauss-Seidel", "o"),
-        ("mdf_newton", NEO, "MDF, Newton", "s"),
-        ("idf", NEW, "IDF", "D"),
+        ("mdf_gauss_seidel", PURPLE, "MDF, Gauss-Seidel", "o"),
+        ("mdf_newton", RED, "MDF, Newton", "s"),
+        ("idf", SKY, "IDF", "D"),
     ):
         calls = [pair[k][key]["median"]["calls"] for k in pair]
         axes.semilogy([float(k) for k in pair], calls, mark + "-", ms=4, color=colour, label=label)
@@ -383,13 +389,13 @@ def fig_coupling() -> Figure:
     return figure
 
 
-def fig_payload_range() -> Figure:
+def fig_payload_range(root: Path = ROOT) -> Figure:
     """Airbus payload-range charts and the ranges of the model, both stages."""
-    ac = read("config/reference/a320_airbus_ac.yaml")["payload_range"]
+    ac = read("config/reference/a320_airbus_ac.yaml", root)["payload_range"]
     charts = (("ceo", "ceo_sharklet", 78, CEO), ("neo", "neo", 79, NEO))
     figure, both = _figure(2.3, 2, sharey=True)
     for axes, file in zip(both, ("prediction.json", "prediction_stage2.json"), strict=True):
-        ranges = read(f"q1_validation/{file}")["chart_ranges_nm"]
+        ranges = read(f"q1_validation/{file}", root)["chart_ranges_nm"]
         for variant, block, mtow_t, colour in charts:
             chart = ac[block][f"mtow_{mtow_t}000"]
             payload_t = [chart[p]["payload_t"] for p in "ABC"]
@@ -400,21 +406,21 @@ def fig_payload_range() -> Figure:
         axes.set(xlabel="Range (NM)", ylim=(0, None))
     both[0].set(ylabel="Payload (t)", title="First stage: no neo datum")
     both[1].set(title="Second stage: LEAP consumption corrected")
-    both[0].legend(loc="lower left")
+    both[0].legend(loc="lower left", fontsize=6.5)
     return figure
 
 
-def fig_gain_source() -> Figure:
+def fig_gain_source(root: Path = ROOT) -> Figure:
     """Stacked Shapley terms of the gain of the neo, per mission and for the mix."""
-    data = read("q1_mission_mix/decomposition_mix.json")
+    data = read("q1_mission_mix/decomposition_mix.json", root)
     columns = [*data["by_mission"], data]
     labels = [f"{m['range_nm']:.0f}" for m in data["by_mission"]]
     figure, axes = _figure(2.75, width_in=HALF_IN)
     up = [0.0] * len(columns)
     terms = (
-        ("tsfc", CEO, "Consumption"),
-        ("nacelle_drag", NEO, "Nacelle drag"),
-        ("propulsion_weight", NEW, "Weight"),
+        ("tsfc", PURPLE, "Consumption"),
+        ("nacelle_drag", RED, "Nacelle drag"),
+        ("propulsion_weight", SKY, "Weight"),
         ("proportions", GREY, "Nacelle proportions"),
     )
     for key, colour, label in terms:
@@ -439,10 +445,10 @@ def fig_gain_source() -> Figure:
     return figure
 
 
-def fig_bpr() -> Figure:
+def fig_bpr(root: Path = ROOT) -> Figure:
     """Fuel and thrust of the rubber engine against the bypass ratio, by sizing limit."""
-    sweep = read("q2_mission_mix/bpr_sweep.json")["rubber"]
-    optimum = read("q2_mission_mix/optimum.json")
+    sweep = read("q2_mission_mix/bpr_sweep.json", root)["rubber"]
+    optimum = read("q2_mission_mix/optimum.json", root)
     leap_n = optimum["neo_as_built"]["thrust_toc_n"]
     figure, (top, bottom) = plt.subplots(2, 1, figsize=(HALF_IN, 2.75), sharex=True)
     series = (
@@ -452,23 +458,23 @@ def fig_bpr() -> Figure:
     for axes, quantity, label in series:
         axes.plot([p["bpr"] for p in sweep], [quantity(p) for p in sweep], color=GREY, lw=0.8)
         for prefix, colour, name in (
-            ("takeoff", CEO, "Sized by the take-off length"),
-            ("thrust_ceiling", NEO, "Sized by the climb ceiling"),
+            ("takeoff", PURPLE, "Sized by the take-off length"),
+            ("thrust_ceiling", SKY, "Sized by the climb ceiling"),
         ):
             chosen = [p for p in sweep if p["active"][0].startswith(prefix)]
             axes.plot([p["bpr"] for p in chosen], [quantity(p) for p in chosen], "o", ms=4,
                       color=colour, label=name)  # fmt: skip
         best = optimum["best"]
-        axes.plot(best["bpr"], quantity(best), "*", ms=10, color=NEW, label="Optimum")
+        axes.plot(best["bpr"], quantity(best), "*", ms=10, color=RED, label="Optimum")
         axes.set(ylabel=label)
     bottom.set(xlabel="Bypass ratio")
     top.legend(fontsize=6.5)
     return figure
 
 
-def fig_planform() -> Figure:
+def fig_planform(root: Path = ROOT) -> Figure:
     """Half wing of the neo and of the remodelled aircraft, equal axes."""
-    aircraft = read("x_geometry/geometry.json")["aircraft"]
+    aircraft = read("x_geometry/geometry.json", root)["aircraft"]
     figure, axes = _figure(2.0, width_in=HALF_IN)
     for name, colour, label in (("neo", NEO, "A320neo"), ("remodelled", NEW, "Remodelled")):
         wing = aircraft[name]["wing"]
@@ -483,9 +489,9 @@ def fig_planform() -> Figure:
     return figure
 
 
-def fig_margin() -> Figure:
+def fig_margin(root: Path = ROOT) -> Figure:
     """Sorted gains of the margin check, with the thickness free and fixed."""
-    cases = read("q3_margin/margin.json")["cases"]
+    cases = read("q3_margin/margin.json", root)["cases"]
     rows = sorted((c["gain"], c["gain_fixed_thickness"], n) for n, c in cases.items()
                   if n != "torenbeek")  # fmt: skip
     figure, axes = _figure(2.2, width_in=HALF_IN)
@@ -503,29 +509,29 @@ def fig_margin() -> Figure:
     return figure
 
 
-def fig_gain_split() -> Figure:
+def fig_gain_split(root: Path = ROOT) -> Figure:
     """Gain of each group of variables: first, Shapley and last."""
-    split = read("q3_remodelled/gain_split.json")
+    split = read("q3_remodelled/gain_split.json", root)
     groups = ("planform", "thickness", "engine", "cruise")
     figure, axes = _figure(2.2, width_in=HALF_IN)
     for i, (key, colour, label) in enumerate(
-        (("first", CEO, "Alone"), ("shapley", NEW, "Shapley"), ("last", NEO, "Added last"))
+        (("first", SKY, "Alone"), ("shapley", PURPLE, "Shapley"), ("last", RED, "Added last"))
     ):
         y = [g + 0.27 * (i - 1) for g in range(len(groups))]
         bars = axes.barh(y, [100 * split[key][g] for g in groups], 0.25, color=colour, label=label)
         axes.bar_label(bars, fmt="%.2f", fontsize=6.5, padding=2)
     axes.axvline(0.0, color="black", lw=0.8)
     axes.set_yticks(range(len(groups)), ["Planform", "Thickness", "Engine", "Cruise"])
-    axes.set(xlabel="Change of fuel (%)", xlim=(-0.78, 0.0))
+    axes.set(xlabel="Change of fuel (%)", xlim=(-0.85, 0.0))
     axes.invert_yaxis()
     axes.grid(axis="y", visible=False)
     axes.legend(loc="lower left", fontsize=6.5)
     return figure
 
 
-def fig_front() -> Figure:
+def fig_front(root: Path = ROOT) -> Figure:
     """Fuel-time front, reference aircraft, NSGA-II and the neo."""
-    data = read("q3_pareto/front.json")
+    data = read("q3_pareto/front.json", root)
     minutes = data["neo"]["mean_time_min"]
     figure, axes = _figure(2.5, width_in=HALF_IN)
     for key, colour, label in (
@@ -536,26 +542,26 @@ def fig_front() -> Figure:
         fuel = [p["point"]["weighted_trip_fuel_kg"] for p in points]
         time = [p["mean_time_min"] for p in points]
         axes.plot(time, fuel, "o-", ms=3.5, color=colour, label=label)
-    people = read("q3_pareto/nsga2.json")["individuals"]
+    people = read("q3_pareto/nsga2.json", root)["individuals"]
     axes.plot([p["time_factor"] * minutes for p in people],
               [p["weighted_trip_fuel_kg"] for p in people], "x", ms=3.5, color=GREY,
               label="NSGA-II, last generation")  # fmt: skip
-    axes.plot(minutes, data["neo"]["weighted_trip_fuel_kg"], "*", ms=10, color="black",
-              label="A320neo")  # fmt: skip
+    axes.plot(minutes, data["neo"]["weighted_trip_fuel_kg"], "*", ms=11, color=NEO, mec="black",
+              mew=0.7, label="A320neo", zorder=3)  # fmt: skip
     axes.set(xlabel="Mean block time (min)", ylabel="Weighted trip fuel (kg)")
     axes.legend(fontsize=6.5)
     return figure
 
 
-def fig_a321() -> Figure:
+def fig_a321(root: Path = ROOT) -> Figure:
     """Error of the ranges of the A321 against the Airbus charts, with both altitude rules."""
-    data = read("x_a321/cross_check.json")
+    data = read("x_a321/cross_check.json", root)
     names = list(data["points"])
     airbus = [data["points"][n]["airbus_range_nm"] for n in names]
     figure, axes = _figure(2.5, width_in=HALF_IN)
     for key, colour, face, label in (
         ("charts_fl350", GREY, "none", "At FL350"),
-        ("charts", NEW, NEW, "With margin"),
+        ("charts", PURPLE, PURPLE, "With margin"),
     ):
         ranges = [data["baseline"][key][n]["range_nm"] for n in names]
         errors = [100.0 * (x / ref - 1.0) for x, ref in zip(ranges, airbus, strict=True)]
@@ -573,22 +579,22 @@ def fig_a321() -> Figure:
     return figure
 
 
-def fig_clearance() -> Figure:
+def fig_clearance(root: Path = ROOT) -> Figure:
     """Optimum bypass ratio and value of a centimetre against the minimum clearance."""
-    points = read("q2_mission_mix/clearance_sweep.json")["points"]
+    points = read("q2_mission_mix/clearance_sweep.json", root)["points"]
     h = [p["h_min_m"] for p in points]
     cost = [p["sensitivities"].get("nacelle_clearance_m:lower", 0.0) / 100.0 for p in points]
     figure, (left, right) = _figure(2.4, 2, width_in=5.4)
-    left.plot(h, [p["bpr"] for p in points], "o-", ms=3.5, color=CEO)
-    right.plot(h, cost, "o-", ms=3.5, color=NEO)
+    left.plot(h, [p["bpr"] for p in points], "o-", ms=3.5, color=PURPLE)
+    right.plot(h, cost, "o-", ms=3.5, color=PURPLE)
     left.set(xlabel="Minimum clearance (m)", ylabel="Optimum bypass ratio")
     right.set(xlabel="Minimum clearance (m)", ylabel="Fuel per centimetre (kg)")
     return figure
 
 
-def fig_cost_index() -> Figure:
+def fig_cost_index(root: Path = ROOT) -> Figure:
     """Cost index against Mach: model and Airbus."""
-    airline = read("q3_pareto/front.json")["airline"]
+    airline = read("q3_pareto/front.json", root)["airline"]
     econ, model = airline["data"]["airbus_1998"]["econ_mach"], airline["mach_cost_index"]
     ci = econ["cost_index_kg_per_min"]
     figure, axes = _figure(2.7, width_in=4.2)
@@ -621,6 +627,16 @@ FIGURES = {
 }
 
 
+def figures(root: Path = ROOT) -> dict[str, Figure]:
+    """Return every figure of the report, file name without suffix to figure."""
+    drawn = {}
+    with plt.rc_context(STYLE):
+        for name, build in FIGURES.items():
+            drawn[name] = build(root)
+            plt.close(drawn[name])  # pyplot forgets it; the figure can still be saved
+    return drawn
+
+
 COPIES = {  # 3D views, drawn by their study
     "fig_aircraft.png": "x_openvsp/aircraft.png",
     "fig_wing_change.png": "x_openvsp/wing_change.png",
@@ -628,7 +644,7 @@ COPIES = {  # 3D views, drawn by their study
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Write ``values.tex``, the tables and the figures; report what is pending."""
+    """Write ``values.tex``, the tables and the figures, and copy the 3D views."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=REPORT / "generated")
     out = parser.parse_args(argv).out
@@ -644,21 +660,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         paths = (f if f.startswith("config/") else f"results/{f}" for f in TABLES[name][1])
         text = f"{head}{', '.join(paths)}\n{table}"
         (out / f"{name}.tex").write_text(text, encoding="utf-8", newline="\n")
-    with plt.rc_context(STYLE):
-        for name, build in FIGURES.items():
-            try:
-                figure = build()
-            except FileNotFoundError as error:
-                pending.append(f"{name} ({Path(error.filename).parent.name})")
-                continue
+    with plt.rc_context(STYLE):  # the font type is read when the file is written
+        for name, figure in figures().items():
             figure.savefig(out / f"{name}.pdf", metadata={"CreationDate": None})
-            plt.close(figure)
     for name, source in COPIES.items():
-        file = ROOT / "results" / source
-        if file.exists():
-            shutil.copyfile(file, out / name)
-        else:
-            pending.append(f"{name} ({file.parent.name})")
+        shutil.copyfile(ROOT / "results" / source, out / name)
     print(f"{len(numbers)} values; pending: {', '.join(pending) or 'nothing'}")
 
 

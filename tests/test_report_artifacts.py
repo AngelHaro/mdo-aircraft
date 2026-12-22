@@ -415,3 +415,186 @@ def test_tables_read_the_root(script, root_copy):
     _alter(root_copy, "q3_margin/margin.json", change)
     after = script.tables(root_copy)
     assert {name for name in before if after[name] != before[name]} == {"tab_margin_cases"}
+
+
+# ----------------------------------------------------------------------------- figures
+WIDTHS_IN = {
+    "fig_drag_laws": 6.3,
+    "fig_payload_range": 6.3,
+    "fig_gain_source": 3.05,
+    "fig_bpr": 3.05,
+    "fig_planform": 3.05,
+    "fig_margin": 3.05,
+    "fig_gain_split": 3.05,
+    "fig_front": 3.05,
+    "fig_a321": 3.05,
+    "fig_coupling": 4.2,
+    "fig_clearance": 5.4,
+    "fig_cost_index": 4.2,
+}
+DIMENSIONLESS = {  # axis labels that need no unit
+    "Drag-divergence Mach",
+    "Mach error, law $-$ data",
+    "Bypass ratio",
+    "Optimum bypass ratio",
+    "Thrust / LEAP-1A26",
+    "Cruise Mach number",
+    "Coupling strength $k$",
+    "Discipline calls",
+    "Combination, sorted by gain",
+}
+NAMED_CATEGORIES = {("fig_gain_split", "y"), ("fig_a321", "y")}
+PICTURES = {"fig_aircraft": "aircraft", "fig_wing_change": "wing_change"}
+
+
+@pytest.fixture(scope="module")
+def drawn(script):
+    """Return the figures of the committed results."""
+    return script.figures(REPO_DIR)
+
+
+def _points(line):
+    return [list(map(float, line.get_xdata())), list(map(float, line.get_ydata()))]
+
+
+def _line(axes, label):
+    (line,) = [line for line in axes.get_lines() if line.get_label() == label]
+    return line
+
+
+def test_figures(drawn, fresh):
+    """Twelve PDF files of the declared width, with units on the axes and legible text."""
+    assert set(drawn) == set(WIDTHS_IN)
+    for folder in (fresh, GENERATED_DIR):
+        assert {file.stem for file in folder.glob("*.pdf")} == set(WIDTHS_IN)
+        for file in folder.glob("*.pdf"):
+            raw = file.read_bytes()
+            assert raw.startswith(b"%PDF"), file.name
+            assert b"/CreationDate" not in raw, file.name
+            assert b"/Type3" not in raw, file.name  # pdf.fonttype 42 embeds TrueType
+    for name, figure in drawn.items():
+        assert figure.get_size_inches()[0] == pytest.approx(WIDTHS_IN[name]), name
+        figure.draw_without_rendering()
+        for axes in figure.axes:
+            groups = {"x": axes.get_shared_x_axes(), "y": axes.get_shared_y_axes()}
+            for which, axis in (("x", axes.xaxis), ("y", axes.yaxis)):
+                shared = any(
+                    getattr(other, f"get_{which}label")()
+                    for other in groups[which].get_siblings(axes)
+                )
+                label = axis.get_label_text()
+                if not label:
+                    assert shared or (name, which) in NAMED_CATEGORIES, (name, which)
+                    continue
+                assert label in DIMENSIONLESS or re.search(r"\([^()]+\)$", label), (name, label)
+                assert 7.0 <= axis.label.get_fontsize() <= 9.0, (name, label)
+                ticks = axis.get_ticklabels()
+                assert all(7.0 <= tick.get_fontsize() <= 9.0 for tick in ticks), (name, label)
+            legend = axes.get_legend()
+            small = [*axes.texts, *(legend.get_texts() if legend else [])]
+            assert all(text.get_fontsize() >= 6.0 for text in small), name
+            if axes.get_title():
+                assert len(figure.axes) == 2, name
+
+
+def test_pictures(fresh):
+    """The two 3D views are copies of those of the study."""
+    for name, source in PICTURES.items():
+        original = (REPO_DIR / f"results/x_openvsp/{source}.png").read_bytes()
+        assert (fresh / f"{name}.png").read_bytes() == original
+        assert (GENERATED_DIR / f"{name}.png").read_bytes() == original
+
+
+def test_plotted_data(drawn):
+    """The points of four figures are those of the JSON, exact: plotting does not round."""
+    study = _tree("x_drag_law/drag_law.json")
+    sweep_deg = _tree("config/drag_law/ciornei_2005.yaml")["sweep_c4_deg"]
+    trend, errors = drawn["fig_drag_laws"].axes
+    for law, label in (("torenbeek", "Torenbeek"), ("korn", "Korn")):
+        points = _points(_line(errors, label))
+        assert points == [sweep_deg, study["fit"][law]["errors"]]
+        assert len(points[0]) == 29
+        points = _points(_line(trend, label))
+        assert points == [study["trend"]["sweep_deg"], study["trend"][law]]
+
+    rubber = _tree("q2_mission_mix/bpr_sweep.json")["rubber"]
+    optimum = _tree("q2_mission_mix/optimum.json")
+    leap_n = optimum["neo_as_built"]["thrust_toc_n"]
+    fuel, thrust = drawn["fig_bpr"].axes
+    limits = {
+        "Sized by the take-off length": "takeoff_field_length_m:upper",
+        "Sized by the climb ceiling": "thrust_ceiling_ratio_requirement:lower",
+    }
+    shown = 0
+    for label, limit in limits.items():
+        points = [p for p in rubber if p["active"] == [limit]]
+        shown += len(points)
+        bpr = [p["bpr"] for p in points]
+        assert _points(_line(fuel, label)) == [bpr, [p["trip_fuel_kg"] for p in points]]
+        ratio = [p["thrust_toc_n"] / leap_n for p in points]
+        assert _points(_line(thrust, label)) == [bpr, pytest.approx(ratio, rel=1e-12)]
+    assert shown == len(rubber)
+    best = optimum["best"]
+    assert _points(_line(fuel, "Optimum")) == [[best["bpr"]], [best["trip_fuel_kg"]]]
+
+    front, nsga2 = _tree("q3_pareto/front.json"), _tree("q3_pareto/nsga2.json")
+    (axes,) = drawn["fig_front"].axes
+    for key, label in (("reference", "Reference aircraft"), ("front", "Redesigned aircraft")):
+        time = [p["mean_time_min"] for p in front[key]]
+        burnt = [p["point"]["weighted_trip_fuel_kg"] for p in front[key]]
+        assert _points(_line(axes, label)) == [time, burnt]
+    neo = front["neo"]
+    expected = [[neo["mean_time_min"]], [neo["weighted_trip_fuel_kg"]]]
+    assert _points(_line(axes, "A320neo")) == expected
+    people = nsga2["individuals"]
+    time = [p["time_factor"] * neo["mean_time_min"] for p in people]
+    points = _points(_line(axes, "NSGA-II, last generation"))
+    assert points == [pytest.approx(time, rel=1e-12), [p["weighted_trip_fuel_kg"] for p in people]]
+
+    cases = _tree("q3_margin/margin.json")["cases"]
+    ruled = [case for name, case in cases.items() if name != "torenbeek"]
+    ruled.sort(key=lambda case: case["gain"])
+    (axes,) = drawn["fig_margin"].axes
+    order = list(range(1, 48))
+    free = [100 * case["gain"] for case in ruled]
+    fixed = [100 * case["gain_fixed_thickness"] for case in ruled]
+    assert _points(_line(axes, "Thickness free")) == [order, pytest.approx(free, rel=1e-12)]
+    assert _points(_line(axes, "Thickness fixed")) == [order, pytest.approx(fixed, rel=1e-12)]
+    assert [-1.0, -1.0] in [_points(line)[1] for line in axes.get_lines()]
+    marks = {text.get_text(): text.xy for text in axes.texts}
+    assert set(marks) == {"nominal", "worst"}
+    assert marks["nominal"][1] == pytest.approx(100 * cases["nominal"]["gain"], rel=1e-12)
+    assert marks["worst"] == (47, pytest.approx(max(free), rel=1e-12))
+
+
+def test_equal_axes(drawn):
+    """The planform is drawn to scale, with the outline of the JSON."""
+    (axes,) = drawn["fig_planform"].axes
+    assert axes.get_aspect() == 1.0
+    aircraft = _tree("x_geometry/geometry.json")["aircraft"]
+    for name, label in (("neo", "A320neo"), ("remodelled", "Remodelled")):
+        wing = aircraft[name]["wing"]
+        y, x = _points(_line(axes, label))
+        n = len(wing["y_m"])
+        assert y[:n] == wing["y_m"] and x[:n] == wing["leading_edge_x_m"]
+        chord = [back - front for front, back in zip(x[:n], x[n : 2 * n][::-1], strict=True)]
+        assert chord == pytest.approx(wing["chord_m"], rel=1e-12)
+
+
+def test_drag_laws_of_other_length(script, root_copy):
+    """Errors and sweeps are joined by position: with different lengths there is no figure."""
+
+    def change(tree):
+        tree["fit"]["korn"]["errors"].pop()
+
+    _alter(root_copy, "x_drag_law/drag_law.json", change)
+    with pytest.raises(ValueError, match="korn: 28 errors, 29 sweeps"):
+        script.fig_drag_laws(root_copy)
+
+
+def test_figures_read_the_root(script, tmp_path):
+    """No figure falls back on the committed results when ``root`` has none."""
+    for name, build in script.FIGURES.items():
+        with pytest.raises(FileNotFoundError):
+            build(tmp_path)
+        assert name == build.__name__
