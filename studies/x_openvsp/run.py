@@ -1,7 +1,8 @@
 """3D model of the A320ceo, A320neo and remodelled A320: OpenVSP and STEP files, and two figures.
 
 Usage: ``python studies/x_openvsp/run.py [--openvsp DIR] [--out DIR]``. Needs OpenVSP 3.57.1, in the
-folder of ``--openvsp`` or of the variable ``OPENVSP_DIR``; without it, exit code 2. Contract,
+folder of ``--openvsp`` or of the variable ``OPENVSP_DIR``; without it, exit code 2, and
+1 if a build fails. Contract,
 hypotheses and results: ``docs/knowledge/spec/2.4-geometry.md`` (#143). Inputs: ``study.yaml``.
 """
 
@@ -173,7 +174,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     commit = git_commit(REPO_DIR)  # before anything is written
     out = arguments.out
     airfoil = load(REPO_DIR / study["drawing"]).airfoil
-    models = build_models(vsp, load_parts(study), airfoil, (out / outputs["raw"]).resolve())
+    try:
+        models = build_models(vsp, load_parts(study), airfoil, (out / outputs["raw"]).resolve())
+    except OpenVSPError as error:
+        raise SystemExit(f"OpenVSP failed: {error}") from error  # to stderr, exit code 1
     tree = {
         "commit": commit,
         "config_hash": config_hash(input_files(study), REPO_DIR),

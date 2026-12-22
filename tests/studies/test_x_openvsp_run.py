@@ -9,10 +9,12 @@ import re
 import struct
 from pathlib import Path
 
+import numpy
 import pytest
 import yaml
 
 from mdo.aircraft.model3d import PARTS
+from mdo.aircraft.openvsp_export import Model, OpenVSPError
 from mdo.common.data import load
 from mdo.common.provenance import config_hash
 
@@ -140,6 +142,88 @@ def test_no_openvsp_exits(study, monkeypatch, tmp_path, capsys):
         assert caught.value.code == 2
         assert "OPENVSP_DIR" in capsys.readouterr().err
     assert not out.exists()
+
+
+def test_build_failure_exits(study, monkeypatch, tmp_path, capsys):
+    """A failed build ends with its message and exit code 1, apart from the 2 of no OpenVSP."""
+
+    def fail(*_):
+        raise OpenVSPError("section 2 moved")
+
+    monkeypatch.setattr(study, "load_openvsp", lambda directory: None)
+    monkeypatch.setattr(study, "build_model", fail)
+    with pytest.raises(SystemExit) as caught:
+        study.main(["--out", str(tmp_path)])
+    # A text as code: Python prints it to stderr and exits with 1.
+    assert caught.value.code == "OpenVSP failed: section 2 moved"
+    assert not (tmp_path / "models.json").exists()
+
+
+def _plate(x0, x1, y0, y1):
+    """Horizontal rectangle as two triangles, m."""
+    a, b, c, d = (x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)
+    return numpy.array([[a, b, c], [a, c, d]])
+
+
+def _model(*plates):
+    return Model({}, 0.0, 0.0, {str(i): plate for i, plate in enumerate(plates)})
+
+
+def _pixels_per_metre(figure):
+    figure.draw_without_rendering()  # the aspect is applied when the figure is drawn
+    scales = []
+    for axes in figure.axes:
+        origin, unit = axes.transData.transform([(0.0, 0.0), (1.0, 1.0)])
+        scales.extend(abs(unit - origin))
+    return scales
+
+
+def _colour(axes, y_m, x_m):
+    """Colour of the image at a point of the top view (right = y, up = -x)."""
+    (picture,) = axes.images
+    left, right, bottom, top = picture.get_extent()
+    rgb = numpy.asarray(picture.get_array())
+    row = int((top + x_m) / (top - bottom) * rgb.shape[0])
+    return rgb[row, int((y_m - left) / (right - left) * rgb.shape[1])].tolist()
+
+
+def test_wing_change_figure(study):
+    """Neo blue, remodelled red, both grey; the magnified case in the panel that says so."""
+    both, neo = _plate(14.0, 16.0, 4.0, 8.0), _plate(12.0, 14.0, 10.0, 12.0)
+    remodelled, exaggerated = _plate(18.0, 20.0, 10.0, 12.0), _plate(22.0, 24.0, 10.0, 12.0)
+    models = {
+        "neo": _model(both, neo),
+        "remodelled": _model(both, remodelled),
+        "magnified_5": _model(both, exaggerated),
+    }
+    figure = study.wing_change_figure(models, "magnified_5", 5)
+    scale, change = figure.axes
+    assert [a.get_title() for a in (scale, change)] == ["To scale", "Change magnified 5 times"]
+    (legend,) = figure.legends
+    key = {
+        text.get_text(): list(patch.get_facecolor()[:3])
+        for text, patch in zip(legend.get_texts(), legend.get_patches(), strict=True)
+    }
+    blue, red = key["Only A320neo"], key["Only remodelled A320"]
+    assert blue[2] == max(blue) > min(blue) and red[0] == max(red) > min(red)
+    for axes, own_x_m, other_x_m in ((scale, 19.0, 23.0), (change, 23.0, 19.0)):
+        assert _colour(axes, 11.0, 13.0) == blue
+        assert _colour(axes, 11.0, own_x_m) == red
+        assert _colour(axes, 6.0, 15.0) == key["Both"]
+        assert _colour(axes, 11.0, other_x_m) == [1.0, 1.0, 1.0]
+    scales = _pixels_per_metre(figure)
+    assert scales == pytest.approx([scales[0]] * 4, rel=1e-6)
+
+
+def test_aircraft_figure_at_one_scale(study):
+    """Aircraft of different sizes share the scale, in both views and both directions."""
+    sizes_m = {"ceo": 10.0, "neo": 20.0, "remodelled": 30.0}
+    models = {name: _model(_plate(0.0, 30.0, -s / 2.0, s / 2.0)) for name, s in sizes_m.items()}
+    figure = study.aircraft_figure(models, study.oblique(35.0, 28.0))
+    titles = [axes.get_title() for axes in figure.axes]
+    assert titles == ["A320ceo", "A320neo", "Remodelled A320", "", "", ""]
+    scales = _pixels_per_metre(figure)
+    assert scales == pytest.approx([scales[0]] * 12, rel=1e-6)
 
 
 def test_page_figures():

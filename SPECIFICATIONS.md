@@ -475,7 +475,7 @@ STEP files in `raw/` (#143). Without OpenVSP it ends with exit code 2. Contract 
 
 **Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
 exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
-(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46) drawings (`x_geometry`, #142)
+(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46), drawings (`x_geometry`, #142)
 and 3D model (`x_openvsp`, #143) built. Formulation in
 primer Table 11.
 

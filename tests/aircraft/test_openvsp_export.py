@@ -4,13 +4,20 @@ import itertools
 import os
 import subprocess
 import sys
+from types import ModuleType, SimpleNamespace
 
 import numpy
 import pytest
 from test_model3d import DRAWING, GEOMETRY, _parts
 
 from mdo.aircraft.model3d import PARTS, Body, magnified
-from mdo.aircraft.openvsp_export import OpenVSPError, build_model, load_openvsp
+from mdo.aircraft.openvsp_export import (
+    OpenVSPError,
+    _export_step,
+    _read_stl,
+    build_model,
+    load_openvsp,
+)
 
 needs_openvsp = pytest.mark.skipif(
     not os.environ.get("OPENVSP_DIR"), reason="OPENVSP_DIR is not set"
@@ -198,3 +205,73 @@ def test_moved_section_raises(tmp_path):
 def test_wing_is_required(tmp_path):
     with pytest.raises(ValueError, match="no wing"):
         build_model(None, {}, DRAWING.airfoil, tmp_path, "empty")
+
+
+@needs_openvsp
+def test_short_body_raises(tmp_path):
+    """A new body has five sections: OpenVSP cannot build one of four."""
+    body = Body(tuple((x, 0.0, 1.0, 1.0) for x in (0.0, 1.0, 2.0, 3.0)), (0.0, 0.0, 0.0))
+    parts = {"wing": _parts(GEOMETRY["neo"])["wing"], "body": body}
+    with pytest.raises(OpenVSPError, match="5 sections instead of 4"):
+        build_model(load_openvsp(), parts, DRAWING.airfoil, tmp_path, "short")
+
+
+def test_other_api_is_refused(monkeypatch, tmp_path):
+    """A process holds a single API: that of another folder is not returned as if it were this."""
+    package = tmp_path / "python" / "openvsp"
+    package.mkdir(parents=True)
+    loaded = ModuleType("openvsp")
+    monkeypatch.setitem(sys.modules, "openvsp", loaded)
+    loaded.__file__ = str(tmp_path / "elsewhere" / "openvsp" / "__init__.py")
+    with pytest.raises(OpenVSPError, match="already loaded"):
+        load_openvsp(tmp_path)
+    loaded.__file__ = str(package / "openvsp" / "__init__.py")
+    assert load_openvsp(tmp_path) is loaded
+
+
+UNIT_WRITTEN = "SI_UNIT(.UNSET.,.METRE.)"
+
+
+def _step_api(content):
+    """Stub with what the STEP export calls; it writes ``content``, or no file for None."""
+
+    def export(path, vsp_set, kind):
+        if content is not None:
+            with open(path, "w", encoding="ascii") as stream:
+                stream.write(content)
+        return ""
+
+    return SimpleNamespace(
+        FindContainer=lambda *_: "",
+        FindParm=lambda *_: "",
+        SetParmVal=lambda *_: None,
+        Update=lambda: None,
+        ExportFile=export,
+        LEN_M=2,
+        SET_ALL=0,
+        EXPORT_STEP=1,
+    )
+
+
+def test_step_export_refusals(tmp_path):
+    """The unit is corrected once; no unit, two units, feet or no file are refused."""
+    path = tmp_path / "wing.step"
+    _export_step(_step_api(f"#1={UNIT_WRITTEN};"), path)
+    assert path.read_text(encoding="ascii") == "#1=SI_UNIT($,.METRE.);"
+    for content in ("#1=nothing;", UNIT_WRITTEN * 2, "CONVERSION_BASED_UNIT('FOOT',#2)"):
+        with pytest.raises(OpenVSPError, match="does not declare its unit"):
+            _export_step(_step_api(content), path)
+    # The file of the last call is still there: it must not pass for a new one.
+    assert path.is_file()
+    with pytest.raises(OpenVSPError, match="did not write"):
+        _export_step(_step_api(None), path)
+
+
+def test_empty_stl_is_refused(tmp_path):
+    path = tmp_path / "part.stl"
+    path.write_text("solid part\nendsolid part\n", encoding="ascii")
+    with pytest.raises(OpenVSPError, match="no triangle"):
+        _read_stl(path)
+    facet = "facet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 2.5 0\nendloop\n"
+    path.write_text(f"solid part\n{facet}endfacet\nendsolid part\n", encoding="ascii")
+    assert _read_stl(path).tolist() == [[[0, 0, 0], [1, 0, 0], [0, 2.5, 0]]]
