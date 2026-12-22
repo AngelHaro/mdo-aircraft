@@ -1,8 +1,5 @@
 \section{Question 3: engine, wing and cruise together}\label{sec:q3}
 
-\draftnote{Issue 141 runs four of these studies again. The macros take the new values when it is merged. \Cref{fig:planform} waits for issues
-142 and 143.}
-
 \subsection{Formulation}\label{sec:q3form}
 
 Eight variables are free inside narrow bounds around the real aircraft (\cref{tab:q3}). Fuselage, tail, landing gear, engine position, taper
@@ -59,12 +56,13 @@ is colder, and the Mach number rises only to keep the true airspeed that the blo
 
 Six limits are active: take-off and landing field length, span, block time, climb ceiling and the bound of $t/c$. The balance is not, although
 the static margin at low speed uses most of its tolerance (\pct{\ValStaticMarginLow} of the mean chord, of \qty{-0.5}{\percent} allowed).
+With the thickness fixed it is active, in the place of the bound of $t/c$.
 
 \begin{figure}[tb]
 \centering
 \reportfigurepair{fig_planform}{study x\_geometry, issue 142}{fig_wing_change}{study x\_openvsp, issue 143}
-\caption{Left: planforms of the A320neo and of the remodelled A320; the model optimises a trapezoid, and the drawing scales the real cranked
-wing to it. Right: change of the wing, to scale and magnified five times.}
+\caption{Top: planforms of the A320neo and of the remodelled A320; the model optimises a trapezoid, and the drawing scales the real cranked
+wing to it. Bottom: change of the wing, to scale and magnified five times.}
 \label{fig:planform}
 \end{figure}
 
@@ -117,7 +115,8 @@ implies \qval{\ValCostIndexNeoMach}{\kilogram\per\minute}: the A320 flies about 
 The advantage over the reference aircraft flown at other speeds grows from \pct{\ValFrontGainSlowAbs} at \qty{+3}{\percent} of time to
 \pct{\ValFrontGainFastAbs} at \qty{-3}{\percent}, where it levels off. A wing with less wave drag should do this, although the terms were not
 separated along the front. The front was also searched with NSGA-II \cite{deb2002,blank2020}, a genetic algorithm without gradients that does not
-start from the neo. None of its \val{\ValNsgaIndividuals} final designs is below the front, and ten of them, refined with gradients, end on it.
+start from the neo. None of its \val{\ValNsgaIndividuals} final designs is below the front, and ten of them, refined with gradients, end on it. At every time
+shorter than that of the neo, the static margin also limits the redesigned aircraft.
 
 \begin{figure}[tb]
 \begin{minipage}[t]{0.485\linewidth}

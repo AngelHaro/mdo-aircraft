@@ -12,9 +12,10 @@ standard gravity and $\TSFC$ the thrust-specific fuel consumption. The range par
 logarithm holds the weights. A larger fan improves $\TSFC$, but it is heavier, adds drag and comes closer to the ground: no term improves
 without paying in the others, so the problem has to be solved as a whole.
 
-Seven disciplines solve one mission (\cref{fig:couplings}; methods and sources in \cref{tab:disciplines}). Two loops tie them. In cruise, the
-lift coefficient depends on the weight, the weight on the fuel, and the fuel on the drag at that lift coefficient. At take-off, the safety
-speed sets the Mach number at which the engine must deliver its thrust, and the resulting fan changes the geometry.
+Seven disciplines solve one mission (\cref{fig:couplings}; methods and sources in \cref{tab:disciplines}). One loop makes them iterate: the
+lift coefficient in cruise depends on the weight, the weight on the fuel, and the fuel on the drag at that lift coefficient. A second link also
+points backwards, but closes no numerical loop: the take-off safety speed sets the Mach number at which the engine gives its climb thrust after
+take-off, and only the performance discipline uses that thrust, after the iteration.
 
 \begin{figure}[tb]
 \centering
@@ -42,7 +43,8 @@ speed sets the Mach number at which the engine must deliver its thrust, and the 
   \draw[link] (spe.east) -| node[lab,above,pos=0.25] {climb $\CL$} (per.south);
   \draw[back] (spe.south) -- ++(0,-0.35) -| node[lab,below,pos=0.25] {take-off safety Mach number} (prop.south);
 \end{tikzpicture}
-\caption{Disciplines of one mission and their main couplings. The dashed links close the two loops. Thrusts and high-lift
+\caption{Disciplines of one mission and their main couplings. The dashed links point backwards; only that of
+$\CL$ makes the analysis iterate. Thrusts and high-lift
 coefficients are left out for clarity.}
 \label{fig:couplings}
 \end{figure}

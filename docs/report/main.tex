@@ -54,9 +54,8 @@
 \newcommand{\reportpicture}[3][\linewidth]{\IfFileExists{generated/#2.png}%
   {\includegraphics[width=#1]{#2.png}}{\pendingframe{4.6cm}{#3}}}
 \newcommand{\reportfigurepair}[4]{%
-  \begin{minipage}{0.485\linewidth}\centering\IfFileExists{generated/#1.pdf}%
-    {\includegraphics[width=\linewidth]{#1.pdf}}{\pendingframe{4.6cm}{#2}}\end{minipage}\hfill
-  \begin{minipage}{0.485\linewidth}\centering\reportpicture{#3}{#4}\end{minipage}}
+  \reportfigure[0.485\linewidth]{#1}{#2}\par\medskip
+  \reportpicture[0.85\linewidth]{#3}{#4}}
 \newcommand{\reporttable}[2]{\IfFileExists{generated/#1.tex}{\input{generated/#1.tex}}%
   {\pendingframe{2.9cm}{#2}}}
 
