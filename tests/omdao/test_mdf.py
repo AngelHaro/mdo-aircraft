@@ -14,6 +14,7 @@ from mdo.core import (  # noqa: E402 - after importorskip: openmdao is an option
     Constraint,
     DesignVariable,
     Discipline,
+    DisciplineEvaluationError,
     DriverOptions,
     GaussSeidel,
     Objective,
@@ -199,3 +200,49 @@ def test_multipliers_of_lower_rows_and_upper_bounds():
     # d y/d a = 2 = lambda d r/d a / ref -> lambda = 4; d y/d b = -3 -> nu_ub = 3.
     theirs = multipliers_openmdao(problem, {"a": 3.0, "b": 1.0})
     assert theirs == pytest.approx({"r:lower": 4.0, "b:ub": 3.0}, rel=1e-5)
+
+
+class ChangesPartials(Discipline):
+    """``y = 2 a + b``; at the start values (1, 1) only dy/da, at ``a = 5`` what ``later`` says."""
+
+    def __init__(self, later):
+        super().__init__("changes")
+        self.later = later
+
+    @property
+    def inputs(self):
+        """``a`` and ``b``."""
+        return (Variable("a", "1"), Variable("b", "1"))
+
+    @property
+    def outputs(self):
+        """``y``."""
+        return (Variable("y", "1"),)
+
+    def compute(self, inputs):
+        """Return ``y``."""
+        return {"y": 2.0 * inputs["a"] + inputs["b"]}
+
+    def compute_partials(self, inputs):
+        """Return dy/da, or ``later`` at ``a = 5``."""
+        return self.later if inputs["a"] == 5.0 else {("y", "a"): numpy.array([[2.0]])}
+
+
+@pytest.mark.parametrize(
+    "later",
+    [None, {("y", "a"): numpy.array([[2.0]]), ("y", "b"): numpy.array([[1.0]])}],
+    ids=["none", "extra pair"],
+)
+def test_partials_that_change_raise(later):
+    """Partials missing or new after the start values are an error, never stale or lost ones."""
+    prob = om.Problem(reports=False)
+    component = DisciplineComponent(discipline=ChangesPartials(later))
+    prob.model.add_subsystem("c", component, promotes=["*"])
+    prob.setup()
+    prob.set_val("a", 4.0)
+    prob.run_model()
+    assert prob.compute_totals(of=["y"], wrt=["a"])["y", "a"][0, 0] == 2.0  # exact: a constant
+    prob.set_val("a", 5.0)
+    prob.run_model()
+    with pytest.raises(DisciplineEvaluationError, match="start values"):
+        prob.compute_totals(of=["y"], wrt=["a"])
