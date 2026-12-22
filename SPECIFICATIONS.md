@@ -465,11 +465,18 @@ Drawings (`x_geometry/`): `x_geometry/run.py [--out DIR]` draws the A320ceo, the
 `results/q3_remodelled/optimum.json` with `mdo.aircraft.planform` and writes `geometry.json`, `planform.png`,
 `sections.png` and `nacelles.png` (#142); contract in `docs/knowledge/spec/2.4-geometry.md`.
 
+3D model (`x_openvsp/`): `x_openvsp/run.py [--openvsp DIR] [--out DIR]` builds the three aircraft of
+`results/x_geometry/geometry.json` in OpenVSP with `mdo.aircraft.model3d` and `mdo.aircraft.openvsp_export`, draws them
+with `mdo.aircraft.render3d`, and writes `models.json`, `aircraft.png`, `wing_change.png` and, out of git, the `.vsp3` and
+STEP files in `raw/` (#143). Without OpenVSP it ends with exit code 2. Contract in
+`docs/knowledge/spec/2.4-geometry.md`.
+
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
 **Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
 exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
-(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46) and drawings (`x_geometry`, #142) built. Formulation in
+(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46) drawings (`x_geometry`, #142)
+and 3D model (`x_openvsp`, #143) built. Formulation in
 primer Table 11.
 
 ### OpenMDAO check
@@ -592,6 +599,7 @@ calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
 | Figures | matplotlib | PSF-based |
 | Multi-objective | pymoo (NSGA-II), question 3 only, optional extra `[moo]` | Apache-2.0 |
 | Reference framework | OpenMDAO 3.45.x, optional extra `[omdao]` | Apache-2.0; in CI, only in the job of the studies |
+| 3D geometry | OpenVSP 3.57.1, only for `x_openvsp`; a program found by `OPENVSP_DIR` | NASA Open Source Agreement; not a Python dependency, not in CI |
 | Tests and lint | pytest, ruff 0.17.6 (pinned) | MIT |
 | Documentation | Sphinx (theme and extensions from `/daily:sphinx-docs`), LaTeX with latexmk | – |
 | Agents | Jaro (Claude Code) for steps; GitHub Actions CI | – |
@@ -608,6 +616,7 @@ mdo-aircraft/
 |-- config/
 |   |-- reference/      sourced data (2.3)
 |   |-- geometry/       data of the drawings (2.4, #142)
+|   |-- model3d/        shapes of the 3D model (2.4, #143)
 |   `-- calibration/    ceo calibration result (new, #30)
 |-- docs/
 |   |-- blueprint/      this document
@@ -620,7 +629,7 @@ mdo-aircraft/
 |   |-- core/           2.2
 |   |-- aircraft/       2.4–2.10 (propulsion/ is a sub-package)
 |   `-- omdao/          2.12
-|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321, x_geometry; 2.12: x_openmdao
+|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321, x_geometry, x_openvsp; 2.12: x_openmdao
 |-- tests/              mirrors src/mdo
 `-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```

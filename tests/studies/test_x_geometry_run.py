@@ -243,9 +243,10 @@ def test_equal_axes(study, scene):
 
 
 def test_page_figures():
-    """Page 2.4 shows the three committed figures."""
+    """Page 2.4 shows the three committed figures (and those of other studies, #143)."""
     page = REPO_DIR / "docs" / "knowledge" / "spec" / "2.4-geometry.md"
     links = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", page.read_text(encoding="utf-8"))
     shown = [(page.parent / link).resolve() for link in links]
-    assert shown == [COMMITTED.parent / name for name in FIGURES]
+    own = [path for path in shown if path.parent == COMMITTED.parent]
+    assert own == [COMMITTED.parent / name for name in FIGURES]
     assert all(path.is_file() for path in shown)

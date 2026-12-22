@@ -16,6 +16,7 @@ import numpy
 _LIGHT = numpy.array([-0.35, 0.45, 0.82])
 _AMBIENT = 0.35
 _EDGE_TOLERANCE = 1e-9  # share of a triangle: the common edge of two triangles leaves no gap
+_BATCH_PIXELS = 1_000_000
 # overlay: only in first, only in second, in both, in none
 _BLUE, _RED, _GREY, _WHITE = (
     (0.12, 0.38, 0.80),
@@ -144,25 +145,33 @@ def shade(
     last_column = numpy.minimum(numpy.floor(columns.max(axis=1)), width_px - 1).astype(int)
     first_row = numpy.maximum(numpy.ceil(rows.min(axis=1)), 0).astype(int)
     last_row = numpy.minimum(numpy.floor(rows.max(axis=1)), height_px - 1).astype(int)
-    for i in numpy.flatnonzero((first_column <= last_column) & (first_row <= last_row)):
-        window = numpy.s_[first_row[i] : last_row[i] + 1, first_column[i] : last_column[i] + 1]
-        (c0, c1, c2), (r0, r1, r2) = columns[i], rows[i]
-        column = numpy.arange(first_column[i], last_column[i] + 1)[None, :] - c0
-        row = numpy.arange(first_row[i], last_row[i] + 1)[:, None] - r0
-        # Barycentric coordinates of the pixel centres; the third is 1 minus the other two.
+    across = numpy.maximum(last_column - first_column + 1, 0)
+    down = numpy.maximum(last_row - first_row + 1, 0)
+    pixels = across * down  # of the window of each triangle
+    # Triangles in batches of about _BATCH_PIXELS window pixels, so that the memory is bounded.
+    batch = (numpy.cumsum(pixels) - pixels) // _BATCH_PIXELS
+    for members in numpy.split(numpy.arange(len(pixels)), numpy.flatnonzero(numpy.diff(batch)) + 1):
+        i = numpy.repeat(members, pixels[members])  # triangle of each pixel
+        starts = numpy.cumsum(pixels[members]) - pixels[members]
+        order = numpy.arange(len(i)) - numpy.repeat(starts, pixels[members])
+        column = first_column[i] + order % across[i]
+        row = first_row[i] + order // across[i]
+        # Barycentric coordinates of the pixel centres; the first is 1 minus the other two.
+        (c0, c1, c2), (r0, r1, r2) = columns[i].T, rows[i].T
         area = (c1 - c0) * (r2 - r0) - (c2 - c0) * (r1 - r0)
-        second = (column * (r2 - r0) - row * (c2 - c0)) / area
-        third = (row * (c1 - c0) - column * (r1 - r0)) / area
-        z0, z1, z2 = points[i, :, 2]
+        second = ((column - c0) * (r2 - r0) - (row - r0) * (c2 - c0)) / area
+        third = ((row - r0) * (c1 - c0) - (column - c0) * (r1 - r0)) / area
+        z0, z1, z2 = points[i, :, 2].T
         depth = z0 + second * (z1 - z0) + third * (z2 - z0)
-        visible = (
+        seen = numpy.flatnonzero(
             (second >= -_EDGE_TOLERANCE)
             & (third >= -_EDGE_TOLERANCE)
             & (second + third <= 1.0 + _EDGE_TOLERANCE)
-            & (depth > nearest[window])
+            & (depth > nearest[row, column])
         )
-        nearest[window][visible] = depth[visible]
-        image[window][visible] = shades[i]
+        seen = seen[numpy.argsort(depth[seen], kind="stable")]  # the nearest is written last
+        nearest[row[seen], column[seen]] = depth[seen]
+        image[row[seen], column[seen]] = shades[i[seen]]
     return image
 
 
