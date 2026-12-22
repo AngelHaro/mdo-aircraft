@@ -526,6 +526,8 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 | `src/mdo/core/` | laptop, CI | Variables, disciplines, MDA, drivers (2.2) |
 | `config/reference/` | – | Sourced data (2.3) |
 | `src/mdo/aircraft/geometry.py`, `planform.py` | laptop, CI | Geometry and drawn wing (2.4) |
+| `src/mdo/aircraft/model3d.py`, `render3d.py` | laptop, CI | Parts and views of the 3D model (2.4) |
+| `src/mdo/aircraft/openvsp_export.py` | laptop (needs OpenVSP) | 3D model in OpenVSP, STEP files (2.4) |
 | `src/mdo/aircraft/propulsion/` | laptop, CI | Cycle, sizing, weight, lapse (2.5) |
 | `src/mdo/aircraft/aero.py` | laptop, CI | Aerodynamics (2.6) |
 | `src/mdo/aircraft/weights.py` | laptop, CI | Weights (2.7) |
