@@ -1,0 +1,65 @@
+\section{Question 2: the best engine for the existing wing}\label{sec:q2}
+
+\subsection{Formulation}
+
+The airframe is now that of the A320neo and the engine is free. At fixed LEAP-1A26 technology, two variables
+define it: the bypass ratio and the thrust at the top of climb, which sets its size. The problem is
+\begin{equation}
+\begin{aligned}
+  \min_{\BPR,\;T_{\mathrm{TOC}}}\quad & \bar m_f \quad\text{of \cref{eq:mix}}\\
+  \text{subject to}\quad & \text{climb gradients of CS-25,}\\
+  & \text{take-off field length} \le \text{that of the modelled A320neo},\\
+  & \text{climb ceiling of \cref{eq:ceiling} for a flight of \qty{1500}{\nauticalmile}},\\
+  & \text{payload--range point of the A320neo kept},\\
+  & \text{nacelle clearance} \ge h_{\min},\quad \text{buffet, fuel volume and landing weight.}
+\end{aligned}
+\label{eq:q2}
+\end{equation}
+The engine has to be free in size as well as in bypass ratio. With the thrust fixed at the top of climb, a low bypass
+ratio would lack thrust at take-off; with the thrust fixed at take-off, a high one would lack it in cruise. Either choice would
+hide the requirement that really sizes the engine.
+
+\subsection{Result}
+
+The optimum bypass ratio is \val{\ValQTwoBpr}, with a thrust \val{\ValQTwoThrustRatio} times that of the LEAP-1A26
+(\cref{fig:bpr}). Two limits are active, the take-off field length and the climb ceiling, and with two variables they fix the point
+completely.
+
+\begin{figure}[tb]
+\centering
+\reportfigure[0.72\linewidth]{fig_bpr}{study q2\_mission\_mix}
+\caption{Weighted trip fuel (top) and thrust (bottom) of the engine that meets every requirement at each bypass ratio. The colour is
+the requirement that sizes it. The optimum is where one takes over from the other.}
+\label{fig:bpr}
+\end{figure}
+
+The physics is in the way the thrust falls with speed and altitude. A high bypass ratio moves much air slowly, which is good at low speed, and loses thrust
+quickly as the aircraft climbs. An engine of high bypass ratio that meets the ceiling therefore has take-off thrust to
+spare, and is larger and heavier than the take-off needs; one of low bypass ratio that meets the take-off has
+thrust to spare in climb. The best engine wastes neither. Going away from it in either direction means
+carrying engine that is only used at one end of the climb.
+
+\paragraph{The gear is not the limit.} The room under the wing is the natural suspect when a larger fan is put on an
+existing aircraft. In this model it is not what decides: at the optimum the nacelle clears the ground by
+\qval{\ValQTwoClearance}{\metre}, above the minimum of \qty{0.457}{\metre}, and the limit would have to rise to about
+\qty{0.50}{\metre} to matter. From there on, each centimetre costs \qval{\ValClearanceKgPerCm}{\kilogram} of fuel per flight, \pct{\ValClearancePercent}. The multiplier of the
+constraint and the difference between neighbouring optima agree within \pct{\ValEnvelopeWorst}, as \cref{sec:kkt} requires.
+The margin is thin, though: the modelled fan is slightly smaller than the real one, and the modelled A320neo clears the ground by
+\qval{\ValNeoClearance}{\metre} where the real one has about \qty{0.465}{\metre} \cite{airbus_ac}.
+
+\paragraph{The optimum is flat.} The modelled A320neo, with its thrust raised to meet the same requirements, burns only
+\pct{\ValNeoRequiredExcess} more than the optimum. Being near the best bypass ratio matters much
+more than being on it.
+
+\subsection{How much of this is a finding}
+
+The agreement with the real engine must not be read as a validation. The take-off limit is the field length of the
+modelled neo itself, so it passes through the real design by construction. The ceiling is absolute, and the
+neo misses it by only \pct{\ValNeoCeilingMissAbs}; the crossing of the two therefore lies near the real engine for reasons that
+are partly built in. The LEAP-1A is also shared by the whole A320 family, so nothing says that it should be the optimum of one member.
+
+What the study does show is what the result depends on. It does not depend on the mix of flights: taking \num{1750} or \qty{3000}{\nauticalmile} for the longest one
+does not move the bypass ratio. It depends on how many flights must reach
+\qty{35000}{\foot} at once. If every flight has to, up to \qty{2397}{\nauticalmile}, the optimum falls to
+\val{\ValBprCeilingAll}; if the requirement stops at \qty{1400}{\nauticalmile}, it rises to \val{\ValBprCeilingShort}. A requirement
+moves the engine more than the fuel does.

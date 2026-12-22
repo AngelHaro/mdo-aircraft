@@ -1,0 +1,35 @@
+\section{Calibration on the A320ceo}\label{sec:calibration}
+
+\subsection{One datum per parameter}
+
+A conceptual model has the right trends and the wrong level, so some factors must be fitted to a real
+aircraft. The danger is to fit too many. With the published ranges alone, the drag and the consumption cannot be told apart,
+because both enter only through $K$ in \cref{eq:breguet}, and neither can the reserves and the fuel of the
+short segments. A joint fit to the ranges is almost singular: many combinations reproduce
+them equally well, and most of those are wrong.
+
+The calibration avoids it by giving each parameter a datum of its own, in an order in which each step uses only the
+parameters already fixed (\cref{tab:calibration}). The drag factor comes from the weights at which the
+engine of the A320 can just hold two flight levels, where thrust equals drag and the consumption does not enter. The
+consumption factor comes from published fuel flows once the drag is known. Only then are the ranges used, for the one parameter
+left. The condition number of the whole fit is then \val{\ValConditionNumber}, low enough to tell the parameters apart.
+
+\begin{table}[tb]
+\centering\small
+\caption{Calibrated parameters, in the order in which they are fixed. All the data are of the A320ceo.}\label{tab:calibration}
+\reporttable{tab_calibration}{calibration}
+\end{table}
+
+Some factors are large and deserve a comment. The installed consumption is \pct{\ValKnobTsfcPercent} above that of the
+cycle, which gathers the bleed air, the power taken by the systems and the errors of a simple cycle with
+estimated inputs. The short segments keep only \pct{\ValKnobShortPercent} of the fuel of the classical
+fractions \cite{roskam1986}: these charge several times the fuel that
+airline flight plans \cite{ac2019} show as not growing with distance.
+
+\subsection{Check on data left out}
+
+The fit uses the payload--range chart of the \qty{78}{\tonne} variant \cite{airbus_ac}. The chart of the \qty{73.5}{\tonne}
+variant is kept aside, and the limit of \qty{\pm3}{\percent} was set before the comparison. Its two ranges are predicted
+with errors of \pct{\ValCeoHoldA} and \pct{\ValCeoHoldB}; the three points of the fit are within
+\pct{\ValCeoFitWorst}. The model is then frozen. Nothing in this section changes in the rest of the
+report.

@@ -1,0 +1,117 @@
+# Every result quoted in the text of the report: \Val<name> in LaTeX.
+#   file      path from results/ (or from config/, with that prefix)
+#   key       list of keys down to the number; a list of lists: several numbers for `reduce`
+#   scale     multiplies the number (default 1); `offset` is added before scaling (default 0)
+#   over      divides by another number: {file, key} or a constant
+#   minus     subtracts another number: {file, key}, before `over`
+#   reduce    max_abs (keeps the sign), max, min, count, count_above or count_below (with `limit`)
+#   abs       drop the sign
+#   decimals  fixed decimals, or `sci: digits` for scientific notation
+# A file that does not exist yet gives "?", printed as a pending mark by main.tex.
+
+# --- Section 2: model
+LeapFanError: {file: q2_mission_mix/optimum.json, key: [neo_as_built, outputs, fan_diameter_m], over: 1.9812, offset: -1, scale: 100, decimals: 1}
+KnobMStar: {file: config/calibration/ceo.yaml, key: [knobs, m_star], decimals: 3}
+Kappa: {file: q3_margin/margin.json, key: [nominal, kappa], decimals: 4}
+TorenbeekMddLow: {file: x_drag_law/drag_law.json, key: [trend, torenbeek, 2], decimals: 3}
+TorenbeekMddHigh: {file: x_drag_law/drag_law.json, key: [trend, torenbeek, 8], decimals: 3}
+KornMddLow: {file: x_drag_law/drag_law.json, key: [trend, korn, 2], decimals: 3}
+KornMddHigh: {file: x_drag_law/drag_law.json, key: [trend, korn, 8], decimals: 3}
+TorenbeekSlope: {file: x_drag_law/drag_law.json, key: [fit, torenbeek, sweep_slope_per_10deg], decimals: 3}
+TorenbeekSlopeSe: {file: x_drag_law/drag_law.json, key: [fit, torenbeek, sweep_slope_se], decimals: 3}
+KornSlope: {file: x_drag_law/drag_law.json, key: [fit, korn, sweep_slope_per_10deg], decimals: 3}
+KornSlopeSe: {file: x_drag_law/drag_law.json, key: [fit, korn, sweep_slope_se], decimals: 3}
+TorenbeekRms: {file: x_drag_law/drag_law.json, key: [fit, torenbeek, rms_error], decimals: 3}
+KornRms: {file: x_drag_law/drag_law.json, key: [fit, korn, rms_error], decimals: 3}
+KornQTwoBpr: {file: x_drag_law/drag_law.json, key: [questions, korn, question2, bpr], decimals: 2}
+TorenbeekSweep: {file: q3_margin/margin.json, key: [cases, torenbeek, full, design, sweep_c4_rad], scale: 57.29577951308232, decimals: 1}
+GainTorenbeek: {file: q3_margin/margin.json, key: [cases, torenbeek, gain], scale: 100, decimals: 2}
+LongFuelShare: {file: q1_mission_mix/decomposition_mix.json, key: [by_mission, 4, trip_fuel_kg, ceo], scale: 7, over: {file: q1_mission_mix/decomposition_mix.json, key: [trip_fuel_kg, ceo]}, decimals: 1}
+
+# --- Section 3: method
+CallsGaussSeidel: {file: q3_mdf_idf/comparison.json, key: [aircraft, mdf_gauss_seidel, median, calls], decimals: 0}
+CallsIdf: {file: q3_mdf_idf/comparison.json, key: [aircraft, idf, median, calls], decimals: 0}
+MdaIterations: {file: q3_mdf_idf/comparison.json, key: [mda_iterations_at_neo, gauss_seidel], decimals: 0}
+PairGaussSeidelStrong: {file: q3_mdf_idf/comparison.json, key: [pair, "0.9", mdf_gauss_seidel, median, calls], decimals: 0}
+PairIdfStrong: {file: q3_mdf_idf/comparison.json, key: [pair, "0.9", idf, median, calls], decimals: 0}
+
+# --- Section 4: calibration
+KnobTsfcPercent: {file: config/calibration/ceo.yaml, key: [knobs, k_tsfc], offset: -1, scale: 100, decimals: 1}
+KnobShortPercent: {file: config/calibration/ceo.yaml, key: [knobs, k_short_segments], scale: 100, decimals: 1}
+CeoHoldA: {file: q1_validation/prediction.json, key: [chart_ranges_nm, chart_ceo_73.5_A, 0], over: {file: q1_validation/prediction.json, key: [chart_ranges_nm, chart_ceo_73.5_A, 1]}, offset: -1, scale: 100, decimals: 2}
+CeoHoldB: {file: q1_validation/prediction.json, key: [chart_ranges_nm, chart_ceo_73.5_B, 0], over: {file: q1_validation/prediction.json, key: [chart_ranges_nm, chart_ceo_73.5_B, 1]}, offset: -1, scale: 100, decimals: 2}
+CeoFitWorst: {file: config/calibration/ceo.yaml, key: [[fit_residuals, chart_ceo_78_A], [fit_residuals, chart_ceo_78_B], [fit_residuals, chart_ceo_78_C]], reduce: max_abs, scale: 100, abs: true, decimals: 2}
+
+# --- Section 5: question 1
+StageOneWorst: {file: q1_validation/prediction.json, key: [[chart_residuals, chart_neo_79_A], [chart_residuals, chart_neo_79_B], [chart_residuals, chart_neo_79_C], [chart_residuals, chart_neo_73.5_A], [chart_residuals, chart_neo_73.5_B]], reduce: max_abs, scale: 100, decimals: 2}
+StageTwoWorst: {file: q1_validation/prediction_stage2.json, key: [[chart_residuals, chart_neo_79_A], [chart_residuals, chart_neo_79_B], [chart_residuals, chart_neo_79_C], [chart_residuals, chart_neo_73.5_A], [chart_residuals, chart_neo_73.5_B]], reduce: max_abs, scale: 100, decimals: 2}
+KRatioStageOne: {file: q1_validation/prediction.json, key: [k_ratio_error_points], decimals: 1}
+KRatioStageTwo: {file: q1_validation/prediction_stage2.json, key: [k_ratio_error_points], decimals: 1}
+EedbSlsRatio: {file: config/reference/engines.yaml, key: [leap_1a26, icao_eedb, fuel_flow_takeoff_kg_s], scale: 0.9959369817578773, over: {file: config/reference/engines.yaml, key: [cfm56_5b4, icao_eedb, fuel_flow_takeoff_kg_s]}, decimals: 3}  # scale: rated thrusts 120.11 / 120.6 kN
+TsfcRatioStageOne: {file: q1_validation/decomposition.json, key: [states, neo, tsfc_cruise_kg_ns], over: {file: q1_validation/decomposition.json, key: [states, ceo, tsfc_cruise_kg_ns]}, decimals: 2}
+TsfcRatioStageTwo: {file: q1_validation/decomposition_stage2.json, key: [states, neo, tsfc_cruise_kg_ns], over: {file: q1_validation/decomposition_stage2.json, key: [states, ceo, tsfc_cruise_kg_ns]}, decimals: 2}
+KnobTsfcLeap: {file: config/calibration/neo.yaml, key: [knobs, k_tsfc_leap], decimals: 3}
+GainMixAbs: {file: q1_mission_mix/decomposition_mix.json, key: [total_points], abs: true, decimals: 1}
+MixTsfc: {file: q1_mission_mix/decomposition_mix.json, key: [shapley_points, tsfc], decimals: 1}
+MixNacelle: {file: q1_mission_mix/decomposition_mix.json, key: [shapley_points, nacelle_drag], decimals: 1}
+MixWeight: {file: q1_mission_mix/decomposition_mix.json, key: [shapley_points, propulsion_weight], decimals: 1}
+MixProportions: {file: q1_mission_mix/decomposition_mix.json, key: [nacelle_proportions_points], decimals: 1}
+MixGainShortAbs: {file: q1_mission_mix/decomposition_mix.json, key: [by_mission, 0, total_points], abs: true, decimals: 1}
+MixGainLongAbs: {file: q1_mission_mix/decomposition_mix.json, key: [by_mission, 4, total_points], abs: true, decimals: 1}
+
+# --- Section 6: question 2
+QTwoBpr: {file: q2_mission_mix/optimum.json, key: [best, bpr], decimals: 2}
+QTwoThrustRatio: {file: q2_mission_mix/optimum.json, key: [best, thrust_toc_n], over: {file: q2_mission_mix/optimum.json, key: [neo_as_built, thrust_toc_n]}, decimals: 3}
+QTwoClearance: {file: q2_mission_mix/optimum.json, key: [clearance_at_best_m], decimals: 3}
+ClearanceKgPerCm: {file: q2_mission_mix/optimum.json, key: [clearance_kg_per_cm], decimals: 1}
+ClearancePercent: {file: q2_mission_mix/optimum.json, key: [clearance_points_per_cm], decimals: 2}
+EnvelopeWorst: {file: q2_mission_mix/clearance_sweep.json, key: [[envelope_checks, 0, relative_error], [envelope_checks, 1, relative_error], [envelope_checks, 2, relative_error], [envelope_checks, 3, relative_error], [envelope_checks, 4, relative_error]], reduce: max_abs, scale: 100, abs: true, decimals: 2}
+NeoRequiredExcess: {file: q2_mission_mix/optimum.json, key: [neo_required, trip_fuel_kg], over: {file: q2_mission_mix/optimum.json, key: [best, trip_fuel_kg]}, offset: -1, scale: 100, decimals: 3}
+NeoCeilingMissAbs: {file: q2_mission_mix/optimum.json, key: [neo_as_built, outputs, thrust_ceiling_ratio_requirement], offset: -1, scale: 100, abs: true, decimals: 1}
+BprCeilingAll: {file: q2_mission_mix/sensitivities.json, key: [ceiling_all_missions, bpr], decimals: 2}
+BprCeilingShort: {file: q2_mission_mix/sensitivities.json, key: [ceiling_up_to_1400, bpr], decimals: 2}
+RouteBpr: {file: q2_bpr/optimum.json, key: [best, bpr], decimals: 2}
+
+# --- Section 7: question 3
+GainNominal: {file: q3_remodelled/optimum.json, key: [gains, best_vs_engine_only], scale: 100, decimals: 2}
+GainNominalAbs: {file: q3_remodelled/optimum.json, key: [gains, best_vs_engine_only], scale: 100, abs: true, decimals: 2}
+GainFixedThicknessAbs: {file: q3_remodelled/optimum.json, key: [gains, fixed_thickness_vs_engine_only], scale: 100, abs: true, decimals: 2}
+GainWorstAbs: {file: q3_margin/margin.json, key: [smallest_gain], scale: 100, abs: true, decimals: 2}
+GainLargestAbs: {file: q3_margin/margin.json, key: [cases, "*", gain], skip: torenbeek, reduce: max_abs, scale: 100, abs: true, decimals: 2}
+MarginCases: {file: q3_margin/margin.json, key: [cases, "*", gain], skip: torenbeek, reduce: count, decimals: 0}
+MarginBelowOne: {file: q3_margin/margin.json, key: [cases, "*", gain], skip: torenbeek, reduce: count_above, limit: -0.01, decimals: 0}
+NeoFuel: {file: q3_remodelled/optimum.json, key: [neo, weighted_trip_fuel_kg], decimals: 1}
+EngineOnlyFuel: {file: q3_remodelled/optimum.json, key: [engine_only, weighted_trip_fuel_kg], decimals: 1}
+BestFuel: {file: q3_remodelled/optimum.json, key: [best, weighted_trip_fuel_kg], decimals: 1}
+EngineOnlyExcess: {file: q3_remodelled/optimum.json, key: [engine_only, weighted_trip_fuel_kg], over: {file: q3_remodelled/optimum.json, key: [neo, weighted_trip_fuel_kg]}, offset: -1, scale: 100, decimals: 3}
+StaticMarginLow: {file: q3_remodelled/optimum.json, key: [best, outputs, static_margin_change_low], scale: 100, decimals: 2}
+ShapleyPlanform: {file: q3_remodelled/gain_split.json, key: [shapley, planform], scale: 100, decimals: 2}
+ShapleyEngine: {file: q3_remodelled/gain_split.json, key: [shapley, engine], scale: 100, decimals: 2}
+ShapleyCruise: {file: q3_remodelled/gain_split.json, key: [shapley, cruise], scale: 100, decimals: 2}
+FirstPlanform: {file: q3_remodelled/gain_split.json, key: [first, planform], scale: 100, decimals: 2}
+FirstThickness: {file: q3_remodelled/gain_split.json, key: [first, thickness], scale: 100, decimals: 2}
+LastThickness: {file: q3_remodelled/gain_split.json, key: [last, thickness], scale: 100, decimals: 2}
+CostIndexNominal: {file: q3_pareto/front.json, key: [front, 6, cost_index_kg_per_min], decimals: 1}
+CostIndexBase: {file: q3_pareto/front.json, key: [airline, cost_index_kg_per_min, base], decimals: 1}
+CostIndexNeoMach: {file: q3_pareto/front.json, key: [airline, reference_at_neo_mach_kg_per_min], decimals: 1}
+FrontGainFastAbs: {file: q3_pareto/front.json, key: [redesign_gain, "0.97"], scale: 100, abs: true, decimals: 2}
+FrontGainSlowAbs: {file: q3_pareto/front.json, key: [redesign_gain, "1.03"], scale: 100, abs: true, decimals: 2}
+NsgaIndividuals: {file: q3_pareto/nsga2.json, key: [counts, feasible_last_generation], decimals: 0}
+
+# --- Section 8: checks
+OmdaoWorst: {file: x_openmdao/comparison.json, key: [[problems, sellar, objective_difference, SLSQP], [problems, sellar, objective_difference, COBYLA], [problems, open_mission, objective_difference, SLSQP], [problems, open_mission, objective_difference, COBYLA], [problems, question3, objective_difference, SLSQP], [problems, question3, objective_difference, COBYLA]], reduce: max_abs, abs: true, sci: 1}
+AThreeTwoOneRms: {file: x_a321/cross_check.json, key: [baseline, rms_error], scale: 100, decimals: 1}
+AThreeTwoOneRmsFixed: {file: x_a321/cross_check.json, key: [baseline, rms_error_fl350], scale: 100, decimals: 1}
+AThreeTwoOneRmsWing: {file: x_a321/cross_check.json, key: [extended_wing, rms_error], scale: 100, decimals: 1}
+AThreeTwoOneWorst: {file: x_a321/cross_check.json, key: [baseline, charts, "*", error], reduce: max_abs, scale: 100, decimals: 1}
+DoeQuadratic: {file: q3_remodelled/exploration.json, key: [seeds, "*", regression, q2_quadratic], reduce: min, decimals: 3}
+
+# --- Added with the review of the text
+ConditionNumber: {file: config/calibration/ceo.yaml, key: [sensitivity, condition_number], decimals: 0}
+NeoClearance: {file: q2_mission_mix/optimum.json, key: [neo_as_built, outputs, nacelle_clearance_m], decimals: 3}
+OewLowMin: {file: q1_validation/prediction.json, key: [oew_implied_kg, "73.5"], minus: {file: q1_validation/prediction.json, key: [oew_model_kg]}, decimals: 0}
+OewLowMax: {file: q1_validation/prediction.json, key: [oew_implied_kg, "79.0"], minus: {file: q1_validation/prediction.json, key: [oew_model_kg]}, decimals: 0}
+AThreeTwoOneNoMargin: {file: x_a321/cross_check.json, key: [baseline, charts_fl350, "*", buffet_margin_ratio], reduce: count_below, limit: 1.0, decimals: 0}
+BestAreaIncrease: {file: q3_remodelled/optimum.json, key: [best, design, wing_area_m2], over: {file: q3_remodelled/optimum.json, key: [engine_only, design, wing_area_m2]}, offset: -1, scale: 100, decimals: 1}
+BestLdIncrease: {file: q3_remodelled/optimum.json, key: [best, outputs, "lift_to_drag_missions[0]"], over: {file: q3_remodelled/optimum.json, key: [engine_only, outputs, "lift_to_drag_missions[0]"]}, offset: -1, scale: 100, decimals: 1}
+BestWingWeightIncrease: {file: q3_remodelled/optimum.json, key: [best, outputs, wing_weight_kg], minus: {file: q3_remodelled/optimum.json, key: [engine_only, outputs, wing_weight_kg]}, decimals: 0}

@@ -1,0 +1,89 @@
+\section{Numerical method}\label{sec:method}
+
+\subsection{Closing the couplings}\label{sec:mda}
+
+For a given design $x$, the coupling variables $y$ must satisfy $y = \mathcal{Y}(x,y)$: the lift coefficient
+used by the aerodynamics has to be the one that the mission returns. Finding that state is the
+multidisciplinary analysis (MDA). The aircraft uses the Gauss--Seidel iteration, which runs the disciplines in order and
+gives each one the newest values available,
+\begin{equation}
+  y_i^{(n+1)} = \mathcal{Y}_i\bigl(x,\,y_1^{(n+1)},\dots,y_{i-1}^{(n+1)},\,y_{i+1}^{(n)},\dots,y_m^{(n)}\bigr),
+  \label{eq:gs}
+\end{equation}
+until no coupling changes by more than \num{e-8} in relative terms. Only the disciplines that belong to a loop
+are iterated. An analysis that does not converge is an error, never a result.
+
+The speed of \cref{eq:gs} depends on how strong the coupling is. For the linear pair
+\begin{equation}
+  y_1 = 0.5 + x + k\,y_2, \qquad y_2 = 0.3 + k\,y_1,
+  \label{eq:pair}
+\end{equation}
+each iteration multiplies the error by $k^2$. The method is fast for a weak coupling and useless as $k$
+approaches one. Newton's method works on the linearised system instead. Here the system is linear, so one step solves it whatever $k$ is,
+at the price of the derivatives of every discipline.
+
+\subsection{Two ways to optimise a coupled system}\label{sec:mdfidf}
+
+All the optimisations have the same form,
+\begin{equation}
+  \min_{x}\; f(x,y) \quad \text{subject to}\quad g(x,y)\le 0,\quad x_L\le x\le x_U,\quad y=\mathcal{Y}(x,y),
+  \label{eq:problem}
+\end{equation}
+and differ in who takes care of the last condition \cite{cramer1994,martins2022}. In the \emph{multidisciplinary
+feasible} formulation (MDF) an MDA closes the couplings at every point, so the optimiser only sees $x$ and every point
+it visits is a consistent aircraft. In the \emph{individual discipline feasible} one (IDF) the optimiser also
+handles copies $\hat y$ of the couplings, with the equations $\hat y-\mathcal{Y}(x,\hat y)=0$ as constraints. No
+analysis is iterated, but the problem is larger and a point is only an aircraft at the end.
+
+Both were compared on one mission of the aircraft, with 29 couplings and eight design variables, and on the
+pair of \cref{eq:pair} (\cref{fig:coupling}). On the aircraft both reach the same optimum from the
+ten starting points, and they cost almost the same: \val{\ValCallsGaussSeidel} calls to a discipline per optimisation with MDF
+and \val{\ValCallsIdf} with IDF. The reason is that the coupling is weak. The analysis converges in about
+\val{\ValMdaIterations} iterations, and what IDF saves by not iterating it spends on the derivatives with respect to
+its 29 extra variables. The pair shows the other side: with $k=0.9$, MDF with Gauss--Seidel needs
+\val{\ValPairGaussSeidelStrong} calls and IDF about \val{\ValPairIdfStrong}, almost the same as with no coupling at all. MDF
+with Gauss--Seidel is used from here on, because it is the simpler one and the aircraft is on the favourable side.
+
+\begin{figure}[tb]
+\centering
+\reportfigure[0.62\linewidth]{fig_coupling}{study q3\_mdf\_idf}
+\caption{Cost of one optimisation of the pair of \cref{eq:pair} against the strength of its coupling: median of ten
+starts. The cost that grows belongs to the Gauss--Seidel
+iteration, not to MDF: with Newton it is flat, although its analytic derivatives are not counted. With Gauss--Seidel and $k\ge0.9$ some starts
+stop short of the accepted residual.}
+\label{fig:coupling}
+\end{figure}
+
+\subsection{Optimiser and derivatives}\label{sec:optimiser}
+
+The optimiser is SLSQP, a sequential quadratic programming method \cite{kraft1988} in its SciPy implementation
+\cite{scipy2020}. The variables and the constraints are scaled to order one. The gradients are finite differences of the converged
+analysis, and their step is not guessed: a sweep from \num{e-1} to \num{e-12} of the range of each variable looks for the
+plateau where the derivative does not depend on the step, between the truncation error on one side and
+round-off on the other, and takes its centre. This only works because every model is continuous with continuous first
+derivatives; tabulated data enter as fits or monotone splines for that reason.
+
+SLSQP finds a local optimum. Each final problem of questions 2 and 3 is therefore solved from ten starting points spread by a
+Latin hypercube \cite{mckay1979}, and an optimum is only accepted when they agree.
+
+\subsection{How an optimum is recognised}\label{sec:kkt}
+
+An optimiser that stops has not necessarily found anything. Every optimum in this report is checked against the
+Karush--Kuhn--Tucker conditions \cite{nocedal2006,martins2022}, computed apart from the optimiser:
+\begin{equation}
+  \nabla f + \sum_{j}\lambda_j \nabla g_j = 0, \qquad \lambda_j \ge 0, \qquad \lambda_j\, g_j = 0,
+  \label{eq:kkt}
+\end{equation}
+where the sum includes the bounds of the variables. The multipliers of the active constraints are found by non-negative least
+squares, and the largest component of what is left of the gradient is the residual. A point counts as an
+optimum if SLSQP reports success, the scaled residual is below \num{e-6} and no constraint is violated by more
+than \num{e-6}.
+
+The multipliers have a meaning beyond the check. By the envelope theorem, $\lambda_j$ is the change of the optimum
+objective per unit of the limit of constraint $j$. It says what one centimetre of ground clearance or one
+minute of flight is worth, without solving the problem again. Both statements are verified below against
+the difference of neighbouring optima.
+
+One case needs more care. The temperature of the standard atmosphere has a corner at the tropopause, and an optimum at
+exactly \qty{11000}{\metre} has no gradient. There the problem is solved on each side separately, where it is
+smooth, and the point is accepted if neither side can leave it with less fuel.
