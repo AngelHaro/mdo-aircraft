@@ -1,0 +1,5 @@
+def _iterate(
+    self, block: Sequence[Discipline], values: dict[str, Value], evaluate: _Evaluate
+) -> None:
+    for discipline in block:
+        values.update(evaluate(discipline, values))

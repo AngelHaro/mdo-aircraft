@@ -45,6 +45,8 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 | Regenerate primer values and figures | `PY docs/primer/scripts/make_artifacts.py` | numpy, matplotlib, PyYAML (#6) |
 | Build the primer | `latexmk -interaction=nonstopmode primer.tex` (in `docs/primer/`) | a TeX distribution with latexmk |
 | Build the blueprint PDF | `python3 <daily plugin>/skills/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | pandoc and XeLaTeX |
+| Regenerate the numbers and code references of the code walkthrough (about 15 s) | `PY docs/walkthrough/scripts/make_artifacts.py` | the package installed |
+| Build the code walkthrough | `latexmk -interaction=nonstopmode walkthrough.tex` (in `docs/walkthrough/`) | a TeX distribution with latexmk |
 
 ## Definition of done
 

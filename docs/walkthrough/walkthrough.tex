@@ -1,0 +1,295 @@
+% Recorrido por el código de mdo-aircraft. Build: latexmk walkthrough.tex (PDF en build/).
+% Cifras, posiciones del código y extractos: python docs/walkthrough/scripts/make_artifacts.py
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{babel}
+\babelprovide[import,main]{spanish}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={\,},group-minimum-digits=5,text-series-to-math=true,propagate-math-font=true}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+\captionsetup{font=small}
+\captionsetup[table]{skip=5pt}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc,fit}
+\usepackage{listings}
+\lstset{language=Python,basicstyle=\ttfamily\footnotesize,keywordstyle=\color{blue!55!black},
+  stringstyle=\color{green!35!black},commentstyle=\color{black!55},showstringspaces=false,
+  columns=fullflexible,keepspaces=true,frame=leftline,framerule=1.5pt,rulecolor=\color{black!25},
+  xleftmargin=1em,framesep=6pt,aboveskip=6pt,belowskip=6pt,inputencoding=utf8,
+  literate={á}{{\'a}}1 {é}{{\'e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ú}{{\'u}}1 {ñ}{{\~n}}1}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\crefname{figure}{figura}{figuras}\Crefname{figure}{Figura}{Figuras}
+\crefname{table}{tabla}{tablas}\Crefname{table}{Tabla}{Tablas}
+\crefname{section}{sección}{secciones}\Crefname{section}{Sección}{Secciones}
+\crefname{subsection}{sección}{secciones}\Crefname{subsection}{Sección}{Secciones}
+\setlength{\emergencystretch}{3em}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\input{generated/values.tex}
+\newcommand{\idea}[1]{\par\medskip\noindent\fcolorbox{black!25}{black!4}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small #1}}\par\medskip}
+\newcommand{\cod}[1]{\texttt{#1}}
+
+\title{Cómo está programado \texttt{mdo-aircraft}\\\large Recorrido por el código y su arquitectura, en lenguaje llano}
+\author{Ángel Haro Solís\\\small Technical University of Munich}
+\date{Diciembre de 2026 \\ \small Código \texttt{\ValCommit}. Las rutas son relativas a \texttt{src/mdo/}, con el número de línea}
+
+\begin{document}
+\maketitle
+
+%======================================================================
+\section{Qué hace el programa}\label{sec:que}
+
+Recibe la descripción de un A320 (superficie, alargamiento, flecha, espesor, motor, Mach y altitud), calcula cuánto combustible gasta y qué límites cumple, y busca la combinación que menos gasta sin salirse de ninguno. La física está en la guía de teoría; aquí está cómo se ha convertido en \num{\ValLinesAircraft} líneas de modelo del avión sobre un núcleo de optimización de \num{\ValLinesCore}, con otras \num{\ValLinesTests} de tests (las cuentas incluyen la documentación, que va dentro del código).
+
+No hay web, ni base de datos, ni procesos en paralelo. Es una \textbf{librería} (código que otros programas usan, en \cod{src/mdo/}) y unos \textbf{estudios} (programas cortos que la usan, en \cod{studies/}). Se lanza un estudio en la terminal y en unos segundos o minutos escribe sus resultados en \cod{results/}.
+
+\idea{La decisión que lo ordena todo: \textbf{el núcleo no sabe que existe un avión}. Solo conoce cajas con entradas y salidas, y sabe conectarlas, cerrar sus lazos y optimizarlas. El avión es un conjunto de cajas.}
+
+%======================================================================
+\section{Las piezas y cómo se conectan}\label{sec:piezas}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=2pt,align=center,font=\small,minimum height=10mm,minimum width=33mm,inner sep=3pt,fill=black!4},
+  file/.style={box,dashed,fill=white},
+  arr/.style={-{Stealth[length=2mm]},semithick},
+  lab/.style={font=\scriptsize,inner sep=2.5pt}]
+  \node[file] (cfg) at (0,0) {Datos con fuente\\\scriptsize\texttt{config/*.yaml}};
+  \node[box] (com) at (0,-1.9) {Lectura y unidades\\\scriptsize\texttt{common/}};
+  \node[box] (air) at (5.3,-1.9) {Disciplinas del avión\\\scriptsize\texttt{aircraft/}};
+  \node[box] (que) at (5.3,0) {Las tres preguntas\\\scriptsize\texttt{aircraft/question*.py}};
+  \node[box] (core) at (10.6,-1.9) {Núcleo MDO\\\scriptsize\texttt{core/}};
+  \node[box] (stu) at (10.6,0) {Estudios\\\scriptsize\texttt{studies/*/run.py}};
+  \node[file] (res) at (10.6,1.9) {Resultados\\\scriptsize\texttt{results/*.json}};
+  \node[box] (tes) at (5.3,1.9) {Tests\\\scriptsize\texttt{tests/}};
+  \node[box] (omd) at (10.6,-3.8) {Comprobación\\\scriptsize\texttt{omdao/}};
+  \draw[arr] (cfg) -- (com);
+  \draw[arr] (com) -- node[lab,above]{datos en SI} (air);
+  \draw[arr] (air) -- node[lab,right]{un \texttt{Problem}} (que);
+  \draw[arr] (que) -- node[lab,above]{lo lanza} (stu);
+  \draw[arr] (que.south east) -- node[lab,above,sloped]{optimizar} (core.north west);
+  \draw[arr] (stu) -- (res);
+  \draw[arr] (tes) -- node[lab,above]{comparan} (res);
+  \draw[arr] (core) -- node[lab,right]{mismo \texttt{Problem}} (omd);
+\end{tikzpicture}
+\caption{Piezas del repositorio. Las cajas discontinuas son archivos; las demás, código.}\label{fig:piezas}
+\end{figure}
+
+\subsection{El contrato: \texttt{Variable} y \texttt{Discipline}}\label{sec:contrato}
+Una \cod{Variable} (\LocVariable) es un nombre, una unidad y un valor de referencia para escalar. Una \cod{Discipline} (\LocDiscipline) es una \emph{clase abstracta}: una plantilla que no hace nada por sí misma, pero obliga a quien la rellena a declarar tres cosas. Así es una disciplina, simplificada:
+
+\begin{lstlisting}
+class SpeedsDiscipline(Discipline):
+    inputs  = (Variable("mtow_kg", "kg"), Variable("wing_area_m2", "m**2"), ...)
+    outputs = (Variable("v2_mps", "m/s"), Variable("mach_v2", "1"), ...)
+
+    def compute(self, inputs):      # solo la física
+        v2_mps = self.v2_factor * stall_speed_mps(...)
+        return {"v2_mps": v2_mps, "mach_v2": v2_mps / A0, ...}
+\end{lstlisting}
+
+El núcleo nunca llama a \cod{compute}, sino a \cod{evaluate} (\LocEvaluate), que lo envuelve: entrega solo las entradas declaradas y comprueba que las salidas son las prometidas y son números finitos. Si algo falla, lanza una \emph{excepción}, un error que interrumpe el cálculo en vez de dejar pasar un valor malo. Las disciplinas no se importan ni se llaman entre ellas: solo se comunican por nombres de variables.
+
+\subsection{El problema: \texttt{Problem}}\label{sec:problem}
+\cod{Problem} (\LocProblem) junta disciplinas, variables de diseño, objetivo y restricciones. Al construirse, conecta las cajas \textbf{por nombre}: si una produce \cod{oew\_kg} y otra lo pide, quedan unidas. También rechaza lo incoherente: dos disciplinas que producen lo mismo, una entrada que nadie da o dos unidades distintas para un nombre. Las unidades se comparan como texto exacto; una diferencia es un error, nunca una conversión. Después, \cod{evaluate\_functions} (\LocRows) convierte cada límite en una fila escalada que debe ser $\le0$.
+
+\subsection{Cerrar los lazos: \texttt{MDA}}\label{sec:mda}
+\cod{solve} (\LocSolve) recibe un diseño y devuelve todos los valores coherentes entre sí. Primero dibuja el \emph{grafo}, quién alimenta a quién, y lo parte en bloques (\LocBlocks): las disciplinas que se alimentan en círculo van juntas y se repiten; las demás se ejecutan una sola vez. El orden no lo escribe nadie a mano. Hay cuatro métodos para el bloque que se repite. El que se usa, Gauss--Seidel (\LocSeidel), es literalmente esto:
+
+\lstinputlisting{generated/ex_seidel.txt}
+
+\cod{values} es un diccionario con todas las variables. Cada disciplina lee de él y escribe en él, así que la siguiente ya ve lo más reciente. Si a las 100 vueltas no ha convergido, lanza \cod{MDANotConverged}: un resultado a medias nunca sale como si fuera bueno.
+
+\subsection{Optimizar: \texttt{drivers.py}}\label{sec:drivers}
+\begin{itemize}
+  \item \cod{\_Evaluator} (\LocEvaluator) da objetivo y límites en un punto. Guarda cada punto calculado en una \emph{caché}, una memoria de resultados: SLSQP pregunta varias veces por el mismo y solo se paga la primera.
+  \item \cod{jacobian} (\LocJacobian) calcula las derivadas por diferencias finitas, sin salirse nunca de las cotas. \cod{fd\_step\_study} (\LocStudy) elige el paso.
+  \item \cod{run} (\LocRun) llama a SLSQP, de SciPy, y después comprueba el óptimo por su cuenta con \cod{\_optimality} (\LocOptimality). Devuelve un \cod{OptResult} (\LocResult) con el diseño, los límites activos, el residuo KKT y si ha convergido.
+  \item \cod{MDF} (\LocMdf) e \cod{IDF} (\LocIdf) comparten todo eso y solo cambian la forma de evaluar un punto. \cod{multistart} (\LocMultistart) repite desde varios puntos de partida.
+\end{itemize}
+
+\subsection{Los datos: \texttt{load}}\label{sec:datos}
+Los números del A320 no están en el código, sino en archivos YAML, texto con estructura. \cod{load} (\LocLoad) exige que cada número tenga \textbf{fuente} y que su nombre acabe en su \textbf{unidad}. Convierte a unidades SI y cambia el nombre: el empuje de subida del CFM56 está escrito como \cod{thrust\_lbf: 5630} y llega al código como \cod{thrust\_n} $=\num{\ValClimbThrust}$. Lo que devuelve no se puede modificar, de modo que nadie altera un dato por accidente.
+
+\subsection{Las disciplinas del avión}\label{sec:disciplinas}
+\begin{table}[h]
+\centering\small
+\caption{Las siete disciplinas de una misión, en orden, y el centrado de la P3.}\label{tab:disciplinas}
+\begin{tabularx}{\linewidth}{@{}lYYl@{}}
+\toprule
+Disciplina & Recibe & Devuelve & Archivo \\
+\midrule
+Propulsión & BPR, empuje de subida, crucero & Consumo, fan, pesos, empujes & \cod{propulsion/} \\
+Geometría & Ala, fan & Envergadura, altura al suelo, depósitos & \cod{model.py} \\
+Aerodinámica & Ala, fan, crucero, $C_L$ & $L/D$, $C_{L,max}$, bataneo & \cod{aero/} \\
+Pesos & Ala, pesos del motor & Vacío y pesos certificados & \cod{weights.py} \\
+Misión & Vacío, $L/D$, consumo & Combustible, $C_L$, tiempo & \cod{mission.py} \\
+Velocidades & Pesos, $C_{L,max}$ & $V_2$, aproximación & \cod{performance.py} \\
+Actuaciones & Casi todo lo anterior & Pistas, gradientes, techo, márgenes & \cod{performance.py} \\
+\midrule
+Centrado & Ala, dos pesos & Estabilidad y mando frente al neo & \cod{balance.py} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Cada disciplina es una capa fina sobre funciones normales, una por fórmula, con su fuente en el comentario. Por ejemplo, la de propulsión solo llama a \cod{size\_engine} (\LocSizeEngine), que encadena ciclo, diámetro, pesos y empujes. Así cada fórmula se prueba sola.
+
+\subsection{El montaje: de un avión a siete}\label{sec:montaje}
+\begin{itemize}
+  \item \cod{build\_aircraft} (\LocBuild) es la fábrica: crea las siete disciplinas con los factores calibrados y devuelve un \cod{Problem}. Con argumentos se elige ceo o neo, qué variables son libres y qué límites hay. Es la única puerta: las tres preguntas usan el mismo avión.
+  \item \cod{MissionSet} (\LocMissionSet) es la idea menos obvia. El objetivo es el combustible medio de cinco distancias, y hay otras dos misiones que solo fijan requisitos. Son \num{\ValProblems} aviones completos, cada uno con sus lazos. \cod{MissionSet} los mete \textbf{dentro de una sola disciplina}: por fuera entran ocho variables y sale el combustible medio (extracto debajo).
+  \item \cod{question3\_problem} (\LocQThree) junta \cod{MissionSet} y el centrado (\LocBalance), calcula los límites con el propio neo y añade las \num{\ValRows} filas de restricciones.
+\end{itemize}
+
+El cálculo completo de \cod{MissionSet} cabe en esto. Resuelve los siete aviones, junta los datos de cada misión, hace la media ponderada y añade los dos requisitos:
+
+\lstinputlisting[basicstyle=\ttfamily\scriptsize]{generated/ex_missions.txt}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  b/.style={draw,rounded corners=2pt,font=\footnotesize,align=center,minimum height=7mm,inner sep=3pt,fill=white},
+  lab/.style={font=\footnotesize\bfseries,anchor=north west},
+  arr/.style={-{Stealth[length=1.8mm]},semithick}]
+  \draw[rounded corners=3pt,fill=black!3] (0,0) rectangle (15.4,-5.25);
+  \node[lab] at (0.1,-0.05) {\texttt{MDF}: SLSQP propone un diseño $x$ de ocho variables};
+  \draw[rounded corners=3pt,fill=blue!5] (0.3,-0.75) rectangle (11.9,-4.35);
+  \node[lab] at (0.4,-0.8) {\texttt{MissionSet}: siete aviones, uno por misión};
+  \draw[rounded corners=3pt,fill=white] (0.75,-1.65) rectangle (11.6,-4.15);
+  \draw[rounded corners=3pt,fill=white] (0.65,-1.55) rectangle (11.5,-4.05);
+  \draw[rounded corners=3pt,fill=white] (0.55,-1.45) rectangle (11.4,-3.95);
+  \node[lab] at (0.65,-1.5) {\texttt{GaussSeidel}: un avión en una misión};
+  \draw[rounded corners=3pt,densely dashed,red!65!black] (0.75,-2.15) rectangle (8.95,-3.75);
+  \node[font=\scriptsize,red!65!black,anchor=south] at (4.85,-3.73) {bloque que se repite hasta converger};
+  \node[b] (p) at (1.65,-2.65) {Propulsión};
+  \node[b] (a) at (3.55,-2.65) {Aerodin.};
+  \node[b] (w) at (5.05,-2.65) {Pesos};
+  \node[b] (m) at (6.4,-2.65) {Misión};
+  \node[b] (s) at (7.98,-2.65) {Velocid.};
+  \node[b] (g) at (10.2,-2.45) {Geometría};
+  \node[b] (r) at (10.2,-3.3) {Actuaciones};
+  \draw[arr] (p)--(a); \draw[arr] (a)--(w); \draw[arr] (w)--(m); \draw[arr] (m)--(s);
+  \draw[arr] (g)--(r);
+  \draw[arr] (8.95,-2.45) -- (g.west);
+  \node[b,minimum height=12mm] (c) at (13.65,-2.6) {Centrado\\\scriptsize\texttt{BalanceDiscipline}};
+  \draw[arr] (11.9,-2.6) -- (c);
+  \node[font=\footnotesize,anchor=west] at (0.2,-4.8) {Vuelven: combustible medio (objetivo) y \num{\ValRows} filas $g\le0$. Con ellas SLSQP propone el siguiente $x$.};
+\end{tikzpicture}
+\caption{La P3 en ejecución: cajas dentro de cajas. El optimizador no sabe que dentro hay siete aviones con lazos.}\label{fig:capas}
+\end{figure}
+
+\subsection{Las tres preguntas en código}\label{sec:preguntas-codigo}
+Ninguna tiene un modelo propio. Cada una configura el mismo avión y hace algo distinto con él:
+\begin{itemize}
+  \item \textbf{P1}, sin optimizar. \cod{predict\_neo} (\LocPredict) monta el neo con los factores del ceo y compara alcances. \cod{decompose\_gain} (\LocGain) resuelve las ocho combinaciones de los tres cambios del motor (con y sin cada uno) y reparte la mejora con Shapley.
+  \item \textbf{P2}, dos variables. \cod{mix\_problem} (\LocMixProblem) deja libres BPR y empuje, con el resto fijo.
+  \item \textbf{P3}, ocho variables. Alrededor de \cod{question3\_problem} hay tres módulos que lo repiten cambiando algo: \cod{solve\_case} (\LocMargin) perturba el modelo, \cod{split\_gain} (\LocSplit) fija grupos de variables y \cod{pareto\_front} (\LocFront) mueve el límite de tiempo. \cod{nsga2\_front} (\LocNsga) busca el mismo frente sin gradientes.
+  \item \textbf{A321.} \cod{cross\_check} (\LocCrossCheck) cambia los datos y no toca el modelo.
+\end{itemize}
+
+\subsection{Calibración, estudios, comprobación y tests}\label{sec:resto}
+\begin{itemize}
+  \item \textbf{Calibración.} \cod{calibrate} (\LocCalibrate) ajusta los factores del ceo uno a uno y \cod{load\_knobs} (\LocLoadKnobs) los lee de \cod{config/calibration/}. Están congelados: ejecutarla solo compara, y para escribir hay que pedirlo con \cod{-{}-write}.
+  \item \textbf{Estudios.} Cada \cod{run.py} lee su configuración, llama a la librería, dibuja y guarda. No contiene física. Cada JSON lleva el \emph{commit} (la versión exacta del código) y una huella de los datos (\LocProvenance).
+  \item \textbf{OpenMDAO.} \cod{omdao/} envuelve cualquier \cod{Problem} para resolverlo con otro programa, sin tocar las disciplinas.
+  \item \textbf{Tests.} Cerca de mil comprobaciones automáticas. Unas comparan cada fórmula con un valor publicado o hecho a mano; otras repiten estudios enteros y exigen el mismo resultado que el guardado. GitHub las ejecuta en cada cambio (\emph{integración continua}, CI).
+\end{itemize}
+
+%======================================================================
+\section{Un caso real, paso a paso}\label{sec:caso}
+
+La P3 desde el A320neo, es decir, lo que hace \cod{studies/q3\_remodelled/run.py} con un solo punto de partida:
+
+\begin{enumerate}
+  \item \textbf{Leer.} \cod{load\_knobs} da los factores calibrados. Las cinco distancias, con su peso, salen de \cod{load\_mission\_mix} (\LocMix).
+  \item \textbf{Montar.} \cod{question3\_problem} crea los \num{\ValProblems} aviones. En cada uno, \num{\ValNames} variables con nombre, \num{\ValCouplings} de ellas acoplamientos.
+  \item \textbf{Cerrar un avión.} La misión de \num{\ValTracedRange}~NM con \num{\ValPayload}~kg de carga. Al principio no se conoce el $C_L$ y se supone 0,5. La \cref{tab:lazo} muestra cómo se corrige: \num{\ValIterations} iteraciones y \num{\ValCalls} llamadas a disciplinas, porque geometría y actuaciones solo se ejecutan una vez.
+  \item \textbf{Promediar.} Los cinco combustibles, por sus pesos, dan \num{\ValNeoFuel}~kg para el neo.
+  \item \textbf{Elegir el paso.} Doce pasos por ocho variables, más el punto inicial: \num{\ValStudyDesigns} diseños evaluados.
+  \item \textbf{Optimizar.} SLSQP necesita solo \num{\ValSearchDesigns} diseños más. En total son \num{\ValDesigns} diseños, \num{\ValAllCalls} llamadas a disciplinas y unos diez segundos.
+  \item \textbf{Comprobar.} Residuo KKT de \num{\ValKkt}, \num{\ValActive} límites activos y ninguno incumplido: \cod{converged = True}.
+  \item \textbf{Resultado.} \num{\ValBestFuel}~kg, con BPR \num{\ValBestBpr}. El estudio repite desde otros nueve puntos, exige que coincidan y guarda \cod{optimum.json}.
+\end{enumerate}
+
+\begin{table}[h]
+\centering\small
+\caption{Paso 3: el lazo de una misión del neo. El residuo es el mayor cambio relativo de todos los acoplamientos; se para por debajo de $10^{-8}$.}\label{tab:lazo}
+\input{generated/tab_loop.tex}
+\end{table}
+
+%======================================================================
+\section{Decisiones que importan}\label{sec:decisiones}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{0.34\linewidth}Y@{}}
+\toprule
+Decisión & Por qué \\
+\midrule
+Núcleo propio, en vez de usar OpenMDAO desde el principio & El objetivo era aprender cómo funciona. OpenMDAO quedó como juez independiente al final. \\\addlinespace[3pt]
+El núcleo no importa nada del avión & Se prueba con problemas de solución conocida (Sellar, un par lineal). Si falla el avión, el fallo no está en el optimizador. \\\addlinespace[3pt]
+Conexión por nombre y unidades exactas & Añadir una disciplina no obliga a tocar las demás, y mezclar kg con N se detecta al construir, no al ver un resultado raro. \\\addlinespace[3pt]
+Cada MDA empieza de cero & Arrancar del punto anterior sería más rápido, pero el resultado dependería del camino y ensuciaría las derivadas. \\\addlinespace[3pt]
+Las siete misiones dentro de una disciplina & El optimizador ve un problema pequeño y no hace falta otro algoritmo. A cambio, los lazos quedan ocultos para IDF. \\\addlinespace[3pt]
+Comprobar KKT aparte & SciPy puede decir «éxito» sin estar en un óptimo. De hecho, la versión usada devuelve resultados falsos si recibe los gradientes en cierto formato de memoria; el código lo evita. \\\addlinespace[3pt]
+Resultados guardados en el repositorio & Si un cambio altera una cifra, falla el test que repite ese estudio. \\\addlinespace[3pt]
+Sin paralelizar & Una optimización tarda segundos. La complejidad no compensaba. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%======================================================================
+\section{Si quieres cambiar algo}\label{sec:cambiar}
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}P{0.27\linewidth}Y@{}}
+\toprule
+Quieres\dots & Tocas\dots \\
+\midrule
+Corregir un dato & Su YAML en \cod{config/}, con la fuente. Después, los estudios que lo usan: la huella de los datos cambia. \\\addlinespace[3pt]
+Cambiar una fórmula & La función de su módulo y su test. Si afecta al ceo, hay que recalibrar. \\\addlinespace[3pt]
+Añadir un límite & Una entrada en el registro de \LocSpecs{} y su nombre en la lista de la pregunta. \\\addlinespace[3pt]
+Liberar o fijar una variable & El argumento \cod{free} de \cod{question3\_problem}. Así se calcula el reparto de Shapley (\LocSplit). \\\addlinespace[3pt]
+Congelar la salida de una disciplina & \cod{OverriddenOutputs} (\LocOverridden), que la envuelve y sustituye valores. Así se separa en la P1 el efecto del consumo, la góndola y el peso. \\\addlinespace[3pt]
+Añadir una disciplina & Una clase con entradas, salidas y \cod{compute}, y su línea en \cod{build\_aircraft}. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+%======================================================================
+\section{Qué revisar}\label{sec:revisar}
+Al recorrer el código han salido estos puntos. Ninguno cambia un resultado.
+\begin{enumerate}
+  \item \textbf{El segundo lazo solo existe en el dibujo.} Propulsión recibe el Mach de $V_2$, que sale de Velocidades, y por eso el programa las mete en el bloque que se repite. Pero ese Mach solo afecta al empuje a $V_2$, que usa Actuaciones, fuera del bloque. El único lazo real es $C_L\to L/D\to$ combustible $\to C_L$. Propulsión se repite en cada vuelta para dar lo mismo. Sacar ese empuje a su propia disciplina ahorraría tiempo; con diez segundos por optimización, no urge.
+  \item \textbf{El diagrama de flujo de \texttt{SPECIFICATIONS.md} (§3) está anticuado.} Dibuja un empuje requerido que va de Aerodinámica a Propulsión y un lazo MTOW--combustible que el código no tiene en las tres preguntas. También cita \cod{aero.py}, que hoy es una carpeta. El blueprint repite lo mismo.
+  \item \textbf{No todos los errores se tratan igual.} El optimizador recoge \cod{MDANotConverged} y termina con un informe. Si una disciplina rechaza un diseño con \cod{ValueError} (por ejemplo, una misión imposible), se detiene el programa. La exploración (\LocExplore) sí recoge los dos. No ha ocurrido: las 256 esquinas del espacio de la P3 y los \num{1000} puntos del DoE se calculan sin fallo. Sería lo primero en romperse al ampliar las cotas.
+  \item \textbf{Un contador engaña.} En la P3, \cod{n\_mda\_iterations} vale \num{\ValOuterIterations}: cuenta los lazos de fuera, y todos están dentro de \cod{MissionSet}.
+  \item \textbf{Un quiebro conocido.} A \num{11000}~m la temperatura de la atmósfera cambia de pendiente y no hay derivada. \cod{tropopause\_optimum} (\LocTropopause) resuelve cada lado por separado. Cualquier otro quiebro nuevo en el modelo necesitaría su propio tratamiento.
+\end{enumerate}
+
+%======================================================================
+\section{Preguntas que te pueden hacer}\label{sec:preguntas}
+\begin{description}[leftmargin=0pt,itemsep=3pt]
+  \item[¿Por qué no usaste OpenMDAO?] Para entender lo que hace por dentro. Después resolví los mismos problemas con él y el óptimo coincide.
+  \item[¿Cómo sabes que el optimizador funciona?] Acierta en problemas de solución conocida, comprueba KKT aparte, llega al mismo punto desde diez partidas y coincide con OpenMDAO, también con un algoritmo sin gradientes.
+  \item[¿Y cómo sabes que la física es correcta?] Eso no lo demuestra el código. Lo apoyan los datos reservados del ceo y el A321, que no se usaron para calibrar.
+  \item[¿Por qué diferencias finitas y no derivadas exactas?] El modelo es barato y tiene ocho variables: una derivada cuesta ocho evaluaciones. Con cientos de variables haría falta un método adjunto. El núcleo ya acepta derivadas analíticas de una disciplina, pero solo para cerrar los lazos con Newton o Broyden.
+  \item[¿Se puede reutilizar para otro avión?] El núcleo, tal cual. El modelo ya calcula el A321 cambiando datos. Para un avión distinto habría que revisar las fórmulas estadísticas y recalibrar.
+  \item[¿Qué pasa si alguien cambia un dato sin querer?] Los datos leídos no se pueden modificar, cada resultado guarda la huella de los suyos y los tests que repiten los estudios fallan.
+  \item[¿Cómo escala?] El coste crece con el número de variables por el de misiones. Lo primero sería evaluar las siete misiones en paralelo, porque son independientes.
+  \item[¿Lo escribiste tú?] No línea a línea. Las decisiones de diseño y qué fuentes valen son mías, discutidas en sesiones con IA. De ahí salieron especificaciones escritas, agentes de IA programaron a partir de ellas y cada cambio pasó por tests y por mi revisión.
+\end{description}
+
+\end{document}
