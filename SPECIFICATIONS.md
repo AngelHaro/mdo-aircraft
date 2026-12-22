@@ -464,7 +464,8 @@ A320 knobs, at the A320 wing area and at 128 m², and writes `cross_check.json` 
 Drag-divergence laws (`x_drag_law/`): `x_drag_law/run.py [--out DIR] [--only {fit,questions,all}]` calls
 `mdo.aircraft.drag_law`: it fits the laws of Torenbeek and Korn to the 29 aircraft of
 `config/drag_law/ciornei_2005.yaml`, solves questions 1 and 2 with each law and the frozen knobs, and writes
-`drag_law.json` (#145); results in `docs/knowledge/spec/2.11-question3.md`, *Drag-divergence law*.
+`drag_law.json` (#145). It also fits `torenbeek_1988`, the form that Ciornei evaluates (fit and trend only).
+`--only fit` and `--only questions` need an `--out` other than the results folder. Results in `docs/knowledge/spec/2.11-question3.md`, *Drag-divergence law*.
 
 Drawings (`x_geometry/`): `x_geometry/run.py [--out DIR]` draws the A320ceo, the A320neo and the `best` of
 `results/q3_remodelled/optimum.json` with `mdo.aircraft.planform` and writes `geometry.json`, `planform.png`,

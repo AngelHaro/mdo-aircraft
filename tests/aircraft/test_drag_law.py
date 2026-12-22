@@ -246,6 +246,15 @@ def test_bad_lists_raise(aircraft):
     for name in LISTS:
         with pytest.raises(ValueError, match="same length"):
             fit_law("korn", _changed(aircraft, **{name: getattr(aircraft, name)[:-1]}))
+    for name in LISTS[2:]:
+        bad = (math.nan, *getattr(aircraft, name)[1:])
+        with pytest.raises(ValueError, match=f"{name} of IAI 1124A Westwind must be finite"):
+            fit_law("korn", _changed(aircraft, **{name: bad}))
+    # kappa moves with M_DD, so a shift of -0.3 or +1.0 takes its minimum out of [0.75, 1.60].
+    for shift in (-0.3, 1.0):
+        shifted = tuple(mach + shift for mach in aircraft.mach_dd_nd)
+        with pytest.raises(ValueError, match="conventional: no best constant of korn"):
+            fit_law("korn", _changed(aircraft, mach_dd_nd=shifted))
     few = {name: getattr(aircraft, name)[:2] for name in LISTS}
     with pytest.raises(ValueError, match="too few"):
         fit_law("korn", SimpleNamespace(**few))

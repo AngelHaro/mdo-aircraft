@@ -56,6 +56,7 @@ CONSTANT_BOUNDS: tuple[float, float] = (0.75, 1.60)
 """Search interval of M* and kappa (step spec #145, *Interfaces*)."""
 
 _CONSTANT_XTOL = 1e-10  # golden-section bracket at which the fit stops
+_BOUND_MARGIN = 1e-6  # a constant this close to a bound is the bound, not a minimum
 _SWEEP_UNIT_RAD = math.radians(10.0)  # the slope of the error is per 10 deg
 _MDD_LOWER = 0.40  # lower end of the M_DD bracket, as in aero/drag.py
 _MDD_XTOL = 1e-12  # bracket width at which the M_DD bisection stops
@@ -186,7 +187,8 @@ def fit_law(law: Law, aircraft: Any) -> LawFit:
     Raises
     ------
     ValueError
-        Lists of different length, an unknown law, or too few aircraft for the standard error.
+        Lists of different length, an unknown law, a number that is not finite, too few aircraft
+        for the standard error, or a class whose best constant is outside ``CONSTANT_BOUNDS``.
     """
     mach_dd = _mach_function(law)
     names = (
@@ -200,6 +202,10 @@ def fit_law(law: Law, aircraft: Any) -> LawFit:
     lengths = {name: len(getattr(aircraft, name)) for name in names}
     if len(set(lengths.values())) != 1:
         raise ValueError(f"the lists must have the same length, got {lengths}")
+    for name in names[2:]:
+        for aircraft_name, value in zip(aircraft.aircraft, getattr(aircraft, name), strict=True):
+            if not math.isfinite(value):
+                raise ValueError(f"{name} of {aircraft_name} must be finite, got {value!r}")
     members: dict[str, list[int]] = {}
     for i, airfoil_class in enumerate(aircraft.airfoil_class):
         members.setdefault(airfoil_class, []).append(i)
@@ -230,6 +236,10 @@ def fit_law(law: Law, aircraft: Any) -> LawFit:
         )
         for name, indices in members.items()
     }
+    lower, upper = CONSTANT_BOUNDS
+    for name, constant in constants.items():
+        if not lower + _BOUND_MARGIN < constant < upper - _BOUND_MARGIN:
+            raise ValueError(f"{name}: no best constant of {law} inside {CONSTANT_BOUNDS}")
     errors = tuple(error(i, constants[name]) for i, name in enumerate(aircraft.airfoil_class))
     d, r = [0.0] * len(errors), [0.0] * len(errors)
     for indices in members.values():
