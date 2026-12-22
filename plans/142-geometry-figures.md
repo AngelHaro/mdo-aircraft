@@ -3,7 +3,7 @@
 Implementation: S10 · Issue: #142 · Branch: created by the queue
 Type: code
 Smoke: python studies/x_geometry/run.py --out {run}
-Status: queued
+Status: done
 
 ## Goal
 Question 3 moves the wing by centimetres, and nobody has seen it. This step draws the three aircraft to
