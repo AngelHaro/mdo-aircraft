@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from mdo.aircraft.question3 import NEAR_TROPOPAUSE_M, TROPOPAUSE_LABEL
+from mdo.aircraft.question3 import NEAR_TROPOPAUSE_M
 from mdo.common.atmosphere import H_TROPOPAUSE_M
 
 REPO_DIR = Path(__file__).resolve().parents[2]
@@ -233,35 +233,35 @@ def test_gate():
     """Gate of step spec #118 *Run*: every optimum but torenbeek's converged, KKT <= 1e-6."""
     cases = _tree(COMMITTED_DIR / "margin.json")["cases"]
     assert _gate_failures(cases) == []
-    # The only optimum within 1 m of the tropopause converges by an ordinary start: none needs the
-    # two-sided rule of D-AH-20261221-1500-1 (AH, #126).
+    # The two optima within 1 m of the tropopause converge. Not asserted by which route, an ordinary
+    # start or the two-sided rule of D-AH-20261221-1500-1: it depends on the platform (#129, #141).
     optima = {f"{name}/{label}": case[label] for name, case in cases.items() for label in PROBLEMS}
-    judged = [key for key, point in optima.items() if TROPOPAUSE_LABEL in point["active"]]
     near = [
         key
         for key, point in optima.items()
         if abs(point["design"]["altitude_cruise_m"] - H_TROPOPAUSE_M) <= NEAR_TROPOPAUSE_M
     ]
-    assert (judged, near) == ([], ["lhs_01/full"])
+    assert near == ["lhs_01/full", "lhs_17/fixed_thickness"]
+    assert all(optima[key]["converged"] for key in near)
 
 
 @pytest.mark.parametrize(
     ("name", "gain", "gain_fixed"),
     [
-        ("nominal", -0.01221, -0.00580),
+        ("nominal", -0.01221, -0.00545),
         ("kappa_plus", -0.01059, -0.00474),
-        ("kappa_minus", -0.01871, -0.01037),
-        ("wing_weight_low", -0.01344, -0.00656),
-        ("wing_weight_high", -0.01106, -0.00509),
-        ("climb_thrust_low", -0.01290, -0.00660),
-        ("climb_thrust_high", -0.01766, -0.01091),
+        ("kappa_minus", -0.01830, -0.00932),
+        ("wing_weight_low", -0.01342, -0.00609),
+        ("wing_weight_high", -0.01106, -0.00483),
+        ("climb_thrust_low", -0.01290, -0.00652),
+        ("climb_thrust_high", -0.01744, -0.00999),
         ("corner_hi_hi_lo", -0.00966, -0.00392),
-        ("corner_lo_lo_hi", -0.02315, -0.01364),
-        ("lhs_01", -0.01634, -0.00992),
+        ("corner_lo_lo_hi", -0.02200, -0.01148),
+        ("lhs_01", -0.01634, -0.00943),
     ],
 )
 def test_prototype_values(name, gain, gain_fixed):
-    """The design-session prototype of #126 (flap moment by Scholz), +/- 0.01 points of gain."""
+    """The design-session prototype of #141 (tail arm 17.56 m), +/- 0.01 points of gain."""
     case = _tree(COMMITTED_DIR / "margin.json")["cases"][name]
     assert case["gain"] == pytest.approx(gain, abs=1e-4)
     assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=1e-4)
