@@ -1,5 +1,6 @@
 """Export to OpenVSP (step spec #143). The tests that build need the program (``OPENVSP_DIR``)."""
 
+import itertools
 import os
 import subprocess
 import sys
@@ -8,6 +9,7 @@ import numpy
 import pytest
 from test_model3d import DRAWING, GEOMETRY, _parts
 
+from mdo.aircraft.model3d import PARTS, Body, magnified
 from mdo.aircraft.openvsp_export import OpenVSPError, build_model, load_openvsp
 
 needs_openvsp = pytest.mark.skipif(
@@ -98,3 +100,101 @@ def test_step_in_metres(wings):
     assert not _declares_metres(text.replace("SI_UNIT($,", "SI_UNIT(.UNSET.,"))
     assert not _declares_metres(text + ".UNSET.")
     assert not _declares_metres(text.replace("SI_UNIT($,.METRE.)", ""))
+
+
+# Validation of the spec: x min, x max, y min, y max, z min, z max of the main surface, m.
+COMMON = {
+    "fuselage": (0.0, 37.57, -1.975, 1.975, -2.07, 2.07),
+    "horizontal_tail": (31.50694, 36.71, 0.0, 6.23094, 0.43805, 1.44274),
+    "fin": (29.512, 36.685, -0.31724, 0.31724, 1.67, 7.94),
+}
+A320 = COMMON | {
+    "wing": WINGS["neo"][0],
+    "sharklet": (20.57104, 23.45004, 16.955, 17.92083, 0.44120, 2.96436),
+}
+BOXES = {
+    "ceo": A320 | {"nacelle": (11.19, 14.61, 4.700, 6.800, -3.285, -1.185)},
+    "neo": A320 | {"nacelle": (11.14, 14.701, 4.48175, 7.01825, -3.36825, -0.83175)},
+    "remodelled": COMMON
+    | {
+        "wing": WINGS["remodelled"][0],
+        "sharklet": (20.80987, 23.68887, 17.055, 18.02083, 0.45691, 2.97310),
+        "nacelle": (11.14, 14.675, 4.49112, 7.00888, -3.35888, -0.84112),
+    },
+    "magnified_5": COMMON | {"wing": (12.18723, 23.31420, 0.0, 17.45923, -1.05445, 0.62299)},
+}
+SPANS_M = {"ceo": 33.91, "neo": 33.91, "remodelled": 34.11, "magnified_5": 34.91}
+
+
+@needs_openvsp
+@pytest.mark.parametrize("name", BOXES)
+def test_aircraft_in_openvsp(name, tmp_path):
+    """Check every box of the Validation, and eight different meshes inside their boxes."""
+    aircraft = (
+        magnified(GEOMETRY["neo"], GEOMETRY["remodelled"], 5.0)
+        if name == "magnified_5"
+        else GEOMETRY[name]
+    )
+    parts = _parts(aircraft)
+    model = build_model(load_openvsp(), parts, DRAWING.airfoil, tmp_path, name)
+    assert tuple(model.boxes_m) == tuple(model.meshes) == PARTS
+    for part, box_m in BOXES[name].items():
+        assert model.boxes_m[part] == pytest.approx(box_m, abs=BOX_TOL_M), part
+    assert model.wing_span_m == pytest.approx(SPANS_M[name], abs=1e-4)
+
+    for part, mesh in model.meshes.items():
+        box_m = numpy.reshape(model.boxes_m[part], (3, 2))
+        points = mesh.reshape(-1, 3).copy()
+        if parts[part].mirrored:
+            assert points[:, 1].min() < 0.0 < points[:, 1].max(), part  # both sides
+            points[:, 1] = numpy.abs(points[:, 1])
+        # Inside the box but for round-off; it fills the box but for the facets, that cut a curved
+        # surface short (0.6 mm at most, at the fin).
+        low, high = points.min(axis=0), points.max(axis=0)
+        assert (low > box_m[:, 0] - 1e-6).all() and (high < box_m[:, 1] + 1e-6).all(), part
+        assert low == pytest.approx(box_m[:, 0], abs=1e-3), part
+        assert high == pytest.approx(box_m[:, 1], abs=1e-3), part
+    for one, other in itertools.combinations(PARTS, 2):
+        assert not numpy.array_equal(model.meshes[one], model.meshes[other]), (one, other)
+
+
+class _Altered:
+    """The API with some functions replaced."""
+
+    def __init__(self, vsp, **functions):
+        self._vsp = vsp
+        vars(self).update(functions)
+
+    def __getattr__(self, name):
+        return getattr(self._vsp, name)
+
+
+@needs_openvsp
+def test_api_error_raises(tmp_path):
+    """The API never raises: a missing section file must, and the next build must not."""
+    vsp, parts = load_openvsp(), {"wing": _parts(GEOMETRY["neo"])["wing"]}
+    altered = _Altered(
+        vsp, ReadFileAirfoil=lambda xsec, path: vsp.ReadFileAirfoil(xsec, path + "x")
+    )
+    with pytest.raises(OpenVSPError, match="neo, wing"):
+        build_model(altered, parts, DRAWING.airfoil, tmp_path, "neo")
+    build_model(vsp, parts, DRAWING.airfoil, tmp_path, "neo")
+
+
+@needs_openvsp
+def test_moved_section_raises(tmp_path):
+    """OpenVSP clips a section placed beyond the end of the body, without an error of its own."""
+    vsp, wing = load_openvsp(), _parts(GEOMETRY["neo"])["wing"]
+
+    def build(name, stations_m):
+        body = Body(tuple((x, 0.0, 1.0, 1.0) for x in stations_m), (0.0, 0.0, 0.0))
+        return build_model(vsp, {"wing": wing, "body": body}, DRAWING.airfoil, tmp_path, name)
+
+    assert build("good", (0.0, 1.0, 2.0, 3.0, 4.0)).boxes_m["body"][1] == pytest.approx(4.0)
+    with pytest.raises(OpenVSPError, match="section 2 has XLocPercent at 4.0"):
+        build("beyond", (0.0, 1.0, 5.0, 3.0, 4.0))
+
+
+def test_wing_is_required(tmp_path):
+    with pytest.raises(ValueError, match="no wing"):
+        build_model(None, {}, DRAWING.airfoil, tmp_path, "empty")

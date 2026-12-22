@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy
 
-from mdo.aircraft.model3d import Part, Surface, section_points
+from mdo.aircraft.model3d import Body, Part, Surface, section_points
 
 OPENVSP_VARIABLE = "OPENVSP_DIR"
 # Read by the package ``openvsp`` when it is imported: no window, no second process.
@@ -31,6 +31,9 @@ _API_CONFIG = {
 }
 _POINTS_AROUND = 65  # Tess_W
 _POINTS_PER_PANEL = 12  # SectTess_U of a surface
+_POINTS_PER_SEGMENT = 4  # SectTess_U of a body
+_DEFAULT_BODY_SECTIONS = 5  # of a new FUSELAGE
+_STATION_TOLERANCE_M = 1e-6
 _FIRST_USER_SET = 5  # the sets before it belong to OpenVSP
 # OpenVSP writes a prefix that is not in the STEP schema; "$" is the empty value (metre).
 _STEP_UNIT_WRITTEN = "SI_UNIT(.UNSET.,.METRE.)"
@@ -175,6 +178,54 @@ def _add_surface(
     return geom
 
 
+def _add_body(vsp: ModuleType, body: Body, name: str) -> str:
+    """Add a body of elliptic sections and return its id."""
+    geom = vsp.AddGeom("FUSELAGE", "")
+    first_x_m = body.sections[0][0]
+    length_m = body.sections[-1][0] - first_x_m
+    vsp.SetParmVal(geom, "Length", "Design", length_m)
+    vsp.SetParmVal(geom, "OrderPolicy", "Design", vsp.FUSE_FREE)
+    for _ in range(len(body.sections) - _DEFAULT_BODY_SECTIONS):
+        vsp.InsertXSec(geom, 2, vsp.XS_ELLIPSE)
+    vsp.Update()
+    sections = vsp.GetXSecSurf(geom, 0)
+    if vsp.GetNumXSec(sections) != len(body.sections):
+        raise OpenVSPError(
+            f"{name}: {vsp.GetNumXSec(sections)} sections instead of {len(body.sections)}"
+        )
+    for i, (_, _, width_m, _) in enumerate(body.sections):
+        vsp.ChangeXSecShape(sections, i, vsp.XS_ELLIPSE if width_m > 0.0 else vsp.XS_POINT)
+    vsp.Update()  # the parameters of the new shapes do not exist before it
+    for i, (x_m, z_m, width_m, height_m) in enumerate(body.sections):
+        section = vsp.GetXSec(sections, i)
+        vsp.ResetXSecSkinParms(section)
+        if width_m > 0.0:
+            vsp.SetXSecWidthHeight(section, width_m, height_m)
+        for parameter, value in (
+            ("XLocPercent", (x_m - first_x_m) / length_m),
+            ("ZLocPercent", z_m / length_m),
+            ("SectTess_U", _POINTS_PER_SEGMENT),
+        ):
+            vsp.SetParmVal(vsp.GetXSecParm(section, parameter), value)
+    _place(vsp, geom, body)
+    _check_stations(vsp, sections, body, name)
+    return geom
+
+
+def _check_stations(vsp: ModuleType, sections: str, body: Body, name: str) -> None:
+    """Refuse a body with a section that OpenVSP moved: it clips one beyond the end, silently."""
+    first_x_m = body.sections[0][0]
+    length_m = body.sections[-1][0] - first_x_m
+    for i, (x_m, z_m, _, _) in enumerate(body.sections):
+        section = vsp.GetXSec(sections, i)
+        for parameter, wanted_m in (("XLocPercent", x_m - first_x_m), ("ZLocPercent", z_m)):
+            built_m = length_m * vsp.GetParmVal(vsp.GetXSecParm(section, parameter))
+            if abs(built_m - wanted_m) > _STATION_TOLERANCE_M:
+                raise OpenVSPError(
+                    f"{name}: section {i} has {parameter} at {built_m:.6f} m, not {wanted_m:.6f} m"
+                )
+
+
 def _box_m(vsp: ModuleType, geom: str) -> tuple[float, ...]:
     """Box of the main surface: x min, x max, y min, y max, z min, z max."""
     low, high = vsp.GetGeomBBoxMin(geom, 0, True), vsp.GetGeomBBoxMax(geom, 0, True)
@@ -258,7 +309,8 @@ def build_model(
     ValueError
         ``parts`` without ``wing``.
     OpenVSPError
-        Any error in the API's queue, or a file that OpenVSP did not write as expected.
+        Any error in the API's queue, a body section off its station by over 1e-6 m, or a file that
+        OpenVSP did not write as expected.
     """
     if "wing" not in parts:
         raise ValueError(f"the parts of {name} have no wing")
@@ -267,7 +319,10 @@ def build_model(
     vsp.ClearVSPModel()
     geoms = {}
     for key, part in parts.items():
-        geoms[key] = _add_surface(vsp, part, airfoil, section_dir, f"{name}_{key}")
+        if isinstance(part, Body):
+            geoms[key] = _add_body(vsp, part, f"{name}, {key}")
+        else:
+            geoms[key] = _add_surface(vsp, part, airfoil, section_dir, f"{name}_{key}")
         vsp.SetGeomName(geoms[key], key)
         _raise_errors(vsp, f"{name}, {key}")
     boxes_m = {key: _box_m(vsp, geom) for key, geom in geoms.items()}
