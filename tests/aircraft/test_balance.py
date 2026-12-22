@@ -91,15 +91,44 @@ def test_lift_slopes(ref):
     assert balance.lift_slope_polhamus(9.4, 0.4, 0.0) < balance.lift_slope_polhamus(9.4, 0.0, 0.0)
 
 
+def test_tail_arm(ref):
+    """Tail arm from the tip trailing edge of the Airbus drawing (spec #141, *Interfaces*)."""
+    station = balance.tail_quarter_chord_station_m
+    assert ref.tail.arm_m == pytest.approx(17.562915, abs=1e-6)
+    # Trapezoid by hand: S 30, b 10, taper 0.5 -> c_r 4, c_t 2, y_mac 10/6 x 2/1.5 = 20/9 m;
+    # tan(L) = 0.9 -> 40 - 1.5 - 0.9 (5 - 20/9) = 36 m.
+    assert station(40.0, 30.0, 10.0, 0.5, math.atan(0.9)) == pytest.approx(36.0, rel=1e-12)
+    # Rectangular unswept tail, chord 31/12.45: x_TE - 0.75 c.
+    rectangular = station(36.71, 31.0, 12.45, 1.0, 0.0)
+    assert rectangular == pytest.approx(36.71 - 0.75 * 31.0 / 12.45, rel=1e-12)
+    # Two points of the leading edge read on the same drawing and not used in the arm (y, x from
+    # the nose): within 0.10 m, the reading error, of the trapezoid that has this arm.
+    mac_x_m = ref.tail.arm_m + 17.8015 + 4.1935 / 4.0 - 2.53  # quarter chord of the MAC, from nose
+    root_m = 2.0 * 31.0 / (12.45 * 1.256)
+    mac_y_m = 12.45 / 6.0 * 1.512 / 1.256
+    for y_m, read_m in ((4.41, 34.41), (1.56, 32.66)):
+        chord_m = root_m * (1.0 - (1.0 - 0.256) * y_m / 6.225)
+        leading_m = mac_x_m + math.tan(math.radians(29.0)) * (y_m - mac_y_m) - 0.25 * chord_m
+        assert leading_m == pytest.approx(read_m, abs=0.105)  # 0.10 with the readings to 0.01
+    good = (36.71, 31.0, 12.45, 0.256, 0.5)
+    names = ("tip_trailing_edge_m", "area_m2", "span_m", "taper", "sweep_c4_rad")
+    for i, name in enumerate(names):
+        for bad in (math.nan, math.inf) if name == "sweep_c4_rad" else (0.0, -1.0, math.nan):
+            with pytest.raises(ValueError, match=name):
+                station(*good[:i], bad, *good[i + 1 :])
+    with pytest.raises(ValueError, match="taper"):
+        station(36.71, 31.0, 12.45, 1.01, 0.5)
+
+
 def test_downwash(ref):
     """DATCOM de/da of the A320 wing; within 10 % of the elliptic 2a/(pi A)."""
     a320 = ref.neo_wing
-    for mach, expected in zip(balance.STABILITY_MACHS, (0.3430, 0.4496), strict=True):
+    for mach, expected in zip(balance.STABILITY_MACHS, (0.30928, 0.40544), strict=True):
         got = balance.downwash_gradient(a320, ref.tail.arm_m, ref.tail_height_m, mach)
         slope = balance.lift_slope_polhamus(a320.aspect_ratio, a320.sweep_c2_rad, mach)
         elliptic = 2.0 * slope / (math.pi * a320.aspect_ratio)
         print(f"\nM {mach}: de/da {got}, elliptic {elliptic}")
-        assert got == pytest.approx(expected, abs=1e-3)
+        assert got == pytest.approx(expected, abs=1e-4)
         assert got == pytest.approx(elliptic, rel=0.10)
     # A longer arm and a higher tail see less downwash.
     base = balance.downwash_gradient(a320, ref.tail.arm_m, 0.0, 0.2)
@@ -118,7 +147,7 @@ def test_neo_is_the_reference(ref):
 
 @pytest.mark.parametrize(
     ("area_m2", "aspect_ratio", "low", "cruise", "load"),
-    [(134.6, 8.644, -0.0550, -0.0459, 0.1621), (110.0, 10.5, 0.0799, 0.0677, -0.1584)],
+    [(134.6, 8.644, -0.07666, -0.06521, 0.16210), (110.0, 10.5, 0.11022, 0.09494, -0.15837)],
 )
 def test_area_trend(ref, area_m2, aspect_ratio, low, cruise, load):
     """Prototype values at the neo weights; the larger wing breaks all three rows."""
@@ -127,8 +156,8 @@ def test_area_trend(ref, area_m2, aspect_ratio, low, cruise, load):
     changes = _changes(ref, design, *_weights(ref))
     ratio = balance.tail_load_ratio(ref, design, *_weights(ref), ref.neo_cl_max_landing)
     print(f"\nS {area_m2}: changes {changes}, tail load {ratio - 1.0:+.4f}")
-    assert changes == pytest.approx([low, cruise], abs=1e-3)
-    assert ratio - 1.0 == pytest.approx(load, abs=1e-3)
+    assert changes == pytest.approx([low, cruise], abs=1e-4)
+    assert ratio - 1.0 == pytest.approx(load, abs=1e-4)
     # Negative control: the 134.6 m2 wing violates the two margin rows and the trim row.
     tolerance = balance.forward_tolerance(ref, ref.neo_cl_max_landing)
     broken = [change < -SM_TOL for change in changes] + [ratio > 1.0 + tolerance]
@@ -139,9 +168,16 @@ def test_hand_neutral_point(ref):
     """N0 = k (l_h - d)/(a_w + k) + d and the aft CG written out, 1e-9 relative."""
     a320, tail = ref.neo_wing, ref.tail
     wing_kg, prop_kg = 7000.0, 6500.0
+    # The arm written out, 17.562915 m: tip trailing edge - 0.75 c_t - tan(29 deg) (b/2 - y_mac),
+    # from the nose, less the quarter chord of the certified MAC.
+    tip_chord_m = 0.256 * 2.0 * 31.0 / (12.45 * 1.256)
+    to_tip_m = 12.45 / 2.0 - 12.45 / 6.0 * 1.512 / 1.256
+    tail_m = 36.71 - 0.75 * tip_chord_m - math.tan(math.radians(29.0)) * to_tip_m
+    tail_arm_m = tail_m + 2.53 - (17.8015 + 4.1935 / 4.0)
+    assert tail_arm_m == pytest.approx(17.562915, abs=1e-6)
     for mach in balance.STABILITY_MACHS:
         for shift_m in (0.0, 0.1):
-            arm_m = 13.53 - shift_m
+            arm_m = tail_arm_m - shift_m
             a_w = balance.lift_slope_polhamus(a320.aspect_ratio, a320.sweep_c2_rad, mach)
             a_h = balance.lift_slope_polhamus(tail.aspect_ratio, tail.sweep_c2_rad, mach)
             downwash = balance.downwash_gradient(a320, arm_m, 0.0, mach)
@@ -304,6 +340,10 @@ def _edited(tmp_path, old, new):
         ("flap_centre_of_pressure_nd: 0.44", "flap_centre_of_pressure_nd: 1.0", "centre_of"),
         ("  status: verified\n  airfoil", "  status: to_check\n  airfoil", "flap_moment"),
         ("tail_height_m: 0.0", "tail_height_m: .nan", "tail_height_m"),
+        ("  tip_trailing_edge_to_nose_m: 36.71\n", "", "missing key"),
+        ("to_nose_m: 36.71", "to_nose_m: 0.0", "tip_trailing_edge_to_nose_m"),
+        ("to_nose_m: 36.71", "to_nose_m: -36.71", "tip_trailing_edge_to_nose_m"),
+        ("  status: verified\n  tip", "  status: to_check\n  tip", "tail_position"),
     ],
 )
 def test_bad_data_raises(tmp_path, neo_values, old, new, match):
@@ -395,12 +435,12 @@ def test_rows_in_question3(knobs, mix, settings, ref):
 
 
 def test_wing_shift_range(ref):
-    """At the neo -28 to +26 mm (prototype, +- 2 mm); the ends are the limits of the rows."""
+    """At the neo -29.4 to +26.0 mm (prototype, +- 2 mm); the ends are the limits of the rows."""
     a320 = ref.neo_wing
     args = (ref, a320, *_weights(ref), ref.neo_cl_max_landing)
     forward_m, aft_m = balance.wing_shift_range_m(*args)
     print(f"\nrange at the neo: {forward_m * 1e3:.1f} to {aft_m * 1e3:.1f} mm")
-    assert forward_m == pytest.approx(-0.028, abs=0.002)
+    assert forward_m == pytest.approx(-0.0294, abs=0.002)
     assert aft_m == pytest.approx(0.026, abs=0.002)
     assert balance._rows_met(*args, forward_m) and balance._rows_met(*args, aft_m)
     assert not balance._rows_met(*args, forward_m - 2e-4)
@@ -500,7 +540,7 @@ def test_optimum_with_balance(knobs, mix, settings, ref):
     assert best.weighted_trip_fuel_kg == pytest.approx(plain.weighted_trip_fuel_kg, rel=2e-4)
     assert best.kkt_residual <= 1e-6
     assert all(abs(amount) <= 1e-6 * max(1.0, abs(amount)) for amount in violated.values())
-    assert outputs["static_margin_change_low"] == pytest.approx(-0.0037, abs=0.0025)
+    assert outputs["static_margin_change_low"] == pytest.approx(-0.0049, abs=0.0025)
     assert shifts_m[0] <= 0.0 <= shifts_m[1]
     # The balance rows are inactive: the same optimum as without them.
     assert not any(label.split(":")[0] in balance.BALANCE_OUTPUTS for label in best.active)
@@ -551,7 +591,11 @@ def _variant_config(tmp_path, edits):
     ids=["aft-36.1", "aft-43", "arm-2", "arm-4", "xcp-0.40", "xcp-0.50"],
 )
 def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, plain, edits):
-    """The optimum does not move with the aft limit, the engine arm or the flap x_cp (#117)."""
+    """The optimum does not move with the aft limit, the engine arm or the flap x_cp (#117).
+
+    With the engine arm at -4 m the static margin at Mach 0.2 reaches its limit and the fuel moves
+    6e-7 relative (spec #141).
+    """
     reference = _variant_config(tmp_path, edits)
     variant = question3.best_q3(
         question3.optimise_q3(knobs, mix, settings, reference_dir=reference)
@@ -572,13 +616,15 @@ def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, pla
         ).engine_arm_m
         assert arm_m in (pytest.approx(-2.0, abs=1e-9), pytest.approx(-4.0, abs=1e-9))
     assert variant.converged and variant.kkt_residual <= 1e-6
-    assert not any(label.split(":")[0] in balance.BALANCE_OUTPUTS for label in variant.active)
+    active = [row for row in variant.active if row.split(":")[0] in balance.BALANCE_OUTPUTS]
+    at_limit = ("inlet_to_nose_m: 11.14", "inlet_to_nose_m: 9.977875") in edits  # arm -4 m
+    assert active == (["static_margin_change_low:lower"] if at_limit else [])
     assert variant.weighted_trip_fuel_kg == pytest.approx(plain.weighted_trip_fuel_kg, rel=2e-4)
 
 
 @pytest.mark.slow
 def test_chord_extension_does_not_matter(monkeypatch, knobs, mix, settings):
-    """Nominal gain with t/c fixed -0.580 +/- 0.002 % for c'/c 1.0 and 1.244597 (spec #126).
+    """Nominal gain with t/c fixed -0.5445 +/- 0.002 % for c'/c 1.0 and 1.244597 (#126, #141).
 
     Every wing, the neo's included, scales by the same section moment, so the trim row moves
     little with c'/c, which Airbus does not publish.
@@ -604,7 +650,7 @@ def test_chord_extension_does_not_matter(monkeypatch, knobs, mix, settings):
         gains[chord] = fixed.weighted_trip_fuel_kg / engine.weighted_trip_fuel_kg - 1.0
         print(f"\nc'/c {chord}: section {section}, gain with t/c fixed {gains[chord]!r}")
     for gain in gains.values():
-        assert gain == pytest.approx(-0.00580, abs=0.00002)
+        assert gain == pytest.approx(-0.005445, abs=0.00002)
 
 
 def _wing_cg_from_spars(design, front, rear):
@@ -637,10 +683,11 @@ def test_wing_cg_from_spars(ref):
 
 @pytest.mark.slow
 def test_wing_cg_does_not_move_the_optimum(tmp_path, knobs, mix, settings):
-    """The full optimum with the wing CG at 25 or 50 % MAC is the one at 40 % (#129).
+    """The full optimum with the wing CG at 25 or 50 % MAC burns the fuel of 40 % (#129, #141).
 
-    1e-6 relative: the KKT limit of the driver. The margin change is the control that the value
-    reaches the model: it moves by more than 2e-4.
+    At 25 %, 1e-6 relative: the KKT limit of the driver; the margin change is the control that the
+    value reaches the model: it moves by more than 2e-4. At 50 % the static margin at Mach 0.2
+    reaches its limit, which is the control there, and the fuel moves 1.2e-6 relative: 1e-5.
     """
     best = {}
     for wing_cg in ("0.25", "0.40", "0.50"):
@@ -658,10 +705,13 @@ def test_wing_cg_does_not_move_the_optimum(tmp_path, knobs, mix, settings):
         )
         assert best[wing_cg].converged
     nominal = best["0.40"]
-    for wing_cg in ("0.25", "0.50"):
-        point = best[wing_cg]
-        assert point.weighted_trip_fuel_kg == pytest.approx(nominal.weighted_trip_fuel_kg, rel=1e-6)
-        change = (
-            point.outputs["static_margin_change_low"] - nominal.outputs["static_margin_change_low"]
-        )
-        assert abs(change) > 2e-4
+    for wing_cg, point in best.items():
+        margin_change = point.outputs["static_margin_change_low"]
+        print(f"\n{wing_cg}: {point.weighted_trip_fuel_kg!r} kg, {margin_change!r}, {point.active}")
+    nominal_kg = nominal.weighted_trip_fuel_kg
+    ahead, behind = best["0.25"], best["0.50"]
+    assert ahead.weighted_trip_fuel_kg == pytest.approx(nominal_kg, rel=1e-6)
+    change = ahead.outputs["static_margin_change_low"] - nominal.outputs["static_margin_change_low"]
+    assert abs(change) > 2e-4
+    assert behind.weighted_trip_fuel_kg == pytest.approx(nominal_kg, rel=1e-5)
+    assert "static_margin_change_low:lower" in behind.active

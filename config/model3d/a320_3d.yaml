@@ -1,0 +1,84 @@
+# Shapes of the 3D model that the drawing data (a320_drawing.yaml) and the balance do not hold.
+# No model reads this file. x from the nose, z from the fuselage centre line, positive up.
+
+wing_position:
+  source:
+    document: "Airbus A320 AC, rev. May 01/23"
+    read_on: 2026-12-22
+    locator: "FIGURE-2-2-0-991-009-A01 sheet 1 (neo, p. 45 of the PDF), measured on the front view, +-0.1 m, +-0.3 deg"
+    url: https://www.airbus.com/sites/default/files/2023-05/Airbus-techdata-AC-A320_0523.pdf
+  status: estimate
+  side_z_m: -0.78                # wing at the side of the fuselage
+  dihedral_deg: 5.0              # no official value found
+  ground_z_m: -3.865
+
+sharklet:                        # schematic; height and lateral reach are printed, the bend is not
+  source:
+    document: "Airbus A320 AC, rev. May 01/23"
+    read_on: 2026-12-22
+    locator: "FIGURE-2-2-0-991-009-A01 sheets 1 and 2: 2.43 m high, 35.80 m span, trailing edge at 23.45 m; top chord measured"
+  status: estimate
+  # Offsets from the leading edge of the wing tip; the first bend chord is a share of the tip chord.
+  bend_y_m: 0.55
+  bend_x_m: 0.55
+  bend_z_m: 0.25
+  bend_chord_ratio_nd: 0.80
+  top_y_m: 0.945
+  top_x_m: 2.409
+  top_z_m: 2.43
+  top_chord_m: 0.47
+  bend_thickness_nd: 0.10
+  top_thickness_nd: 0.09
+
+fuselage:
+  source:
+    document: "Airbus A320 AC, rev. May 01/23"
+    read_on: 2026-12-22
+    locator: "FIGURE-2-2-0-991-009-A01 sheets 1 and 2, measured on the drawing, +-0.1 m; 4.14 m high, 3.95 m wide and 37.57 m long are printed"
+  status: estimate
+  upper_x_m: [0.0, 0.37, 1.42, 2.35, 3.87, 5.85, 29.97, 34.87, 37.57]
+  upper_z_m: [-0.72, -0.12, 0.42, 1.28, 1.86, 2.07, 2.07, 1.82, 1.45]
+  lower_x_m: [0.0, 0.61, 1.77, 3.87, 5.85, 23.0, 26.48, 29.04, 31.84, 35.1, 37.57]
+  lower_z_m: [-0.72, -1.45, -1.89, -2.07, -2.07, -2.07, -1.86, -1.33, -0.75, 0.16, 0.86]
+  half_x_m: [0.0, 0.86, 1.90, 3.30, 4.70, 5.60, 28.0, 29.40, 32.05, 35.60, 37.10, 37.57]
+  half_width_m: [0.0, 0.72, 1.31, 1.75, 1.93, 1.975, 1.975, 1.75, 1.33, 0.82, 0.45, 0.30]
+  section_x_m: [0.0, 0.06, 0.2, 0.45, 0.86, 1.42, 1.9, 2.35, 3.0, 3.87, 4.7, 5.85, 14.0, 23.0, 25.0, 26.5,
+    28.0, 29.4, 30.7, 32.05, 33.5, 35.1, 36.4, 37.57]
+
+tails:
+  source:
+    document: "Airbus A320 AC, rev. May 01/23"
+    read_on: 2026-12-22
+    locator: "FIGURE-2-2-0-991-009-A01 sheet 1, measured, +-0.1 m, +-1 deg; fin 5.87 m high above the fuselage is printed"
+  status: estimate
+  horizontal_z_m: 0.63
+  horizontal_dihedral_deg: 7.0
+  horizontal_thickness_nd: 0.096 # 0.81 of the wing's mean t/c (Scholz, tail sizing)
+  fin_thickness_nd: 0.109        # 0.92 of the wing's mean t/c (Scholz, tail sizing)
+  # Fin trapezoid at the top of the fuselage (z 2.07 m) and at its tip.
+  fin_base_z_m: 2.07
+  fin_height_m: 5.87
+  fin_base_leading_edge_m: 29.857
+  fin_base_chord_m: 5.558
+  fin_tip_leading_edge_m: 34.917
+  fin_tip_chord_m: 1.768
+  fin_sunk_m: 0.40               # length of the fin inside the fuselage, along the same lines
+
+engine_shape:                    # schematic: fractions of the nacelle length and width
+  source:
+    document: "Shape drawn by the author; no source"
+    read_on: 2026-12-22
+  status: estimate
+  nacelle_x_nd: [0.0, 0.03, 0.12, 0.35, 0.55, 0.8, 1.0]
+  nacelle_width_nd: [0.84, 0.91, 0.97, 1.0, 0.99, 0.88, 0.72]
+  core_x_nd: [0.0, 0.3, 0.6, 0.8, 1.0]
+  core_width_nd: [0.46, 0.42, 0.35, 0.28, 0.18]
+  core_length_m: 1.2
+  core_start_nd: 0.98            # share of the nacelle length
+  pylon_start_m: 1.3             # behind the inlet
+  pylon_low_chord_m: 3.6
+  pylon_top_chord_m: 2.6
+  pylon_low_width_nd: 0.42       # share of the nacelle width, above the engine axis
+  pylon_top_behind_edge_m: 0.3   # behind the leading edge of the wing
+  pylon_low_thickness_nd: 0.09
+  pylon_top_thickness_nd: 0.10

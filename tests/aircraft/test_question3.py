@@ -79,6 +79,17 @@ def test_neo_reproduces_question2(knobs, mix, neo_design):
     assert fuel_kg == pytest.approx(q2.trip_fuel_kg, rel=1e-9)
 
 
+def test_neo_values_public(knobs, mix):
+    """The neo of question 3 is public: fan and clearance of step spec #142, limits."""
+    settings = question3.default_settings(knobs, REFERENCE_DIR)
+    values = question3.neo_values(knobs, mix, settings, REFERENCE_DIR)
+    assert float(values["fan_diameter_m"]) == pytest.approx(1.932794, abs=1e-5)
+    assert float(values["nacelle_clearance_m"]) == pytest.approx(0.496763, abs=1e-5)
+    limits = question3.neo_limits(knobs, mix, settings, REFERENCE_DIR)
+    for name in ("takeoff_field_length_m", "block_time_s", "weighted_trip_fuel_kg"):
+        assert float(values[name]) == getattr(limits, name)  # same computation
+
+
 def test_anchored_weights_at_neo(knobs, mix, neo_design):
     """At the A320 wing with the LEAP the anchored weights are the neo certificate."""
     certificate = load(REFERENCE_DIR / "a320neo.yaml").weights_max

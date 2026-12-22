@@ -34,9 +34,15 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 |---|---|
 | Question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`) | `PY studies/q1_validation/run.py` (#32) |
 | A321ceo/neo cross-check with the A320 calibration (a few seconds) | `PY studies/x_a321/run.py` (#46) |
+| Drawings of the A320ceo, A320neo and remodelled A320 (a few seconds) | `PY studies/x_geometry/run.py` (#142) |
+| 3D model of the three aircraft: STEP files for CATIA and two figures (needs OpenVSP 3.57.1, under 1 min) | `PY studies/x_openvsp/run.py` (#143) |
 | Check of our optima against OpenMDAO (needs the extra `[omdao]`, about 1 min) | `PY studies/x_openmdao/run.py` (#44) |
 | Re-run the ceo calibration and compare it with the committed file (exit 1 if a knob differs; writes nothing) | `PY -m mdo.aircraft.calibration` (#30, #129) |
 | Write the ceo calibration (frozen since G4: only on purpose) | `PY -m mdo.aircraft.calibration --write [--out PATH]` |
+
+The 3D model needs the folder of `vsp.exe` in the variable `OPENVSP_DIR` (or `--openvsp DIR`). To set it for good in
+PowerShell: `[Environment]::SetEnvironmentVariable("OPENVSP_DIR", "<folder>", "User")`, then open a new terminal. The
+STEP files are in `results/x_openvsp/raw/`. Without the variable, the tests that build in OpenVSP are skipped.
 
 ## Documents
 
@@ -44,7 +50,11 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 |---|---|---|
 | Regenerate primer values and figures | `PY docs/primer/scripts/make_artifacts.py` | numpy, matplotlib, PyYAML (#6) |
 | Build the primer | `latexmk -interaction=nonstopmode primer.tex` (in `docs/primer/`) | a TeX distribution with latexmk |
+| Regenerate the numbers and figures of the theory guide (a few seconds) | `PY docs/theory/scripts/make_artifacts.py` | the package installed |
+| Build the theory guide | `latexmk -interaction=nonstopmode theory.tex` (in `docs/theory/`) | a TeX distribution with latexmk |
 | Build the blueprint PDF | `python3 <daily plugin>/skills/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | pandoc and XeLaTeX |
+| Regenerate the numbers and code references of the code walkthrough (about 15 s) | `PY docs/walkthrough/scripts/make_artifacts.py` | the package installed |
+| Build the code walkthrough | `latexmk -interaction=nonstopmode walkthrough.tex` (in `docs/walkthrough/`) | a TeX distribution with latexmk |
 
 ## Definition of done
 
