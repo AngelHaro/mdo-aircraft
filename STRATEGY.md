@@ -131,7 +131,7 @@ Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`, `st
 |---|---|---|---|---|---|---|
 | #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | done |
 | #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
-| #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | in review (PR #144) |
+| #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | [outline.md](docs/report/outline.md) | done |
 | #137 | design | OpenVSP geometry of the A320 and the remodelled A320, before the report | none | G6 | — | done |
 | #142 | step | Geometry of the A320ceo, A320neo and remodelled A320: cranked wing, figures and page 2.4 | #141 | G6 | [plans/142-geometry-figures.md](plans/142-geometry-figures.md) | done |
 | #143 | step | OpenVSP model of the A320ceo, A320neo and remodelled A320: STEP files and 3D views | #142, #141 | G6 | [plans/143-openvsp-model.md](plans/143-openvsp-model.md) | done |
