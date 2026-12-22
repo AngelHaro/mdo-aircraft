@@ -130,9 +130,8 @@ def _n(x: float, decimals: int) -> str:
     return f"\\num{{{x:.{decimals}f}}}"
 
 
-def table_calibration() -> str:
+def table_calibration(ceo: Any) -> str:
     """Knobs of the ceo in the order of the calibration, with their datum and residual."""
-    ceo = read("config/calibration/ceo.yaml")
     knobs, residuals = ceo["knobs"], ceo["fit_residuals"]
 
     def worst(prefix: str) -> str:
@@ -191,9 +190,9 @@ def table_calibration() -> str:
     )
 
 
-def table_drag_laws() -> str:
+def table_drag_laws(study: Any) -> str:
     """Questions 1 and 2 with each drag-divergence law (study x_drag_law)."""
-    data = read("x_drag_law/drag_law.json")["questions"]
+    data = study["questions"]
 
     def worst(law: str, stage: str) -> str:
         errors = [v for k, v in data[law][stage]["chart_errors"].items() if "neo" in k]
@@ -215,9 +214,8 @@ def table_drag_laws() -> str:
     return _tabular("@{}lrr@{}", " & Torenbeek & Korn", rows)
 
 
-def table_designs() -> str:
+def table_designs(tree: Any) -> str:
     """Engine only, remodelled, and remodelled with the thickness fixed."""
-    tree = read("q3_remodelled/optimum.json")
     points = [tree[k] for k in ("engine_only", "best", "fixed_thickness")]
     reference = points[0]["weighted_trip_fuel_kg"]
     lines = [
@@ -243,9 +241,9 @@ def table_designs() -> str:
     return _tabular("@{}lrrr@{}", " & Engine only & Remodelled & Remodelled, $t/c$ fixed", rows)
 
 
-def table_openmdao() -> str:
+def table_openmdao(comparison: Any) -> str:
     """Relative differences of the optima, derivatives and multipliers."""
-    problems = read("x_openmdao/comparison.json")["problems"]
+    problems = comparison["problems"]
     names = {"sellar": "Sellar", "open_mission": "Single mission", "question3": "Question 3"}
     rows = []
     for key, label in names.items():
@@ -264,9 +262,9 @@ def table_openmdao() -> str:
     )
 
 
-def table_ranking() -> str:
+def table_ranking(exploration: Any) -> str:
     """Standardised coefficients of the two samples, in order of size."""
-    seeds = read("q3_remodelled/exploration.json")["seeds"]
+    seeds = exploration["seeds"]
     a, b = (seeds[s]["regression"]["coefficients"] for s in ("0", "1"))
     labels = {
         "thrust_toc_n": "Thrust at top of climb",
@@ -283,9 +281,9 @@ def table_ranking() -> str:
     return _tabular("@{}lrr@{}", "Variable & First sample & Second sample", rows)
 
 
-def table_margin_cases() -> str:
+def table_margin_cases(margin: Any) -> str:
     """Gain of every case of the margin check, two cases per row."""
-    cases = read("q3_margin/margin.json")["cases"]
+    cases = margin["cases"]
     cells = []
     for case in cases.values():
         s = case["settings"]
@@ -304,34 +302,48 @@ def table_margin_cases() -> str:
     )
 
 
-def table_provenance() -> str:
+def table_provenance(*studies: Any) -> str:
     """Commit and configuration hash of the main file of each study."""
-    files = [
-        "q1_validation/prediction_stage2.json",
-        "q1_mission_mix/decomposition_mix.json",
-        "q2_bpr/optimum.json",
-        "q2_mission_mix/optimum.json",
-        "q3_mdf_idf/comparison.json",
-        "q3_margin/margin.json",
-        "q3_remodelled/optimum.json",
-        "q3_pareto/front.json",
-        "x_openmdao/comparison.json",
-        "x_a321/cross_check.json",
-        "x_drag_law/drag_law.json",
-        "x_geometry/geometry.json",
-        "x_openvsp/models.json",
-    ]
     rows = []
-    for file in files:
+    for file, tree in zip(PROVENANCE, studies, strict=True):
         name = file.split("/")[0].replace("_", "\\_")
-        try:
-            tree = read(file)
-        except FileNotFoundError:
-            rows.append(f"\\texttt{{{name}}} & \\multicolumn{{2}}{{l}}{{\\pendingbox{{study}}}}")
-            continue
         code, data = tree["commit"][:7], tree["config_hash"][:7]
         rows.append(f"\\texttt{{{name}}} & \\texttt{{{code}}} & \\texttt{{{data}}}")
     return _tabular("@{}lll@{}", "Study & Code & Data", rows)
+
+
+PROVENANCE = (  # main file of each study
+    "q1_validation/prediction_stage2.json",
+    "q1_mission_mix/decomposition_mix.json",
+    "q2_bpr/optimum.json",
+    "q2_mission_mix/optimum.json",
+    "q3_mdf_idf/comparison.json",
+    "q3_margin/margin.json",
+    "q3_remodelled/optimum.json",
+    "q3_pareto/front.json",
+    "x_openmdao/comparison.json",
+    "x_a321/cross_check.json",
+    "x_drag_law/drag_law.json",
+    "x_geometry/geometry.json",
+    "x_openvsp/models.json",
+)
+TABLES = {  # file name: builder, and the files whose contents it takes, in order
+    "tab_calibration": (table_calibration, ("config/calibration/ceo.yaml",)),
+    "tab_drag_laws": (table_drag_laws, ("x_drag_law/drag_law.json",)),
+    "tab_designs": (table_designs, ("q3_remodelled/optimum.json",)),
+    "tab_openmdao": (table_openmdao, ("x_openmdao/comparison.json",)),
+    "tab_ranking": (table_ranking, ("q3_remodelled/exploration.json",)),
+    "tab_margin_cases": (table_margin_cases, ("q3_margin/margin.json",)),
+    "tab_provenance": (table_provenance, PROVENANCE),
+}
+
+
+def tables(root: Path = ROOT) -> dict[str, str]:
+    """Return every table of the report, file name without suffix to its ``tabular``."""
+    return {
+        name: build(*(read(file, root) for file in files))
+        for name, (build, files) in TABLES.items()
+    }
 
 
 # ----------------------------------------------------------------------------- figures
@@ -590,15 +602,6 @@ def fig_cost_index() -> Figure:
     return figure
 
 
-TABLES = {
-    "tab_calibration": table_calibration,
-    "tab_drag_laws": table_drag_laws,
-    "tab_designs": table_designs,
-    "tab_openmdao": table_openmdao,
-    "tab_ranking": table_ranking,
-    "tab_margin_cases": table_margin_cases,
-    "tab_provenance": table_provenance,
-}
 FIGURES = {
     f.__name__: f
     for f in (
@@ -637,12 +640,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     text = head + "docs/report/values.yaml\n" + "\n".join(lines) + "\n"
     (out / "values.tex").write_text(text, encoding="utf-8", newline="\n")
     pending = [name for name, x in numbers.items() if x == PENDING]
-    for name, build in TABLES.items():
-        try:
-            text = head + "results/ and config/\n" + build()
-        except FileNotFoundError as error:
-            pending.append(f"{name} ({Path(error.filename).parent.name})")
-            continue
+    for name, table in tables().items():
+        paths = (f if f.startswith("config/") else f"results/{f}" for f in TABLES[name][1])
+        text = f"{head}{', '.join(paths)}\n{table}"
         (out / f"{name}.tex").write_text(text, encoding="utf-8", newline="\n")
     with plt.rc_context(STYLE):
         for name, build in FIGURES.items():
