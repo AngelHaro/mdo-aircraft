@@ -234,16 +234,33 @@ def neo_limits(
     MDANotConverged
         The MDA of a mission fails at the neo; propagates unchanged.
     """
-    return _limits(_neo_values(knobs, mix, settings, reference_dir))
+    return _limits(neo_values(knobs, mix, settings, reference_dir))
 
 
-def _neo_values(
+def neo_values(
     knobs: ModelKnobs,
     mix: MissionMix,
     settings: RemodelSettings,
-    reference_dir: str | os.PathLike[str],
+    reference_dir: str | os.PathLike[str] = "config/reference",
 ) -> dict[str, Value]:
-    """Return the outputs of the mission set at the neo under ``settings``."""
+    """Return the outputs of the mission set at the neo under ``settings``.
+
+    Parameters
+    ----------
+    knobs, mix, settings, reference_dir
+        As :func:`neo_limits`.
+
+    Returns
+    -------
+    dict[str, Value]
+        Every output of the :class:`~mdo.aircraft.mission_set.MissionSet`, SI (``fan_diameter_m``,
+        ``wing_weight_kg``, ``weighted_trip_fuel_kg``...).
+
+    Raises
+    ------
+    MDANotConverged
+        The MDA of a mission fails at the neo; propagates unchanged.
+    """
     return _mission_set(knobs, mix, settings, reference_dir).compute(_neo_design(reference_dir))
 
 
@@ -339,8 +356,8 @@ def question3_problem(
         The MDA fails at the neo (the limits); propagates unchanged.
     """
     chosen, fixed = _checked_free(free, fixed_values or {})
-    neo_values = _neo_values(knobs, mix, settings, reference_dir)
-    limits = _limits(neo_values)
+    neo_outputs = neo_values(knobs, mix, settings, reference_dir)
+    limits = _limits(neo_outputs)
     neo = _neo_design(reference_dir)
     n = len(mix.missions)
     rows = [
@@ -373,9 +390,9 @@ def question3_problem(
         reference = BalanceReference.from_reference(
             Path(reference_dir).parent / "question3" / Path(BALANCE_FILE).name,
             reference_dir,
-            neo_wing_weight_kg=float(neo_values["wing_weight_kg"]),
-            neo_propulsion_weight_kg=float(neo_values["propulsion_weight_kg"]),
-            neo_cl_max_landing=float(neo_values["cl_max_landing"]),
+            neo_wing_weight_kg=float(neo_outputs["wing_weight_kg"]),
+            neo_propulsion_weight_kg=float(neo_outputs["propulsion_weight_kg"]),
+            neo_cl_max_landing=float(neo_outputs["cl_max_landing"]),
         )
         disciplines.append(BalanceDiscipline(reference))
         margin_source = "no worse than the neo within 0.5 % MAC, 2.11-question3.md Balance"

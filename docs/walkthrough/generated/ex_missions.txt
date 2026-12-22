@@ -1,0 +1,17 @@
+def compute(self, inputs: Mapping[str, Value]) -> dict[str, Value]:
+    *missions, requirement, design = (
+        solve_aircraft(problem, inputs, tol=self.inner_tol, max_iter=self.inner_max_iter).values
+        for problem in self.problems
+    )
+    outputs: dict[str, Value] = {
+        f"{base}_missions": numpy.array([values[base] for values in missions])
+        for base in PER_MISSION_OUTPUTS
+    }
+    outputs["weighted_trip_fuel_kg"] = math.fsum(
+        mission.weight * float(values["trip_fuel_kg"])
+        for mission, values in zip(self.mix.missions, missions, strict=True)
+    )
+    outputs["thrust_ceiling_ratio_requirement"] = requirement["thrust_ceiling_ratio"]
+    outputs["design_range_tow_ratio"] = design["takeoff_weight_kg"] / design["mtow_kg"]
+    outputs.update({base: design[base] for base in (*SHARED_OUTPUTS, *self.extra_outputs)})
+    return outputs
