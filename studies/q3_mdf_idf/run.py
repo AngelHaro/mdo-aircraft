@@ -139,7 +139,9 @@ def _solve(
 ) -> dict[str, Any]:
     """Compare the architectures on ``problem`` with the options of a section of ``study.yaml``."""
     section = study[section_name]
-    options = DriverOptions(fd_step=section["fd_step"], fd_scheme=section["fd_scheme"])
+    options = DriverOptions(
+        ftol=section["ftol"], fd_step=section["fd_step"], fd_scheme=section["fd_scheme"]
+    )
     runs = compare(problem, options, n_starts, study["seed"], section["mda_max_iter"])
     return {name: run_tree(run) for name, run in runs.items()}
 

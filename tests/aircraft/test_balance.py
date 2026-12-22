@@ -605,3 +605,63 @@ def test_chord_extension_does_not_matter(monkeypatch, knobs, mix, settings):
         print(f"\nc'/c {chord}: section {section}, gain with t/c fixed {gains[chord]!r}")
     for gain in gains.values():
         assert gain == pytest.approx(-0.00580, abs=0.00002)
+
+
+def _wing_cg_from_spars(design, front, rear):
+    """x/MAC, from the leading edge of the MAC, of the wing CG by Torenbeek's rule.
+
+    Swept wing: 70 % of the way from the front to the rear spar, at 35 % of the semi-span
+    (Torenbeek, in the UPM notes of Aeronaves de Ala Fija, tema 14, table of component CGs).
+    """
+    taper = design.taper_ratio
+    y_mac_m = design.span_m / 6.0 * (1.0 + 2.0 * taper) / (1.0 + taper)
+    chord_m = design.root_chord_m * (1.0 - 0.35 * (1.0 - taper))
+    sweep_m = (0.35 * design.span_m / 2.0 - y_mac_m) * math.tan(design.sweep_le_rad)
+    return (sweep_m + (front + 0.7 * (rear - front)) * chord_m) / design.mac_m
+
+
+def test_wing_cg_from_spars(ref):
+    """The 40 % MAC of the balance file is inside the rule's range over usual spar positions.
+
+    Hand values of step spec #129, *Validation*, to 1e-3; the A320 spars have no source. 40 % is
+    also the value of NPTEL, *Airplane Design* (Tulapurkara), lecture 45, Table 8.1.
+    """
+    values = [
+        _wing_cg_from_spars(ref.neo_wing, front, rear)
+        for front, rear in ((0.10, 0.60), (0.15, 0.65), (0.20, 0.70))
+    ]
+    assert values == pytest.approx([0.363, 0.416, 0.468], abs=1e-3)
+    assert values[0] < ref.wing_cg_chord < values[-1]
+    assert ref.wing_cg_chord == 0.40
+
+
+@pytest.mark.slow
+def test_wing_cg_does_not_move_the_optimum(tmp_path, knobs, mix, settings):
+    """The full optimum with the wing CG at 25 or 50 % MAC is the one at 40 % (#129).
+
+    1e-6 relative: the KKT limit of the driver. The margin change is the control that the value
+    reaches the model: it moves by more than 2e-4.
+    """
+    best = {}
+    for wing_cg in ("0.25", "0.40", "0.50"):
+        folder = tmp_path / wing_cg
+        folder.mkdir()
+        edits = [("wing_cg_chord_nd: 0.40", f"wing_cg_chord_nd: {wing_cg}")]
+        best[wing_cg] = question3.best_q3(
+            question3.optimise_q3(
+                knobs,
+                mix,
+                settings,
+                fd_step=1e-6,
+                reference_dir=_variant_config(folder, edits),
+            )
+        )
+        assert best[wing_cg].converged
+    nominal = best["0.40"]
+    for wing_cg in ("0.25", "0.50"):
+        point = best[wing_cg]
+        assert point.weighted_trip_fuel_kg == pytest.approx(nominal.weighted_trip_fuel_kg, rel=1e-6)
+        change = (
+            point.outputs["static_margin_change_low"] - nominal.outputs["static_margin_change_low"]
+        )
+        assert abs(change) > 2e-4
