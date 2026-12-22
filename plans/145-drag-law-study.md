@@ -3,7 +3,7 @@
 Implementation: S10 · Issue: #145 · Branch: created by the queue
 Type: code
 Smoke: python studies/x_drag_law/run.py --only fit --out {run}
-Status: queued
+Status: done
 
 ## Goal
 Questions 1 and 2 use Torenbeek's M_DD and question 3 uses Korn's. The report (#49) must say why, with
