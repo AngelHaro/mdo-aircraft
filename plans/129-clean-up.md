@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #129 · Branch: created by the queue
 Type: code
 Smoke: python -m mdo.aircraft.calibration
-Status: queued
+Status: done
 
 ## Goal
 Close the follow-ups gathered from #60, #78, #88 and #120 before the final checks (#44, #46) and the
