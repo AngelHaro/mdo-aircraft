@@ -23,6 +23,7 @@ M_PER_NM = 1852.0
 M_PER_FL = 30.48
 A320_LENGTH_M = 37.57
 REL_PROTOTYPE = 1e-5  # step spec #46, Validation; the prototype is printed to about 3e-7
+ABS_ERROR = 2e-5  # +-0.002 points (same section)
 
 
 @pytest.fixture(scope="module")
@@ -35,6 +36,18 @@ def data():
 def knobs():
     """Return the knobs of stage 2, as fitted on the A320."""
     return load_knobs(CALIBRATION_DIR / "ceo.yaml", neo_path=CALIBRATION_DIR / "neo.yaml")
+
+
+@pytest.fixture(scope="module")
+def baseline(data, knobs):
+    """Return the cross-check with the A320 wing area."""
+    return a321.cross_check(data, knobs, data.wing_area.baseline.area_m2, REFERENCE_DIR)
+
+
+@pytest.fixture(scope="module")
+def extended(data, knobs):
+    """Return the cross-check with the 128 m2 wing."""
+    return a321.cross_check(data, knobs, data.wing_area.extended.area_m2, REFERENCE_DIR)
 
 
 def test_a320_through_overlay(knobs):
@@ -170,3 +183,114 @@ def test_one_point(data, knobs):
         )
     assert altitude_m == 330 * M_PER_FL
     assert state["range_m"] / M_PER_NM == pytest.approx(2104.706, rel=REL_PROTOTYPE)
+
+
+def test_cross_check_charts(baseline):
+    """Nine chart points with the A320 wing: level, range, errors by the rule and at FL350."""
+    expected = {  # FL, range (NM), error by the rule (%), error at FL350 (%)
+        "ceo_89_A": (330, 2104.706, -1.0016, -2.7958),
+        "ceo_89_B": (330, 2339.627, -1.3232, -3.0982),
+        "ceo_93.5_A": (310, 2228.589, -1.0396, -4.4190),
+        "ceo_93.5_C": (350, 3324.680, 2.0153, 2.0153),
+        "neo_89_A": (330, 2158.367, -3.9017, -5.4706),
+        "neo_89_B": (330, 2798.937, -0.5706, -2.1570),
+        "neo_93.5_A": (310, 2499.297, 0.0519, -3.2636),
+        "neo_93.5_B": (310, 2632.455, -2.0664, -5.3020),
+        "neo_93.5_C": (350, 3836.551, 2.3899, 2.3899),
+    }
+    assert baseline.wing_area_m2 == 122.4
+    assert list(baseline.charts) == list(baseline.charts_fl350) == list(expected)
+    for name, (level, range_nm, error_pct, error_fl350_pct) in expected.items():
+        rule, fl350 = baseline.charts[name], baseline.charts_fl350[name]
+        assert rule.altitude_m == pytest.approx(level * M_PER_FL, rel=1e-12), name
+        assert fl350.altitude_m == pytest.approx(350 * M_PER_FL, rel=1e-12), name
+        assert rule.range_m / M_PER_NM == pytest.approx(range_nm, rel=REL_PROTOTYPE), name
+        assert rule.error == pytest.approx(error_pct / 100, abs=ABS_ERROR), name
+        assert fl350.error == pytest.approx(error_fl350_pct / 100, abs=ABS_ERROR), name
+        assert rule.buffet_margin_ratio >= 1.0, name
+        # The rule leaves FL350 only where the margin fails there.
+        assert (fl350.buffet_margin_ratio >= 1.0) == (level == 350), name
+    assert baseline.rms_error == pytest.approx(0.019273, abs=ABS_ERROR)
+    assert baseline.rms_error_fl350 == pytest.approx(0.036524, abs=ABS_ERROR)
+
+
+def test_cross_check_wing_area(baseline, extended):
+    """The same points with 128 m2 at the same span."""
+    levels = (330, 330, 330, 350, 330, 330, 310, 310, 350)
+    errors_pct = (
+        -1.2546,
+        -1.5674,
+        -2.1818,
+        1.3639,
+        -4.1420,
+        -0.8040,
+        -0.2997,
+        -2.4069,
+        1.7955,
+    )
+    assert extended.wing_area_m2 == 128.0
+    for name, level, error_pct in zip(baseline.charts, levels, errors_pct, strict=True):
+        result = extended.charts[name]
+        assert result.altitude_m == pytest.approx(level * M_PER_FL, rel=1e-12), name
+        assert result.error == pytest.approx(error_pct / 100, abs=ABS_ERROR), name
+    assert extended.rms_error == pytest.approx(0.020429, abs=ABS_ERROR)
+
+
+LIDO = {  # step spec #46, Validation: levels, trip fuel (kg), ratio and difference errors (%)
+    "baseline": {
+        "levels": {"ceo": (350, 350, 330, 330), "neo": (350, 330, 330, 330)},
+        "fuel_kg": {
+            "ceo": (5229.152, 7369.784, 10859.825, 15622.122),
+            "neo": (4421.502, 6180.796, 9052.164, 13577.765),
+        },
+        "ratio_pct": (2.1240, 1.2210, 0.4576, 0.1838),
+        "difference_pct": {"ceo": (-2.1058, 0.3278, 0.9845), "neo": (-3.0852, -0.7890, -0.1022)},
+    },
+    "extended": {
+        "levels": {"ceo": (350, 350, 350, 350), "neo": (350, 350, 350, 330)},
+        "fuel_kg": {
+            "ceo": (5244.620, 7387.355, 10965.381, 15800.488),
+            "neo": (4430.871, 6215.260, 9137.917, 13603.002),
+        },
+        "ratio_pct": (2.0386, 1.5433, 0.4331, -0.7630),
+        "difference_pct": {"ceo": (-2.0096, 1.9330, 2.5673), "neo": (-1.7028, 0.8475, 0.0710)},
+    },
+}
+
+
+@pytest.mark.parametrize("case", ["baseline", "extended"])
+def test_cross_check_lido(case, request):
+    """Trip fuels on the four routes, and their ratios and differences against Lido."""
+    check, expected = request.getfixturevalue(case), LIDO[case]
+    routes = ["JFK-ORD", "JFK-MCI", "JFK-DEN", "JFK-LAX"]
+    for variant in ("ceo", "neo"):
+        results = check.lido[variant]
+        assert list(results) == routes
+        for i, result in enumerate(results.values()):
+            level = expected["levels"][variant][i]
+            fuel_kg = expected["fuel_kg"][variant][i]
+            assert result.altitude_m == pytest.approx(level * M_PER_FL, rel=1e-12)
+            assert result.trip_fuel_kg == pytest.approx(fuel_kg, rel=REL_PROTOTYPE)
+            assert result.buffet_margin_ratio >= 1.0
+        errors = check.lido_difference_error[variant]
+        assert list(errors) == routes[1:]
+        expected_errors = [pct / 100 for pct in expected["difference_pct"][variant]]
+        assert list(errors.values()) == pytest.approx(expected_errors, abs=ABS_ERROR)
+    assert list(check.lido_ratio_error) == routes
+    expected_errors = [pct / 100 for pct in expected["ratio_pct"]]
+    assert list(check.lido_ratio_error.values()) == pytest.approx(expected_errors, abs=ABS_ERROR)
+    # The article's own USG x 6.55 lb/USG, JFK-ORD: 2 017 USG (ceo), 1 670 USG (neo).
+    for variant, gallons in (("ceo", 2017), ("neo", 1670)):
+        block_kg = gallons * 6.55 * 0.45359237
+        assert check.lido[variant]["JFK-ORD"].block_fuel_lido_kg == pytest.approx(block_kg)
+
+
+def test_cross_check_fuselage_control(data, knobs):
+    """Negative control: with the A320 fuselage length the errors move as the prototype's."""
+    short = dataclasses.replace(
+        data, fuselage=dataclasses.replace(data.fuselage, length_m=A320_LENGTH_M)
+    )
+    check = a321.cross_check(short, knobs, 122.4, REFERENCE_DIR)
+    errors_pct = [100 * result.error for result in check.charts.values()]
+    expected_pct = [2.14, 1.76, 2.23, 5.59, -0.90, 2.42, 3.24, 1.03, 5.82]
+    assert errors_pct == pytest.approx(expected_pct, abs=0.01)
