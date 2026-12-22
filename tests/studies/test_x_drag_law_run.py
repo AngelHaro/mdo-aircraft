@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 REPO_DIR = Path(__file__).resolve().parents[2]
+PAGE = REPO_DIR / "docs" / "knowledge" / "spec" / "2.11-question3.md"
 COMMITTED = REPO_DIR / "results" / "x_drag_law" / "drag_law.json"
 # Step spec #145, Decisions: Windows and Linux differ in the last digits, more in the position
 # of an optimum (D-AH-20261220-2135-1).
@@ -176,3 +177,75 @@ def test_changed_result_is_seen():
     assert altered(move_trend) == ["/trend/torenbeek[0]"]
     assert altered(drop_failure) == [f"{korn}/stage1/gate_g3_failures: length"]
     assert altered(drop_point) == [f"{korn}/stage2/chart_errors: keys"]
+
+
+def _rows(text):
+    """Table rows of the page: first cell -> the other cells."""
+    rows = {}
+    for line in text.splitlines():
+        if line.startswith("|"):
+            label, *cells = (cell.strip() for cell in line.strip("|").split("|"))
+            rows[label] = cells
+    return rows
+
+
+def _signed(value, decimals):
+    """Write a number as the page does, with a typographic minus."""
+    return f"{value:.{decimals}f}".replace("-", "\N{MINUS SIGN}")
+
+
+def _percent(value):
+    return f"{value:+.2f} %".replace("-", "\N{MINUS SIGN}")
+
+
+def test_documented_values():
+    """The numbers of the page are those of the committed file, rounded."""
+    tree = _tree(COMMITTED)
+    page = PAGE.read_text(encoding="utf-8")
+    section = page.split("### Drag-divergence law", 1)[1].split("\n### ", 1)[0]
+    rows = _rows(section)
+    labels = {
+        "korn": "Korn",
+        "torenbeek": "Torenbeek 7-38, C_L/(4 cos² Λ)",
+        "torenbeek_1988": "Torenbeek as Ciornei writes it, C_L/4",
+    }
+    for law, label in labels.items():
+        fit, trend = tree["fit"][law], tree["trend"]
+        slope, slope_se = fit["sweep_slope_per_10deg"], fit["sweep_slope_se"]
+        machs = [trend[law][trend["sweep_deg"].index(sweep_deg)] for sweep_deg in (22, 25, 28)]
+        assert rows[label] == [
+            f"{fit['rms_error']:.3f}",
+            f"{_signed(slope, 3)} ± {slope_se:.3f}",
+            " / ".join(f"{mach:.3f}" for mach in machs),
+        ]
+
+    def worst(stage, variant):
+        errors = [e for name, e in stage["chart_errors"].items() if f"_{variant}_" in name]
+        return _percent(100.0 * max(errors, key=abs))
+
+    laws = [tree["questions"][law] for law in ("torenbeek", "korn")]
+    assert rows["Worst ceo chart point (gate G2, 3 %)"] == [worst(q["stage1"], "ceo") for q in laws]
+    failures = {"stage1": "`chart_neo_79_A`, `k_ratio`", "stage2": "none"}
+    for stage, title in (("stage1", "Stage 1"), ("stage2", "Stage 2")):
+        results = [q[stage] for q in laws]
+        assert rows[f"{title}, worst neo chart point (gate G3, 5 %)"] == [
+            worst(result, "neo") for result in results
+        ]
+        assert rows[f"{title}, error of the K ratio, points"] == [
+            _signed(result["k_ratio_error_points"], 2) for result in results
+        ]
+        assert rows[f"Gain on JFK–DEN, {title.lower()}"] == [
+            _percent(result["jfk_den_gain_percent"]) for result in results
+        ]
+        written = [", ".join(f"`{name}`" for name in r["gate_g3_failures"]) for r in results]
+        assert {names or "none" for names in written} == {failures[stage]}
+        assert rows[f"{title}, outside gate G3"][0] == failures[stage]
+    points = [q["question2"] for q in laws]
+    assert rows["Question 2, optimum BPR"] == [f"{point['bpr']:.2f}" for point in points]
+    assert rows["Question 2, TOC thrust, N"] == [
+        f"{point['thrust_toc_n']:,.0f}".replace(",", " ") for point in points
+    ]
+    assert rows["Question 2, weighted trip fuel, kg"] == [
+        f"{point['trip_fuel_kg']:,.1f}".replace(",", " ") for point in points
+    ]
+    assert points[0]["active"] == points[1]["active"]
