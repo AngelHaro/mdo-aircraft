@@ -237,7 +237,7 @@ El \emph{número de condición} mide cuánto puede amplificarse un error relativ
   \draw[link] (mis) -- node[lab,above]{pesos} (per);
   \draw[back] (per.south) -- ++(0,-2.0) -| node[lab,below,pos=0.25]{Mach de $V_2$ (velocidad de seguridad al despegue)} (prop.south);
 \end{tikzpicture}
-\caption{Acoplamientos de una misión, simplificados: faltan la geometría y el resto de datos que se pasan. Las flechas discontinuas cierran los dos lazos.}\label{fig:lazos}
+\caption{Acoplamientos de una misión, simplificados: faltan la geometría y el resto de datos que se pasan. Las flechas discontinuas cierran los dos lazos, pero solo el del $C_L$ obliga a iterar: el Mach de $V_2$ cambia un empuje que se usa después, no el fan.}\label{fig:lazos}
 \end{figure}
 
 La aerodinámica necesita el $C_L$; el $C_L$ sale del peso; el peso, del combustible; y el combustible, de la $L/D$ que da la aerodinámica (\cref{fig:lazos}). No hay un orden en que baste calcular cada bloque una vez. Encontrar los valores $y$ coherentes para un diseño $x$, es decir, resolver $y=\mathcal Y(x,y)$, es el \textbf{análisis multidisciplinar} (MDA).
