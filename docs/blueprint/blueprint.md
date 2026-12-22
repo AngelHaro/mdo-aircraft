@@ -441,7 +441,7 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 | `src/mdo/aircraft/model3d.py`, `render3d.py` | laptop, CI | Parts and views of the 3D model (2.4) |
 | `src/mdo/aircraft/openvsp_export.py` | laptop (needs OpenVSP) | 3D model in OpenVSP, STEP files (2.4) |
 | `src/mdo/aircraft/propulsion/` | laptop, CI | Cycle, sizing, weight, lapse (2.5) |
-| `src/mdo/aircraft/aero.py` | laptop, CI | Aerodynamics (2.6) |
+| `src/mdo/aircraft/aero/` | laptop, CI | Aerodynamics (2.6) |
 | `src/mdo/aircraft/weights.py` | laptop, CI | Weights (2.7) |
 | `src/mdo/aircraft/mission.py`, `performance.py` | laptop, CI | Mission and performance (2.8) |
 | `src/mdo/aircraft/constraints.py` | laptop, CI | Constraint set (2.9) |
@@ -454,17 +454,44 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 
 ```
 config/reference/*.yaml --load()--> parameters (SI)
-                                        |
-design x --> Geometry --> b, S_wet, D_nac, h_clear -----------------------+
-               ^                     |                                    |
-               | D_fan               v                                    v
-           Propulsion <-- T_req -- Aerodynamics <-- W (C_L) --+     Constraint set --> g(x)
-           TSFC, W_eng --------------+ L/D                    |          ^
-               |                     v                        |          |
-               +-- W_prop --> Weights --> W_OE, MTOW --> Mission --------+
-                                                     fuel, R, t_block --> objective f(x)
-           (the MDA closes the loops MTOW <-> fuel and D_nac <-> C_D0 <-> T_req <-> D_fan)
-calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
+config/calibration/ceo.yaml (every variant), neo.yaml (LEAP TSFC) --> knobs
+
+One aircraft, one mission: build_aircraft(). Each discipline also reads its part of x.
+
++-- block repeated by the MDA -------------------------------------------+
+|                                                                        |
+|                               +--------------- C_L ---------------+    |
+|                               v                                   |    |
+|  Propulsion --- D_fan ---> Aerodynamics --- L/D, C_D0, e ---> Mission  |
+|   ^  |  |                     |                                ^  ^    |
+|   |  |  +------ TSFC ---------(--------------------------------+  |    |
+|   |  |                        |                                   |    |
+|   |  +-- W_prop --> Weights --(--------- W_OE (1) ----------------+    |
+|   |                    |      |                                        |
+|   |          MTOW, MLW |      | C_L,max                                |
+|   |                    v      v                                        |
+|   +---- M(V2) -------- Speeds                                          |
++------------------------------------------------------------------------+
+       | D_fan                   | every output
+       v                         v
+    Geometry -- fuel capacity --> Performance --> climb, field lengths, ceiling,
+       |                                          buffet, fuel volume
+       +--> span, nacelle clearance
+
+(1) At the fixed range points Mission also reads the MTOW and MZFW, or the fuel capacity.
+The loop that changes numbers: C_L -> L/D -> fuel -> C_L. The loop through Speeds is
+only structural: M(V2) changes thrust_v2_n, which only Performance uses.
+
+Question 1: one build_aircraft() per range point or route.
+Questions 2 and 3, on the mission mix (Balance only in question 3):
+
+design x --> MissionSet, one aircraft per mission --> weighted trip fuel --> f(x)
+  ^  |          |                    |
+  |  |          | W_wing, W_prop,    +--> outputs of every mission --> limits --> g(x)
+  |  |          v C_L,max                                                ^
+  |  +-----> Balance --> static margin, tail load -----------------------+
+  |
+  +-- driver (SLSQP) <-- f(x), g(x)
 ```
 
 # Module rules
