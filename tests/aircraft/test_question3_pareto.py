@@ -342,24 +342,35 @@ def test_polish_candidates():
 
 
 @pytest.mark.slow
-def test_reference_retry(knobs, mix, settings, monkeypatch):
-    """At 0.970 the run from the neo fails and the hypercube starts reach the prototype."""
-    calls = []
-    original = pareto.multistart
+def test_reference_retry(knobs, mix, settings):
+    """The fast end of the reference front reaches the prototype, with or without a retry.
 
-    def counted(driver, n_starts, seed):
-        calls.append((n_starts, seed))
-        return original(driver, n_starts, seed)
-
-    monkeypatch.setattr(pareto, "multistart", counted)
+    Which start converges there depends on the round-off of the processor (at 0.970 on some, at
+    0.975 on others), so it is not asserted; ``test_optimum_rules`` covers the retry.
+    """
     problem = pareto.reference_problem(knobs, mix, settings, REFERENCE_DIR)
-    (point,) = pareto.pareto_front(problem, mix, (0.970,))
-    assert calls == [(2, 0)]
-    assert point.point.converged
-    assert point.point.weighted_trip_fuel_kg == pytest.approx(3409.309, rel=REL_FUEL)
-    # Without the retry the point is reported unconverged, with no cost index.
-    (alone,) = pareto.pareto_front(problem, mix, (0.970,), retry_starts=1)
-    assert not alone.point.converged and math.isnan(alone.cost_index_kg_per_min)
+    for p in pareto.pareto_front(problem, mix, (0.970, 0.975)):
+        assert p.point.converged
+        expected_kg = {0.970: 3409.309, 0.975: 3385.525}[p.time_factor]
+        assert p.point.weighted_trip_fuel_kg == pytest.approx(expected_kg, rel=REL_FUEL)
+
+
+def test_unconverged_point_has_no_cost_index(monkeypatch):
+    """A point that did not converge is reported as such, with no cost index."""
+    toy = _toy([Constraint("block_time_s", upper=1.25)])
+    solved = MDF(toy, GaussSeidel(toy), DriverOptions(fd_step=1e-6)).run()
+    failed = dataclasses.replace(solved, converged=False)
+    monkeypatch.setattr(pareto, "_optimum", lambda *args, **kwargs: failed)
+    monkeypatch.setattr(
+        pareto,
+        "_point",
+        lambda r, _: question3.Q3Point(
+            r.x, r.objective, r.converged, 0.0, (), {"block_time_s": 1.0}, ""
+        ),
+    )
+    monkeypatch.setattr(pareto, "mean_time_min", lambda mix, block_time_s: block_time_s)
+    (point,) = pareto.pareto_front(toy, None, (1.0,))
+    assert not point.point.converged and math.isnan(point.cost_index_kg_per_min)
 
 
 @pytest.fixture
