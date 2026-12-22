@@ -1,0 +1,16 @@
+# Fuel-time front of question 3 (SPECIFICATIONS §2.11, #42): inputs and outputs of run.py.
+# Paths from the repository root. The balance data are config/question3/*.yaml (#117).
+reference_dir: config/reference
+question3_dir: config/question3
+calibration: config/calibration/ceo.yaml
+neo_calibration: config/calibration/neo.yaml  # k_tsfc_leap of question 1 stage 2 (#97)
+airline_data: studies/q3_pareto/airline_cost_index.yaml
+machs: [0.770, 0.775, 0.780, 0.785, 0.790, 0.795, 0.800]  # cost index of the reference aircraft
+seed: 0  # of the genetic algorithm
+workers: 8  # processes at most; they do not change the results
+outputs:
+  directory: results/q3_pareto
+  front: front.json
+  nsga2: nsga2.json
+  front_figure: front.png
+  cost_index_figure: cost_index.png
