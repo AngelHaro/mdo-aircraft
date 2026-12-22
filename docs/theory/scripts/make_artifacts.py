@@ -9,7 +9,7 @@ finite-difference step study of its trip fuel, both on the 1500 NM mission of ``
 import argparse
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -247,12 +247,34 @@ def values() -> dict[str, str]:
     exponent = math.floor(math.log10(worst))
     out["Envelope"] = f"{math.ceil(worst / 10.0**exponent)}e{exponent}"  # one digit, rounded up
 
+    cases = margin["cases"].values()
+    put("Cases", len(cases), 0)
+    put("StaticMargin", 100 * abs(q3["best"]["outputs"]["static_margin_change_low"]), 2)
+    put("StaticActive", _held(case["full"] for case in cases), 0)
+    put("StaticActiveFixed", _held(case["fixed_thickness"] for case in cases), 0)
+
+    # Drawn wings
+    geometry = read("x_geometry/geometry.json")
+    side, tip = (geometry["differences"][station] for station in ("side", "tip"))
+    put("RootForward", -1e3 * side["leading_edge_m"], 0)
+    put("RootThinner", -1e3 * side["thickness_m"], 0)
+    put("TipAft", 1e3 * tip["leading_edge_m"], 0)
+    wings = [geometry["aircraft"][name]["wing"] for name in ("neo", "remodelled")]
+    put("TipOut", 500 * (wings[1]["span_m"] - wings[0]["span_m"]), 0)
+    airbus = geometry["airbus_check"].values()
+    put("AirbusCheck", 1e3 * max(abs(row["difference_m"]) for row in airbus), 0)
+
     # Checks
     problems = read("x_openmdao/comparison.json")["problems"].values()
     worst = max(abs(d) for p in problems for d in p["objective_difference"].values())
     out["Omdao"] = f"{worst:.0e}"
     put("AThreeTwoOne", 100 * read("x_a321/cross_check.json")["baseline"]["rms_error"], 1)
     return out
+
+
+def _held(optima: Iterable[dict[str, Any]]) -> int:
+    """Return how many optima the static margin holds."""
+    return sum(any("static_margin" in row for row in o["active"]) for o in optima)
 
 
 # ------------------------------------------------------------------------------ figures
@@ -370,11 +392,37 @@ def fig_results() -> Figure:
     return figure
 
 
+def fig_wing() -> Figure:
+    """Right half wing of the A320 and of the redesign, to scale and with the change times five."""
+    figure, panels = plt.subplots(1, 2, figsize=(WIDTH_IN, 2.7), sharey=True)
+    aircraft = read("x_geometry/geometry.json")["aircraft"]
+    stations = ("y_m", "leading_edge_x_m", "chord_m")
+    base, new = (
+        [np.array(aircraft[name]["wing"][key]) for key in stations]
+        for name in ("neo", "remodelled")
+    )
+    for axes, factor, title in zip(panels, (1, 5), ("A escala", "Cambio × 5"), strict=True):
+        moved = [b + factor * (n - b) for b, n in zip(base, new, strict=True)]
+        for (y, leading, chord), style in (
+            (base, {"facecolor": "#D5DEEC", "edgecolor": BLUE, "label": "A320 (ceo y neo)"}),
+            (moved, {"facecolor": "none", "edgecolor": ORANGE, "lw": 1.4, "label": "Remodelado"}),
+        ):
+            outline = np.concatenate([leading, (leading + chord)[::-1]])
+            axes.fill(np.concatenate([y, y[::-1]]), outline, **style)
+        axes.axvline(base[0][1], color=GREY, lw=0.8, ls=":")
+        axes.set(title=title, xlabel="Distancia al eje [m]", aspect="equal", xlim=(-0.8, 18.4))
+    panels[0].set_ylabel("Distancia al morro [m]")
+    panels[0].invert_yaxis()
+    panels[0].legend(frameon=False, loc="lower left")
+    return figure
+
+
 FIGURES: dict[str, Callable[[], Figure]] = {
     "fig_laws": fig_laws,
     "fig_numerics": fig_numerics,
     "fig_bpr": fig_bpr,
     "fig_results": fig_results,
+    "fig_wing": fig_wing,
 }
 
 

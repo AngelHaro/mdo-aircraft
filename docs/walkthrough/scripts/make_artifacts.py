@@ -20,12 +20,16 @@ from mdo.aircraft import (
     constraints,
     mission_set,
     model,
+    model3d,
+    openvsp_export,
+    planform,
     question1,
     question2_mix,
     question3,
     question3_margin,
     question3_pareto,
     question3_study,
+    render3d,
     weights,
 )
 from mdo.aircraft.aero.discipline import AeroDiscipline
@@ -92,6 +96,11 @@ LOCATED: dict[str, Any] = {
     "Margin": question3_margin.solve_case,
     "Nsga": question3_pareto.nsga2_front,
     "CrossCheck": a321.cross_check,
+    "Kink": planform.kink_station_m,
+    "Cranked": planform.cranked_wing,
+    "Parts": model3d.aircraft_parts,
+    "OpenVsp": openvsp_export.build_model,
+    "Shade": render3d.shade,
     "Front": question3_pareto.pareto_front,
 }
 
@@ -221,6 +230,9 @@ def repository() -> dict[str, str]:
         "Studies": python("studies"),
         "Tests": python("tests"),
     }
+    drawing = ("planform", "model3d", "openvsp_export", "render3d")
+    sizes["Drawing"] = [PACKAGE / "aircraft" / f"{name}.py" for name in drawing]
+    sizes["Aircraft"] = [file for file in sizes["Aircraft"] if file not in sizes["Drawing"]]
     out = {f"Lines{name}": f"{code_lines(files):.0f}" for name, files in sizes.items()}
     return {**out, "Commit": commit.stdout.strip()}
 
