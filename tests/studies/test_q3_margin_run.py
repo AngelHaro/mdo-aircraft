@@ -7,12 +7,13 @@ verdict against its own cases and the prototype gains of *Validation*.
 import importlib.util
 import json
 import math
+import re
 import struct
 from pathlib import Path
 
 import pytest
 
-from mdo.aircraft.question3 import NEAR_TROPOPAUSE_M, TROPOPAUSE_LABEL
+from mdo.aircraft.question3 import NEAR_TROPOPAUSE_M
 from mdo.common.atmosphere import H_TROPOPAUSE_M
 
 REPO_DIR = Path(__file__).resolve().parents[2]
@@ -233,38 +234,68 @@ def test_gate():
     """Gate of step spec #118 *Run*: every optimum but torenbeek's converged, KKT <= 1e-6."""
     cases = _tree(COMMITTED_DIR / "margin.json")["cases"]
     assert _gate_failures(cases) == []
-    # The only optimum within 1 m of the tropopause converges by an ordinary start: none needs the
-    # two-sided rule of D-AH-20261221-1500-1 (AH, #126).
+    # The two optima within 1 m of the tropopause converge. Not asserted by which route, an ordinary
+    # start or the two-sided rule of D-AH-20261221-1500-1: it depends on the platform (#129, #141).
     optima = {f"{name}/{label}": case[label] for name, case in cases.items() for label in PROBLEMS}
-    judged = [key for key, point in optima.items() if TROPOPAUSE_LABEL in point["active"]]
     near = [
         key
         for key, point in optima.items()
         if abs(point["design"]["altitude_cruise_m"] - H_TROPOPAUSE_M) <= NEAR_TROPOPAUSE_M
     ]
-    assert (judged, near) == ([], ["lhs_01/full"])
+    assert near == ["lhs_01/full", "lhs_17/fixed_thickness"]
+    assert all(optima[key]["converged"] for key in near)
 
 
 @pytest.mark.parametrize(
     ("name", "gain", "gain_fixed"),
     [
-        ("nominal", -0.01221, -0.00580),
+        ("nominal", -0.01221, -0.00545),
         ("kappa_plus", -0.01059, -0.00474),
-        ("kappa_minus", -0.01871, -0.01037),
-        ("wing_weight_low", -0.01344, -0.00656),
-        ("wing_weight_high", -0.01106, -0.00509),
-        ("climb_thrust_low", -0.01290, -0.00660),
-        ("climb_thrust_high", -0.01766, -0.01091),
+        ("kappa_minus", -0.01830, -0.00932),
+        ("wing_weight_low", -0.01342, -0.00609),
+        ("wing_weight_high", -0.01106, -0.00483),
+        ("climb_thrust_low", -0.01290, -0.00652),
+        ("climb_thrust_high", -0.01744, -0.00999),
         ("corner_hi_hi_lo", -0.00966, -0.00392),
-        ("corner_lo_lo_hi", -0.02315, -0.01364),
-        ("lhs_01", -0.01634, -0.00992),
+        ("corner_lo_lo_hi", -0.02200, -0.01148),
+        ("lhs_01", -0.01634, -0.00943),
     ],
 )
 def test_prototype_values(name, gain, gain_fixed):
-    """The design-session prototype of #126 (flap moment by Scholz), +/- 0.01 points of gain."""
+    """The design-session prototype of #141 (tail arm 17.56 m), +/- 0.01 points of gain."""
     case = _tree(COMMITTED_DIR / "margin.json")["cases"][name]
     assert case["gain"] == pytest.approx(gain, abs=1e-4)
     assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=1e-4)
+
+
+def _documented_gains(text):
+    """Return {case: (gain, gain with t/c fixed)} in % of the results table of 2.11-question3.md."""
+    number = r"(−\d+\.\d{3})"
+    rows = {
+        "nominal": rf"^\| nominal \| {number} % \| {number} % \|$",
+        "corner_hi_hi_lo": rf"^\| corners \(8\) \| {number} \(κ \+, [^|]*\| {number} to [^|]*\|$",
+    }
+    return {name: re.search(row, text, re.MULTILINE).groups() for name, row in rows.items()}
+
+
+def test_documented_gains():
+    """The gains quoted in 2.11-question3.md are those of margin.json, to 3 decimals."""
+    text = (REPO_DIR / "docs/knowledge/spec/2.11-question3.md").read_text(encoding="utf-8")
+    cases = _tree(COMMITTED_DIR / "margin.json")["cases"]
+    expected = {
+        name: tuple(
+            f"{100.0 * cases[name][key]:.3f}".replace("-", "−")
+            for key in ("gain", "gain_fixed_thickness")
+        )
+        for name in ("nominal", "corner_hi_hi_lo")
+    }
+    assert _documented_gains(text) == expected
+    # Quoted again with the verdict.
+    assert f"`corner_hi_hi_lo`, {expected['corner_hi_hi_lo'][0]} %" in text
+    # Negative control: a gain of the table one digit off is seen.
+    row = f"| nominal | {expected['nominal'][0]} %"
+    assert text.count(row) == 1
+    assert _documented_gains(text.replace(row, "| nominal | −1.222 %")) != expected
 
 
 def _synthetic(name, gain, converged=True, kkt=0.0):
