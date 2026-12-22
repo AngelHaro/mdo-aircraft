@@ -1,0 +1,410 @@
+% La teoría detrás de mdo-aircraft: guía corta. Build: latexmk theory.tex (PDF en build/).
+% Cifras y figuras: python docs/theory/scripts/make_artifacts.py
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{babel}
+\babelprovide[import,main]{spanish}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{siunitx}
+\sisetup{output-decimal-marker={,},group-separator={\,},group-minimum-digits=5,text-series-to-math=true,propagate-math-font=true}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{caption}
+\captionsetup{font=small}
+\captionsetup[table]{skip=5pt}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+\crefname{figure}{figura}{figuras}\Crefname{figure}{Figura}{Figuras}
+\crefname{table}{tabla}{tablas}\Crefname{table}{Tabla}{Tablas}
+\crefname{equation}{ecuación}{ecuaciones}\Crefname{equation}{Ecuación}{Ecuaciones}
+\crefname{section}{sección}{secciones}\Crefname{section}{Sección}{Secciones}
+\crefname{subsection}{sección}{secciones}\Crefname{subsection}{Sección}{Secciones}
+\setlength{\emergencystretch}{2em}
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\graphicspath{{generated/}}
+\input{generated/values.tex}
+
+% Caja de idea clave
+\newcommand{\idea}[1]{\par\medskip\noindent\fcolorbox{black!25}{black!4}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small #1}}\par\medskip}
+\newcommand{\pct}[1]{\num{#1}\,\%}
+\newcommand{\MDD}{M_{DD}}
+\newcommand{\BPR}{\mathrm{BPR}}
+\newcommand{\TSFC}{\mathrm{TSFC}}
+
+\title{La teoría detrás de \texttt{mdo-aircraft}\\\large Del A320ceo al A320 remodelado: física, calibración y optimización}
+\author{Ángel Haro Solís\\\small Technical University of Munich}
+\date{Diciembre de 2026 \\ \small Complemento del informe técnico del proyecto}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Esta guía explica, en orden de dependencia, los conceptos que sostienen el proyecto: la física del avión, cómo se calibró el modelo, cómo se cierra un sistema acoplado, cómo se optimiza y cómo se interpreta un óptimo. Supone una base de ingeniería aeroespacial y ninguna de optimización, y por eso dedica más espacio a esa parte. Los números son los del proyecto. Las deducciones largas y los datos con su fuente están en el documento de conocimientos (\texttt{docs/primer/}); aquí está lo que hay que saber para defender los resultados.
+\end{abstract}
+
+%======================================================================
+\section{El problema}\label{sec:problema}
+
+El A320neo es un A320 con motores nuevos sobre el ala original. El proyecto hace tres preguntas:
+\begin{itemize}
+  \item \textbf{P1.} Un modelo calibrado solo con el ceo, ¿predice el neo?
+  \item \textbf{P2.} Con el ala del A320, ¿qué relación de derivación (BPR) es la mejor?
+  \item \textbf{P3.} Si motor, ala y crucero se diseñan a la vez, sin dejar de ser un A320, ¿cuánto combustible queda por ganar?
+\end{itemize}
+
+Todas parten de la ecuación de Breguet, que da la distancia recorrida en crucero a Mach y $C_L$ constantes:
+\begin{equation}
+  R = K\,\ln\frac{W_1}{W_2},\qquad K=\frac{V\,(L/D)}{g_0\,\TSFC}, \label{eq:breguet}
+\end{equation}
+con $W_1$ y $W_2$ los pesos al inicio y al final, $V$ la velocidad verdadera, $L/D$ la eficiencia aerodinámica y $\TSFC$ el consumo específico, en kg/(N\,s). El \emph{parámetro de alcance} $K$ reúne motor y aerodinámica; el logaritmo, los pesos.
+
+\begin{table}[h]
+\centering\small
+\caption{Los dos aviones del modelo en la misma ruta (JFK--DEN, \num{\ValRouteNm}~NM, misma carga de pago).}\label{tab:estados}
+\begin{tabular}{lrr}
+\toprule
+ & A320ceo & A320neo \\
+\midrule
+$\TSFC$ de crucero [g/(kN\,s)] & \num{\ValTsfcCeo} & \num{\ValTsfcNeo} \\
+$L/D$ de crucero & \num{\ValLdCeo} & \num{\ValLdNeo} \\
+Parámetro de alcance $K$ [km] & \num{\ValKCeo} & \num{\ValKNeo} \\
+Peso en vacío operativo [t] & \num{\ValOewCeo} & \num{\ValOewNeo} \\
+Rendimiento global $\eta_0=V/(\TSFC\,h_f)$, con $h_f=43$~MJ/kg [\%] & \num{\ValEtaCeo} & \num{\ValEtaNeo} \\
+Combustible de viaje [kg] & \num{\ValFuelCeo} & \num{\ValFuelNeo} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La \cref{tab:estados} resume el conflicto. El motor nuevo gasta mucho menos por newton, pero su góndola baja la $L/D$ y su peso sube el peso en vacío. En escala logarítmica las contribuciones casi se suman: \num{\ValLogTsfc} puntos del consumo, $+$\num{\ValLogLd} de la aerodinámica y $+$\num{\ValLogWeight} del peso, para un total de \num{\ValLogTotal} puntos, que equivale a un \pct{\ValRouteGain} de combustible.
+
+\idea{Breguet separa las disciplinas en factores, pero una sola variable de diseño, como el BPR, los mueve todos. Optimizar cada factor por separado no da el mejor avión.}
+
+%======================================================================
+\section{La física del modelo}\label{sec:fisica}
+
+El avión se divide en \emph{disciplinas}: bloques que reciben unos datos y devuelven otros. Cada una usa un método de diseño conceptual, tomado de los apuntes o de una referencia publicada.
+
+\subsection{Propulsión: por qué más BPR gasta menos, y qué cuesta}\label{sec:propulsion}
+
+El empuje por unidad de gasto es la diferencia entre la velocidad del chorro y la de vuelo, $F/\dot m=V_j-V_0$. El rendimiento propulsivo de un chorro único es
+\begin{equation}
+  \eta_p=\frac{2}{1+V_j/V_0}. \label{eq:froude}
+\end{equation}
+Con $V_j/V_0=2$ vale 0,67; con 1,5, 0,80. Conviene acelerar poco mucho aire, y eso pide un fan grande. El BPR es el cociente entre el aire que solo pasa por el fan y el que pasa por el núcleo.
+
+El modelo calcula el ciclo termodinámico completo del turbofán (apuntes de \emph{Flight Propulsion}, TUM). La ecuación que lo ata todo es el balance de potencia de la turbina:
+\begin{equation}
+  T_{t5}=T_{t4}-\frac{(T_{t3}-T_{t0})+\BPR\,(T_{t13}-T_{t0})}{\eta_m(1+f)}. \label{eq:turbina}
+\end{equation}
+La turbina recibe gas a $T_{t4}$ y lo entrega a $T_{t5}$. Con esa caída mueve el compresor, que calienta el aire de $T_{t0}$ a $T_{t3}$, y el fan, que calienta $\BPR$ veces más aire hasta $T_{t13}$; $f$ es la relación combustible--aire y $\eta_m$ el rendimiento mecánico. Para cada BPR se elige la relación de presiones del fan que da el menor consumo, de modo que solo queda libre el BPR.
+
+El precio llega por tres caminos: un fan mayor pesa más, moja más superficie de góndola y se acerca al suelo. Hay un cuarto menos evidente, la \textbf{caída de empuje con la altitud y la velocidad}. Un motor de BPR alto empuja mucho parado y pierde empuje más deprisa al subir. Por eso el motor tiene dos variables, BPR y empuje en el final de la subida (TOC), y ese cuarto camino es el que decide la P2.
+
+\subsection{Aerodinámica: tres resistencias}\label{sec:aero}
+
+\begin{equation}
+  C_D=C_{D0}+\frac{C_L^2}{\pi A\,e}+C_{D,w},\qquad
+  C_{D,w}=0{,}002\left[1+\frac{M-\MDD}{0{,}1}\right]^4\ \text{si } M>\MDD-0{,}1. \label{eq:polar}
+\end{equation}
+
+\begin{itemize}
+  \item \textbf{Parásita}, $C_{D0}$: fricción y forma. Se suma componente a componente: superficie mojada por coeficiente de fricción por factor de forma. Aquí entra la góndola.
+  \item \textbf{Inducida}: el coste de sustentar. Con $A=b^2/S$, en fuerza queda $D_i=W^2/(q\,\pi e\,b^2)$, con $q$ la presión dinámica: a peso dado, lo que cuenta es la \emph{envergadura} $b$, no el alargamiento $A$. Por eso el límite de 36~m de la P3 pesa tanto.
+  \item \textbf{De onda}, $C_{D,w}$: aparece cuando el flujo sobre el ala se hace supersónico y termina en una onda de choque. Crece con la cuarta potencia: a $M=0{,}78$, bajar $\MDD$ de 0,82 a 0,81 la lleva de 2,6 a 4,8 \emph{counts} (un \emph{count} es $10^{-4}$ en $C_D$).
+\end{itemize}
+
+El \textbf{Mach de divergencia} $\MDD$ es el Mach al que la resistencia se dispara. Lo suben un ala más fina y un $C_L$ menor. La flecha $\Lambda$ tiene dos efectos opuestos: el perfil solo ve la velocidad normal, $M\cos\Lambda$, lo que retrasa el choque; pero para la misma sustentación necesita un coeficiente mayor, $C_L/\cos^2\Lambda$, lo que lo adelanta.
+
+\paragraph{Por qué hay dos leyes de $\MDD$.} Las P1 y P2 usan la de Torenbeek, la de los apuntes. La P3 usa la de Korn con flecha:
+\begin{equation}
+  \MDD=\frac{\kappa}{\cos\Lambda}-\frac{t/c}{\cos^2\Lambda}-\frac{C_L}{10\cos^3\Lambda}, \label{eq:korn}
+\end{equation}
+con $t/c$ el espesor relativo medio y $\kappa=\num{\ValKappa}$ la constante tecnológica. Las dos están ajustadas al mismo dato del A320, $\MDD=0{,}82$, así que coinciden para el ala actual. La diferencia está en la pendiente (\cref{fig:leyes}): de $22^\circ$ a $28^\circ$, Torenbeek pasa de \num{\ValTorenbeekLow} a \num{\ValTorenbeekHigh} y Korn, de \num{\ValKornLow} a \num{\ValKornHigh}.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_laws}
+\caption{$\MDD$ del ala del A320 frente a la flecha ($t/c=0{,}119$, $C_L=0{,}46$). Las dos leyes comparten el punto real y dan tendencias opuestas.}\label{fig:leyes}
+\end{figure}
+
+Si el ala no cambia, basta con acertar en un punto y las dos valen. Si la flecha es libre, la ley tiene que acertar también en la tendencia, y la de Korn es la que siguen los 29 aviones reales recopilados por Ciornei. Con Torenbeek, la P3 habría enderezado el ala hasta $\ang{\ValSweepTorenbeek}$ y habría dado una mejora del \pct{\ValGainTorenbeekAbs}, casi el doble, apoyada en una tendencia que los datos contradicen.
+
+\idea{Un modelo calibrado en un punto sirve para evaluar cerca de ese punto. Para optimizar hace falta que además sean correctas sus derivadas, porque el optimizador se guía por ellas.}
+
+El \textbf{bataneo} es la vibración que aparece cuando el choque desprende la corriente. Se exige que el $C_L$ de inicio de bataneo sea al menos 1,3 veces el de crucero, para poder maniobrar a 1,3\,$g$.
+
+\subsection{Pesos: por qué manda el avión sin combustible}\label{sec:pesos}
+
+El peso en vacío se reparte en ala, grupo propulsor y un resto calibrado que no cambia. El ala sigue la fórmula de Torenbeek:
+\begin{equation}
+  \frac{W_w}{W_{ZF}}=k_w\,b_s^{0{,}75}\left[1+\sqrt{\frac{b_{ref}}{b_s}}\right]n_{ult}^{0{,}55}\left(\frac{b_s/t_r}{W_{ZF}/S}\right)^{0{,}30}, \label{eq:ala}
+\end{equation}
+con $b_s=b/\cos\Lambda_{1/2}$ la envergadura estructural, $t_r$ el espesor en la raíz, $n_{ult}=3{,}75$ el factor de carga último, $k_w$ una constante estadística y $b_{ref}=1{,}905$~m. El peso de referencia es el máximo \emph{sin combustible}, $W_{ZF}$: el combustible va en las alas y su peso contrarresta la sustentación, así que la raíz sufre más con la cabina llena y los depósitos vacíos.
+
+El exponente del espesor es la clave de la P3. Adelgazar el ala de 11,9 a 10,9\,\% la encarece solo un factor $(11{,}9/10{,}9)^{0{,}30}=1{,}027$, unos 200~kg de unos 7400. En este modelo un ala fina es barata.
+
+\subsection{Misión: del consumo al combustible}\label{sec:mision}
+
+El peso al aterrizar es $W_L=W_{TO}\,F\,e^{-R/K}$, con $F$ la fracción que queda tras los tramos cortos (rodaje, despegue, subida y descenso). En el ceo de la \cref{tab:estados}: $\num{\ValTowCeo}\times\num{\ValShortCeo}\times\num{\ValExpCeo}=\num{\ValLwCeo}$~t. A bordo van además las reservas: 3\,\% de contingencia, desvío de 200~NM y 30~minutos de espera.
+
+Aquí aparece el primer lazo. Para llevar más combustible hay que pesar más, y por pesar más se gasta más: es la \emph{bola de nieve}, y obliga a iterar.
+
+Las P2 y P3 no optimizan una ruta, sino la \textbf{media por salida} de cinco distancias, $\bar m_f=\sum w_i\,m_{f,i}$, con los pesos $w_i$ de la distribución real de vuelos. La media importa: el tramo más largo es solo el \num{\ValLongDepartures}\,\% de las salidas, pero quema el \num{\ValLongShare}\,\% del combustible.
+
+\subsection{Restricciones: lo que hace real al óptimo}\label{sec:restricciones}
+
+Sin límites, el optimizador alargaría el ala y volaría muy despacio. La \cref{tab:restricciones} recoge los que cuentan.
+
+\begin{table}[h]
+\centering\small
+\caption{Restricciones principales, qué las provoca y dónde están activas (en su límite) en el óptimo.}\label{tab:restricciones}
+\begin{tabularx}{\linewidth}{@{}lYl@{}}
+\toprule
+Restricción & Física & Activa en \\
+\midrule
+Longitud de despegue $\le$ neo & Pide empuje parado, superficie y $C_{L,max}$ & P2, P3 \\
+Techo de subida & A FL350 debe quedar empuje para subir a 300~ft/min & P2, P3 \\
+Longitud de aterrizaje $\le$ neo & Pide superficie y $C_{L,max}$; la flecha lo reduce & P3 \\
+Envergadura $\le36$~m & Puertas y calles de rodaje de código C & P3 \\
+Tiempo de bloque $\le$ neo & Volar despacio ahorra combustible: sin esto, el ahorro lo pagaría el tiempo & P3 \\
+$t/c\ge10{,}9$\,\% & Límite de \emph{validez} del modelo, no de diseño & P3 \\
+Subida con un motor parado & Gradiente mínimo de CS-25: 2,4\,\% en segundo segmento & --- \\
+Góndola--suelo $\ge0{,}457$~m & Un fan mayor se acerca a la pista & --- \\
+Bataneo, volumen de combustible & \Cref{sec:aero}; un ala fina lleva menos combustible & --- \\
+Centrado no peor que el neo & Estabilidad y mando con la cola fija & P3 con $t/c$ fijo \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Sobre el \textbf{centrado}: el punto neutro es donde se aplican los incrementos de sustentación del avión completo. El margen estático es la distancia del centro de gravedad a ese punto, en cuerdas medias; si el centro de gravedad queda delante, una perturbación se corrige sola. Cambiar ala y motores mueve los dos puntos, y por eso la P3 exige no perder ni estabilidad (centro de gravedad atrasado) ni mando (adelantado).
+
+%======================================================================
+\section{Calibrar sin forzar}\label{sec:calibracion}
+
+Un modelo conceptual acierta en las tendencias y falla en el nivel. Se corrige con factores ajustados a datos reales, y el riesgo es ajustar de más.
+
+\paragraph{Identificabilidad.} Los alcances publicados solo dependen de $K$, que contiene $(L/D)/\TSFC$. Un avión con un 5\,\% más de resistencia y un 5\,\% menos de consumo da casi los mismos alcances: con esos datos no se puede saber cuál de los dos es el real. El ajuste conjunto es casi singular, como un sistema lineal con dos filas casi iguales.
+
+\paragraph{Un dato por parámetro.} La solución es dar a cada factor un dato propio, en un orden en que cada paso solo use lo ya fijado, como en un sistema triangular:
+\begin{enumerate}
+  \item $M^*=\num{\ValKnobMStar}$, la constante de Torenbeek, con el $\MDD$ del A320.
+  \item Resistencia parásita, $\times\num{\ValKnobDrag}$, con los pesos a los que el empuje máximo iguala justo a la resistencia. Ahí el consumo no interviene.
+  \item Consumo instalado, $\times\num{\ValKnobTsfc}$, con consumos de crucero publicados, ya conocida la resistencia.
+  \item Combustible de los tramos cortos, $\times\num{\ValKnobShort}$, aplicado a las fracciones clásicas de Roskam, con los alcances. Las longitudes de pista fijan otros tres factores aparte.
+\end{enumerate}
+El \emph{número de condición} mide cuánto puede amplificarse un error relativo de los datos en los parámetros, en el peor caso; en un sistema singular es infinito. Aquí vale \num{\ValCondition}.
+
+\paragraph{Validar con datos no usados.} El ajuste usa el diagrama carga de pago--alcance del ceo de 78~t. El de 73,5~t se reservó, y sus dos alcances salen con errores del \pct{\ValHoldA} y el \pct{\ValHoldB}, dentro del 3\,\% fijado de antemano.
+
+\paragraph{La P1, en dos etapas.} La predicción pura del neo \emph{falla}: el peor alcance se desvía un \pct{\ValStageOneWorst}, con un límite del 5\,\%. Descartadas las demás causas, queda el consumo de crucero del LEAP. La segunda etapa añade un único factor, \num{\ValKnobLeap}, ajustado con planes de vuelo de otra fuente, y el peor punto queda en el \pct{\ValStageTwoWorst}. Es evidencia más débil que una predicción, porque el factor se añadió tras ver el fallo, pero dos fuentes independientes apuntan a la misma causa.
+
+\idea{Ajustar y validar con los mismos datos no demuestra nada. Lo que da valor al modelo es el orden: criterio fijado antes, datos reservados y fallos contados como fallos.}
+
+%======================================================================
+\section{Cerrar los lazos: el análisis multidisciplinar}\label{sec:mda}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw,rounded corners=2pt,minimum width=2.35cm,minimum height=0.8cm,font=\small,align=center,fill=black!4},
+  link/.style={-{Stealth[length=2mm]},semithick},
+  back/.style={-{Stealth[length=2mm]},semithick,densely dashed,red!65!black},
+  lab/.style={font=\scriptsize,inner sep=3pt}]
+  \node[box] (prop) at (0,0) {Propulsión};
+  \node[box] (aero) at (4.2,0) {Aerodinámica};
+  \node[box] (wei) at (4.2,-1.6) {Pesos};
+  \node[box] (mis) at (8.4,0) {Misión};
+  \node[box] (per) at (12.4,0) {Actuaciones};
+  \draw[link] (prop) -- node[lab,above]{fan} (aero);
+  \draw[link] (prop) |- node[lab,below,pos=0.75]{peso} (wei);
+  \draw[link] (prop.north) -- ++(0,0.55) -| node[lab,above,pos=0.25]{TSFC} (mis.north);
+  \draw[link] ([yshift=2mm]aero.east) -- node[lab,above]{$L/D$} ([yshift=2mm]mis.west);
+  \draw[back] ([yshift=-2mm]mis.west) -- node[lab,below]{$C_L$} ([yshift=-2mm]aero.east);
+  \draw[link] (wei.east) -| node[lab,below,pos=0.25]{peso en vacío} (mis.south);
+  \draw[link] (mis) -- node[lab,above]{pesos} (per);
+  \draw[back] (per.south) -- ++(0,-2.0) -| node[lab,below,pos=0.25]{Mach de $V_2$ (velocidad de seguridad al despegue)} (prop.south);
+\end{tikzpicture}
+\caption{Acoplamientos de una misión, simplificados: faltan la geometría y el resto de datos que se pasan. Las flechas discontinuas cierran los dos lazos, pero solo el del $C_L$ obliga a iterar: el Mach de $V_2$ cambia un empuje que se usa después, no el fan.}\label{fig:lazos}
+\end{figure}
+
+La aerodinámica necesita el $C_L$; el $C_L$ sale del peso; el peso, del combustible; y el combustible, de la $L/D$ que da la aerodinámica (\cref{fig:lazos}). No hay un orden en que baste calcular cada bloque una vez. Encontrar los valores $y$ coherentes para un diseño $x$, es decir, resolver $y=\mathcal Y(x,y)$, es el \textbf{análisis multidisciplinar} (MDA).
+
+\paragraph{Gauss--Seidel.} Se suponen unos valores, se ejecutan las disciplinas en orden usando siempre lo más reciente y se repite hasta que nada cambia más de $10^{-8}$. Es una iteración de punto fijo. Su velocidad depende de la fuerza del acoplamiento, y un par lineal lo enseña:
+\begin{equation}
+  y_1=0{,}5+x+k\,y_2,\qquad y_2=0{,}3+k\,y_1. \label{eq:par}
+\end{equation}
+Un error en $y_2$ pasa a $y_1$ multiplicado por $k$ y vuelve multiplicado otra vez por $k$: cada vuelta lo reduce en un factor $k^2$. Con $k=0{,}5$ queda la cuarta parte; con $k=0{,}9$, el 81\,\%.
+
+En el avión, el residuo se multiplica por \num{\ValLoopFactor} en cada vuelta, como en un par con $k\approx\num{\ValLoopK}$, y bastan \num{\ValLoopIterations} iteraciones (\cref{fig:numerica}, izquierda). \textbf{El avión está débilmente acoplado}, y eso condiciona la elección de la \cref{sec:mdfidf}.
+
+\paragraph{Newton.} Resuelve $y-\mathcal Y(x,y)=0$ con las derivadas del sistema. Necesita \num{\ValLoopNewton} iteraciones en el avión y no se degrada al crecer $k$, pero cada iteración cuesta más. Con un acoplamiento débil no compensa.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_numerics}
+\caption{Izquierda: residuo de Gauss--Seidel en el A320neo del modelo y en el par de la \cref{eq:par}. Derecha: error de la derivada del combustible respecto al $t/c$ según el paso, calculada con el avión completo.}\label{fig:numerica}
+\end{figure}
+
+%======================================================================
+\section{Optimizar con restricciones}\label{sec:opt}
+
+\subsection{El problema escrito}\label{sec:formulacion}
+\begin{equation}
+  \min_x\ f(x)\quad\text{sujeto a}\quad g_j(x)\le0,\quad x_L\le x\le x_U. \label{eq:problema}
+\end{equation}
+$x$ son las \textbf{variables de diseño}, que elige el optimizador: dos en la P2 (BPR y empuje) y ocho en la P3 (además, superficie, alargamiento, flecha, espesor, Mach y altitud). $f$ es el \textbf{objetivo}, el combustible medio. Cada $g_j$ es una \textbf{restricción} escrita de forma que cumplirla sea $g_j\le0$. Todo se escala a orden uno: si una variable vale 0,1 y otra \num{20000}, el algoritmo no ve bien ninguna de las dos.
+
+\subsection{Derivadas: el paso importa}\label{sec:derivadas}
+El optimizador necesita saber hacia dónde baja $f$, es decir, su gradiente. Se obtiene por diferencias finitas, $f'(x)\approx[f(x+h)-f(x)]/h$, con dos errores opuestos:
+\begin{itemize}
+  \item \textbf{Truncamiento}, proporcional a $h$: con un paso grande la recta secante no es la tangente.
+  \item \textbf{Cancelación}, proporcional a $1/h$: con un paso muy pequeño se restan dos números casi iguales y queda el ruido, aquí sobre todo el de un MDA cerrado solo hasta $10^{-8}$.
+\end{itemize}
+La \cref{fig:numerica} (derecha) muestra la V que resulta. El programa barre pasos de $10^{-1}$ a $10^{-12}$, busca la meseta donde la derivada no cambia y toma su centro, $10^{-6}$ del rango. Esto exige funciones suaves: por eso las tablas del modelo se sustituyen por ajustes o por \emph{splines}.
+
+\subsection{SLSQP: una sucesión de problemas fáciles}\label{sec:slsqp}
+Minimizar una función cuadrática con restricciones lineales es un problema resuelto. La \emph{programación cuadrática secuencial} (SQP) aprovecha eso: en el punto actual aproxima el problema por uno cuadrático con restricciones lineales, lo resuelve para obtener una dirección $p$, avanza por ella y repite:
+\begin{equation}
+  \min_p\ \nabla f^{\mathsf T}p+\tfrac12p^{\mathsf T}Bp\quad\text{sujeto a}\quad g_j+\nabla g_j^{\mathsf T}p\le0. \label{eq:sqp}
+\end{equation}
+La matriz $B$ aproxima la curvatura y se actualiza con los gradientes de cada paso, sin calcular segundas derivadas. En esencia, es el método de Newton aplicado a las condiciones de óptimo de la \cref{sec:kkt}. SLSQP es la versión incluida en SciPy.
+
+Un método de gradiente encuentra un mínimo \emph{local}. Por eso cada problema final se lanza desde \textbf{diez puntos de partida} repartidos por el espacio de diseño, y solo se acepta el óptimo si coinciden. No es una demostración de que sea global, pero sí un buen indicio.
+
+\subsection{Cómo se reconoce un óptimo: KKT}\label{sec:kkt}
+Sin restricciones, en el mínimo $\nabla f=0$. Con restricciones, el mínimo suele estar contra un límite y el gradiente no es cero: se podría bajar más, pero solo saliéndose. Las condiciones de Karush--Kuhn--Tucker lo expresan así:
+\begin{equation}
+  \nabla f+\sum_j\lambda_j\nabla g_j=0,\qquad \lambda_j\ge0,\qquad \lambda_j\,g_j=0. \label{eq:kkt}
+\end{equation}
+\begin{itemize}
+  \item La primera es un equilibrio de fuerzas: lo que empuja $f$ hacia abajo lo compensan las reacciones de los límites, como una bola apoyada en el rincón de un cuenco inclinado.
+  \item $\lambda_j\ge0$: un límite solo puede empujar hacia dentro, no tirar.
+  \item $\lambda_j g_j=0$: un límite que no se toca ($g_j<0$) no ejerce reacción ($\lambda_j=0$).
+\end{itemize}
+Lo que queda sin compensar en la primera ecuación es el \emph{residuo KKT}. El proyecto lo calcula aparte del optimizador y exige que sea menor que $10^{-6}$: que SLSQP diga «he terminado» no basta.
+
+\subsection{Qué dice un multiplicador}\label{sec:multiplicadores}
+$\lambda_j$ es además la sensibilidad del óptimo al valor del límite $j$: cuánto cambia el combustible por unidad de límite. La razón (\emph{teorema de la envolvente}) es que en el óptimo recolocar $x$ no aporta nada a primer orden; solo queda el efecto directo del límite.
+
+La P2 lo enseña con dos variables (\cref{fig:bpr}). Hay dos límites activos, y dos ecuaciones con dos incógnitas fijan el punto: es un vértice.
+\begin{itemize}
+  \item Con BPR bajo manda el \textbf{despegue}, porque un motor así empuja relativamente poco parado: hay que hacerlo grande y sobra empuje arriba.
+  \item Con BPR alto manda el \textbf{techo de subida}, porque pierde empuje con la altitud: hay que hacerlo grande y sobra al despegar.
+  \item El óptimo, $\BPR=\num{\ValQTwoBpr}$, está en el cruce, donde no sobra en ningún extremo.
+\end{itemize}
+La altura al suelo no está activa (\num{\ValQTwoClearance}~m frente a 0,457), así que su multiplicador es cero: \textbf{el tren no es lo que limita el fan en este modelo}.
+
+En el proyecto los multiplicadores sirven para dos cosas: comprobar el óptimo y saber qué límites lo sujetan. No para proponer relajarlos: las restricciones de certificación y de clase son duras, y un avión que las incumple no es una solución. La única que se mueve a propósito es el tiempo de bloque, en la \cref{sec:pareto}.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_bpr}
+\caption{P2: combustible y empuje del motor que cumple todo con cada BPR. El óptimo está donde cambia el límite que dimensiona el motor.}\label{fig:bpr}
+\end{figure}
+
+\idea{Un óptimo con restricciones se explica por sus límites activos. Si alguien pregunta «¿por qué sale ese valor?», la respuesta es la lista de restricciones activas y la física de cada una.}
+
+\subsection{Dos formas de organizar el cálculo: MDF e IDF}\label{sec:mdfidf}
+¿Quién se ocupa de que las disciplinas sean coherentes?
+\begin{itemize}
+  \item \textbf{MDF}: el MDA. En cada punto se cierran los lazos y el optimizador solo ve $x$. Cada punto visitado es un avión coherente.
+  \item \textbf{IDF}: el optimizador. Maneja también copias $\hat y$ de los acoplamientos, con la condición $\hat y=\mathcal Y(x,\hat y)$ como restricción. No hay bucles internos, pero el problema es mayor y solo al final hay un avión coherente.
+\end{itemize}
+En una misión del avión, con 29 acoplamientos, llegan al mismo óptimo con un coste parecido: \num{\ValCallsMdf} llamadas a disciplinas con MDF y \num{\ValCallsIdf} con IDF. En el par de la \cref{eq:par} con $k=0{,}9$, el MDF con Gauss--Seidel necesita \num{\ValPairMdf} y el IDF unas \num{\ValPairIdf}. Como el avión está débilmente acoplado, se usa MDF, que es más simple.
+
+%======================================================================
+\section{Interpretar el resultado}\label{sec:interpretar}
+
+\subsection{Explorar antes de optimizar}\label{sec:doe}
+Un \textbf{diseño de experimentos} (DoE) evalúa el modelo en muchos puntos para ver qué variables pesan. Los puntos se reparten con un \emph{hipercubo latino}: cada variable se divide en tantos intervalos como puntos y cada intervalo se usa una sola vez, con lo que se cubre todo el rango sin una malla completa. Después se ajusta un polinomio, y sus coeficientes estandarizados ordenan las variables. $Q^2$ mide si el polinomio predice puntos \emph{no usados} en el ajuste; 1 es perfecto. El cuadrático da al menos \num{\ValQuadraticFit}. Las que más pesan son el empuje, el alargamiento y la superficie.
+
+\subsection{Repartir una mejora: Shapley}\label{sec:shapley}
+Cuando varios cambios actúan juntos, lo que aporta cada uno depende del orden. En la P3, con solo dos grupos:
+\begin{center}\small
+\begin{tabular}{lrrr}
+\toprule
+Cambio de combustible [\%] & Primero & Segundo & Media \\
+\midrule
+Planta del ala (superficie, alargamiento, flecha) & \num{\ValPairPlanform} & \num{\ValPairPlanformLast} & \num{\ValPairPlanformShapley} \\
+Espesor & \num{\ValPairThickness} & \num{\ValPairThicknessLast} & \num{\ValPairThicknessShapley} \\
+\midrule
+Los dos juntos & & & \num{\ValPairBoth} \\
+\bottomrule
+\end{tabular}
+\end{center}
+El \textbf{valor de Shapley} es esa media sobre todos los órdenes posibles, y las partes siempre suman el total. La \cref{fig:resultados} (izquierda) da el reparto con los cuatro grupos.
+
+El espesor es el caso más instructivo. Solo, casi no vale nada: un ala más fina con la planta antigua choca con las longitudes de pista y con el tiempo de bloque. Cuando lo demás puede acompañarlo, es lo que más vale. \textbf{Un estudio variable a variable lo habría descartado}, y esa es la razón de ser de la optimización multidisciplinar.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_results}
+\caption{P3. Izquierda: ahorro de cada grupo de variables si se libera solo, en media (Shapley) y el último. Derecha: combustible frente a tiempo; cada punto del rediseño es un avión distinto.}\label{fig:resultados}
+\end{figure}
+
+\subsection{Dos objetivos: Pareto e índice de coste}\label{sec:pareto}
+Combustible y tiempo se oponen. Un diseño está en el \textbf{frente de Pareto} si no se puede mejorar uno sin empeorar el otro. Para trazarlo se minimiza el combustible con el tiempo limitado, se mueve el límite de $-3$ a $+3$\,\% y se vuelve a optimizar (\cref{fig:resultados}, derecha).
+
+La pendiente, cambiada de signo, es el \textbf{índice de coste}: los kilos de combustible que cuesta ganar un minuto. Por la \cref{sec:multiplicadores}, es también el multiplicador de la restricción de tiempo, y así se comprobó: coincide con la pendiente medida entre puntos vecinos del frente con un error relativo menor que \num{\ValEnvelope}. El mayor está a la velocidad del neo, porque justo al lado empieza a limitar el margen estático y la pendiente cambia. A la velocidad del neo vale \num{\ValCostIndex}~kg/min; con costes europeos publicados de tripulación y mantenimiento sale \num{\ValCostIndexAirline}~kg/min como valor base, del mismo orden.
+
+El frente se buscó también con \textbf{NSGA-II}, un algoritmo genético: una población de diseños que se cruza, muta y se selecciona, sin gradientes y sin partir del neo. Necesita muchas más evaluaciones y afina peor, pero explora todo el espacio. No encontró nada por debajo del frente.
+
+\subsection{¿Sobrevive a la incertidumbre?}\label{sec:margen}
+Una mejora del 1\,\% es menor que muchos errores del modelo. Casi todos se cancelan, porque afectan igual al avión de referencia y al nuevo. Se perturban los tres que no se cancelan ($\MDD$, peso del ala y empuje de subida) y se repiten las \emph{dos} optimizaciones en cada combinación. La mejora nominal, del \pct{\ValGainAbs}, baja en el peor caso al \pct{\ValGainWorstAbs}, por debajo del 1\,\% que se fijó de antemano como umbral. Por eso la P3 se presenta como «la distancia del neo a su óptimo con restricciones», y no como una prueba de cuánto vale el diseño simultáneo.
+
+\subsection{Verificar no es validar}\label{sec:verificar}
+\begin{itemize}
+  \item \textbf{Verificar}: ¿se resuelven bien las ecuaciones? Los mismos problemas en OpenMDAO, con sus propias derivadas y con un optimizador sin gradientes (COBYLA), dan el mismo óptimo, con diferencias relativas de \num{\ValOmdao} como mucho. Una fórmula equivocada daría el mismo error en los dos programas.
+  \item \textbf{Validar}: ¿son las ecuaciones adecuadas? Cambiando la longitud del fuselaje y los pesos, sin recalibrar nada, el modelo predice los alcances del A321 con un error cuadrático medio del \pct{\ValAThreeTwoOne}. La altitud es la mayor que respeta el bataneo, un criterio físico que se adoptó después de ver los resultados.
+\end{itemize}
+
+%======================================================================
+\section{Por qué los resultados son los que son}\label{sec:porque}
+
+\begin{table}[h]
+\centering\small
+\caption{P3: avión de referencia (el neo con el motor optimizado) y A320 remodelado. La referencia no repite exactamente la P2 porque usa la ley de Korn.}\label{tab:p3}
+\begin{tabular}{lrrl}
+\toprule
+ & Referencia & Remodelado & Por qué \\
+\midrule
+BPR & \num{\ValRefBpr} & \num{\ValBestBpr} & El motor apenas depende del ala \\
+Superficie [m$^2$] & \num{\ValRefArea} & \num{\ValBestArea} & Recupera la sustentación que quita la flecha \\
+Envergadura total [m] & \num{\ValRefSpan} & \num{\ValBestSpan} & Baja la inducida; llega al límite \\
+Flecha [$^\circ$] & \num{\ValRefSweep} & \num{\ValBestSweep} & Sube $\MDD$ \\
+$t/c$ medio [\%] & \num{\ValRefThickness} & \num{\ValBestThickness} & Sube $\MDD$; llega al límite de validez \\
+Mach de crucero & \num{\ValRefMach} & \num{\ValBestMach} & Misma velocidad en aire más frío \\
+Altitud [m] & \num{\ValRefAltitude} & \num{\ValBestAltitude} & Acerca el $C_L$ al de máxima $L/D$ \\
+Combustible medio [kg] & \num{\ValRefFuel} & \num{\ValBestFuel} & $-$\pct{\ValGainAbs} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{El neo ahorra un \pct{\ValMixGainAbs} y no todo lo que mejora el motor.} El consumo aporta \num{\ValMixTsfc} puntos; la resistencia de la góndola devuelve \num{\ValMixNacelle}, el peso \num{\ValMixWeight} y las proporciones de la góndola \num{\ValMixProportions}.
+  \item \textbf{El BPR óptimo casi coincide con el del LEAP, pero eso no valida nada.} El límite de despegue es la longitud del propio neo modelado, y el neo casi cumple el techo de subida: el cruce cae cerca del motor real en parte por construcción.
+  \item \textbf{La P3 mejora poco porque hay \num{\ValActiveLimits} límites activos para 8 variables.} El neo ya está cerca de lo mejor que permite ser un A320. Una mejora mayor pide otro avión.
+  \item \textbf{La mitad de la mejora es frágil.} Con el espesor fijo, el ahorro baja al \pct{\ValGainFixedAbs}. El modelo siempre pide un ala más fina, porque no ve la sustentación máxima que se pierde, y se detiene en un límite puesto a mano.
+\end{itemize}
+
+\idea{\textbf{El mecanismo completo en una frase.} Se calibra un modelo físico con el avión conocido, se cierran sus lazos en cada diseño, un optimizador lo mueve siguiendo los gradientes hasta que los límites compensan la bajada, y esos límites explican el avión que sale.}
+
+%======================================================================
+\section{Qué falta}\label{sec:falta}
+
+Las cifras ya incluyen el brazo de cola medido en el plano de Airbus (\#141). Falta \#145, el estudio formal de las dos leyes de $\MDD$, que dará las cifras del ajuste a los 29 aviones.
+
+\end{document}

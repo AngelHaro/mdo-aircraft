@@ -50,6 +50,8 @@ STEP files are in `results/x_openvsp/raw/`. Without the variable, the tests that
 |---|---|---|
 | Regenerate primer values and figures | `PY docs/primer/scripts/make_artifacts.py` | numpy, matplotlib, PyYAML (#6) |
 | Build the primer | `latexmk -interaction=nonstopmode primer.tex` (in `docs/primer/`) | a TeX distribution with latexmk |
+| Regenerate the numbers and figures of the theory guide (a few seconds) | `PY docs/theory/scripts/make_artifacts.py` | the package installed |
+| Build the theory guide | `latexmk -interaction=nonstopmode theory.tex` (in `docs/theory/`) | a TeX distribution with latexmk |
 | Build the blueprint PDF | `python3 <daily plugin>/skills/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | pandoc and XeLaTeX |
 
 ## Definition of done
