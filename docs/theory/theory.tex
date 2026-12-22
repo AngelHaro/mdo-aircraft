@@ -296,8 +296,8 @@ Sin restricciones, en el mínimo $\nabla f=0$. Con restricciones, el mínimo sue
 \end{itemize}
 Lo que queda sin compensar en la primera ecuación es el \emph{residuo KKT}. El proyecto lo calcula aparte del optimizador y exige que sea menor que $10^{-6}$: que SLSQP diga «he terminado» no basta.
 
-\subsection{Los multiplicadores son precios}\label{sec:multiplicadores}
-$\lambda_j$ dice además cuánto mejoraría el óptimo si el límite $j$ se moviera una unidad. La razón (\emph{teorema de la envolvente}) es que en el óptimo recolocar $x$ no aporta nada a primer orden; solo queda el efecto directo del límite.
+\subsection{Qué dice un multiplicador}\label{sec:multiplicadores}
+$\lambda_j$ es además la sensibilidad del óptimo al valor del límite $j$: cuánto cambia el combustible por unidad de límite. La razón (\emph{teorema de la envolvente}) es que en el óptimo recolocar $x$ no aporta nada a primer orden; solo queda el efecto directo del límite.
 
 La P2 lo enseña con dos variables (\cref{fig:bpr}). Hay dos límites activos, y dos ecuaciones con dos incógnitas fijan el punto: es un vértice.
 \begin{itemize}
@@ -305,7 +305,9 @@ La P2 lo enseña con dos variables (\cref{fig:bpr}). Hay dos límites activos, y
   \item Con BPR alto manda el \textbf{techo de subida}, porque pierde empuje con la altitud: hay que hacerlo grande y sobra al despegar.
   \item El óptimo, $\BPR=\num{\ValQTwoBpr}$, está en el cruce, donde no sobra en ningún extremo.
 \end{itemize}
-Sus precios: relajar un 1\,\% el techo de subida ahorraría \num{\ValCeilingPercent}~kg por vuelo, y 100~m más de pista, \num{\ValFieldRate}~kg, sobre \num{\ValQTwoFuel}~kg. La altura al suelo no está activa (\num{\ValQTwoClearance}~m frente a 0,457), así que su precio es cero: \textbf{el tren no es lo que limita el fan en este modelo}.
+La altura al suelo no está activa (\num{\ValQTwoClearance}~m frente a 0,457), así que su multiplicador es cero: \textbf{el tren no es lo que limita el fan en este modelo}.
+
+En el proyecto los multiplicadores sirven para dos cosas: comprobar el óptimo y saber qué límites lo sujetan. No para proponer relajarlos: las restricciones de certificación y de clase son duras, y un avión que las incumple no es una solución. La única que se mueve a propósito es el tiempo de bloque, en la \cref{sec:pareto}.
 
 \begin{figure}[h]
 \centering
@@ -313,7 +315,7 @@ Sus precios: relajar un 1\,\% el techo de subida ahorraría \num{\ValCeilingPerc
 \caption{P2: combustible y empuje del motor que cumple todo con cada BPR. El óptimo está donde cambia el límite que dimensiona el motor.}\label{fig:bpr}
 \end{figure}
 
-\idea{Un óptimo con restricciones se explica por sus límites activos. Si alguien pregunta «¿por qué sale ese valor?», la respuesta es la lista de restricciones activas y su precio.}
+\idea{Un óptimo con restricciones se explica por sus límites activos. Si alguien pregunta «¿por qué sale ese valor?», la respuesta es la lista de restricciones activas y la física de cada una.}
 
 \subsection{Dos formas de organizar el cálculo: MDF e IDF}\label{sec:mdfidf}
 ¿Quién se ocupa de que las disciplinas sean coherentes?
@@ -356,7 +358,7 @@ El espesor es el caso más instructivo. Solo, casi no vale nada: un ala más fin
 \subsection{Dos objetivos: Pareto e índice de coste}\label{sec:pareto}
 Combustible y tiempo se oponen. Un diseño está en el \textbf{frente de Pareto} si no se puede mejorar uno sin empeorar el otro. Para trazarlo se minimiza el combustible con el tiempo limitado, se mueve el límite de $-3$ a $+3$\,\% y se vuelve a optimizar (\cref{fig:resultados}, derecha).
 
-La pendiente, cambiada de signo, es el \textbf{índice de coste}: los kilos de combustible que cuesta ganar un minuto. Por la \cref{sec:multiplicadores}, es también el multiplicador de la restricción de tiempo. A la velocidad del neo vale \num{\ValCostIndex}~kg/min; con costes europeos publicados de tripulación y mantenimiento sale \num{\ValCostIndexAirline}~kg/min como valor base, del mismo orden.
+La pendiente, cambiada de signo, es el \textbf{índice de coste}: los kilos de combustible que cuesta ganar un minuto. Por la \cref{sec:multiplicadores}, es también el multiplicador de la restricción de tiempo, y así se comprobó: coincide con la pendiente medida entre puntos vecinos del frente con un error relativo menor que \num{\ValEnvelope}. A la velocidad del neo vale \num{\ValCostIndex}~kg/min; con costes europeos publicados de tripulación y mantenimiento sale \num{\ValCostIndexAirline}~kg/min como valor base, del mismo orden.
 
 El frente se buscó también con \textbf{NSGA-II}, un algoritmo genético: una población de diseños que se cruza, muta y se selecciona, sin gradientes y sin partir del neo. Necesita muchas más evaluaciones y afina peor, pero explora todo el espacio. No encontró nada por debajo del frente.
 
@@ -398,7 +400,7 @@ Combustible medio [kg] & \num{\ValRefFuel} & \num{\ValBestFuel} & $-$\pct{\ValGa
   \item \textbf{La mitad de la mejora es frágil.} Con el espesor fijo, el ahorro baja al \pct{\ValGainFixedAbs}. El modelo siempre pide un ala más fina, porque no ve la sustentación máxima que se pierde, y se detiene en un límite puesto a mano.
 \end{itemize}
 
-\idea{\textbf{El mecanismo completo en una frase.} Se calibra un modelo físico con el avión conocido, se cierran sus lazos en cada diseño, un optimizador lo mueve siguiendo los gradientes hasta que los límites compensan la bajada, y esos límites, con sus precios, explican el avión que sale.}
+\idea{\textbf{El mecanismo completo en una frase.} Se calibra un modelo físico con el avión conocido, se cierran sus lazos en cada diseño, un optimizador lo mueve siguiendo los gradientes hasta que los límites compensan la bajada, y esos límites explican el avión que sale.}
 
 %======================================================================
 \section{Qué falta de la última cola}\label{sec:falta}

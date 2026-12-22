@@ -195,14 +195,10 @@ def values() -> dict[str, str]:
     # Question 2
     q2 = read("q2_mission_mix/optimum.json")
     best = q2["best"]
-    rates = best["sensitivities"]
     put("QTwoBpr", best["bpr"], 2)
     put("QTwoFuel", best["trip_fuel_kg"], 1)
     put("QTwoThrust", best["thrust_toc_n"] / 1e3, 2)
     put("QTwoClearance", q2["clearance_at_best_m"], 3)
-    put("CeilingRate", rates["thrust_ceiling_ratio_requirement:lower"], 0)
-    put("CeilingPercent", 0.01 * rates["thrust_ceiling_ratio_requirement:lower"], 1)
-    put("FieldRate", 100 * abs(rates["takeoff_field_length_m:upper"]), 1)
 
     # Question 3
     q3 = read("q3_remodelled/optimum.json")
@@ -246,6 +242,9 @@ def values() -> dict[str, str]:
     front = read("q3_pareto/front.json")
     put("CostIndex", front["front"][6]["cost_index_kg_per_min"], 1)
     put("CostIndexAirline", front["airline"]["cost_index_kg_per_min"]["base"], 1)
+    checks = front["envelope"].values()
+    worst = max(abs(check["relative_difference"]) for check in checks)
+    out["Envelope"] = f"1e{math.ceil(math.log10(worst))}"
 
     # Checks
     problems = read("x_openmdao/comparison.json")["problems"].values()
