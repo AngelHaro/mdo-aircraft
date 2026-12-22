@@ -5,6 +5,7 @@ closed-form least squares of Korn's equation, linear in kappa. The other numbers
 design session.
 """
 
+import json
 import math
 from collections import Counter
 from pathlib import Path
@@ -15,7 +16,18 @@ import pytest
 
 from mdo.aircraft.aero.drag import drag_divergence_mach, korn_drag_divergence_mach
 from mdo.aircraft.calibration import load_knobs
-from mdo.aircraft.drag_law import datum_constant, fit_law, sweep_trend
+from mdo.aircraft.drag_law import (
+    chart_errors,
+    datum_constant,
+    fit_law,
+    jfk_den_gain,
+    k_ratio_error_points,
+    question2_optimum,
+    sweep_trend,
+)
+from mdo.aircraft.mission_set import load_mission_mix
+from mdo.aircraft.model import RemodelSettings
+from mdo.aircraft.question1 import gate_g3_failures
 from mdo.common.data import load
 
 REPO_DIR = Path(__file__).resolve().parents[2]
@@ -38,6 +50,27 @@ FITS = {
     "korn": ((0.848324, 0.912514, 0.893657, 0.912988), 0.037937, -0.006153, 0.012567),
     "torenbeek_1988": ((0.997621, 1.168151, 1.112302, 1.156163), 0.043754, -0.029636, 0.013251),
 }
+ABS_ERROR = 1e-6  # step spec #145, Decisions: errors, as fractions, and the KKT residual
+REL_POSITION = 1e-5  # same: position of the optimum, Windows against Linux (D-AH-20261220-2135-1)
+REL_VALUE = 1e-6  # same: every other number
+ABS_PERCENT = 1e-3  # step spec #145, Validation
+# Step spec #145, Validation, Korn: chart errors in percent.
+KORN_NEO = {
+    "stage1": {
+        "79_A": -5.2017,
+        "79_B": -4.3276,
+        "79_C": 0.1780,
+        "73.5_A": -1.3600,
+        "73.5_B": -3.6530,
+    },
+    "stage2": {"79_A": -0.5503, "79_B": 0.1648, "79_C": 4.7498, "73.5_A": 3.7491, "73.5_B": 0.8262},
+}
+KORN_CEO = {"78_A": 0.1458, "78_B": -0.2032, "78_C": 1.6478, "73.5_A": 2.2060, "73.5_B": 0.6068}
+KORN_K_RATIO = {"stage1": -5.1336, "stage2": -0.3275}
+KORN_GAIN = {"stage1": -12.0605, "stage2": -15.6234}
+GATE_FAILURES = {"stage1": ("chart_neo_79_A", "k_ratio"), "stage2": ()}
+ACTIVE = ("takeoff_field_length_m:upper", "thrust_ceiling_ratio_requirement:lower")
+RESULTS_DIR = REPO_DIR / "results"
 THICKNESS, CL = 0.119, 0.46  # A320 wing at the drag_divergence datum
 
 
@@ -220,3 +253,74 @@ def test_bad_lists_raise(aircraft):
         fit_law("mason", aircraft)
     with pytest.raises(ValueError, match="no drag-divergence Mach"):
         sweep_trend("torenbeek_1988", 0.75, 0.30, 0.8, [0.4])
+
+
+@pytest.fixture(scope="module")
+def knobs():
+    ceo = CALIBRATION_DIR / "ceo.yaml"
+    return {
+        "stage1": load_knobs(ceo),
+        "stage2": load_knobs(ceo, neo_path=CALIBRATION_DIR / "neo.yaml"),
+    }
+
+
+def _committed(name):
+    return json.loads((RESULTS_DIR / name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.slow
+def test_torenbeek_is_committed(knobs):
+    """``RemodelSettings()`` gives the committed results of questions 1 and 2, field by field."""
+    settings = RemodelSettings()
+    for stage, suffix in (("stage1", ""), ("stage2", "_stage2")):
+        prediction = _committed(f"q1_validation/prediction{suffix}.json")
+        ranges_nm = prediction["chart_ranges_nm"]
+        expected = {name: model / airbus - 1.0 for name, (model, airbus) in ranges_nm.items()}
+        errors = chart_errors(knobs[stage], settings, REFERENCE_DIR)
+        assert errors == pytest.approx(expected, rel=0.0, abs=ABS_ERROR)
+        k_ratio = k_ratio_error_points(errors, REFERENCE_DIR)
+        assert k_ratio == pytest.approx(prediction["k_ratio_error_points"], rel=REL_VALUE)
+        assert list(gate_g3_failures(errors, k_ratio)) == prediction["gate_g3_failures"]
+        total = _committed(f"q1_validation/decomposition{suffix}.json")["total_points"]
+        gain = jfk_den_gain(knobs[stage], settings, REFERENCE_DIR)
+        assert gain == pytest.approx(total, rel=REL_VALUE)
+
+    best = _committed("q2_mission_mix/optimum.json")["best"]
+    point = question2_optimum(
+        knobs["stage2"], load_mission_mix(REFERENCE_DIR), settings, REFERENCE_DIR
+    )
+    assert point.bpr == pytest.approx(best["bpr"], rel=REL_POSITION)
+    assert point.thrust_toc_n == pytest.approx(best["thrust_toc_n"], rel=REL_POSITION)
+    assert point.trip_fuel_kg == pytest.approx(best["trip_fuel_kg"], rel=REL_VALUE)
+    assert point.kkt_residual == pytest.approx(best["kkt_residual"], rel=0.0, abs=ABS_ERROR)
+    assert dict(point.outputs) == pytest.approx(best["outputs"], rel=REL_POSITION)
+    assert dict(point.sensitivities) == pytest.approx(best["sensitivities"], rel=REL_POSITION)
+    assert point.h_min_m == best["h_min_m"]
+    assert point.converged
+    assert list(point.active) == best["active"]
+
+
+@pytest.mark.slow
+def test_korn_values(knobs):
+    """Korn with the frozen knobs: the values of the step spec, and the same conclusions."""
+    settings = RemodelSettings(kappa=datum_constant("korn", REFERENCE_DIR))
+    for stage in ("stage1", "stage2"):
+        errors = chart_errors(knobs[stage], settings, REFERENCE_DIR)
+        expected = {f"chart_neo_{key}": value for key, value in KORN_NEO[stage].items()}
+        expected |= {f"chart_ceo_{key}": value for key, value in KORN_CEO.items()}
+        percent = {name: 100.0 * error for name, error in errors.items()}
+        assert percent == pytest.approx(expected, rel=0.0, abs=ABS_PERCENT)
+        k_ratio = k_ratio_error_points(errors, REFERENCE_DIR)
+        assert k_ratio == pytest.approx(KORN_K_RATIO[stage], abs=ABS_PERCENT)
+        assert gate_g3_failures(errors, k_ratio) == GATE_FAILURES[stage]
+        gain = jfk_den_gain(knobs[stage], settings, REFERENCE_DIR)
+        assert gain == pytest.approx(KORN_GAIN[stage], abs=ABS_PERCENT)
+
+    point = question2_optimum(
+        knobs["stage2"], load_mission_mix(REFERENCE_DIR), settings, REFERENCE_DIR
+    )
+    assert point.converged
+    assert point.bpr == pytest.approx(10.98540, abs=1e-4)
+    assert point.thrust_toc_n == pytest.approx(21_941.07, abs=0.5)
+    assert point.trip_fuel_kg == pytest.approx(3_300.893, abs=1e-2)
+    assert point.active == ACTIVE

@@ -2,7 +2,10 @@
 
 Questions 1 and 2 use Torenbeek eq. 7-38 and question 3 Korn's equation. :func:`fit_law` fits
 each law to the 29 aircraft of Ciornei (2005) and :func:`sweep_trend` gives its trend with sweep.
-Contract: ``docs/knowledge/spec/2.11-question3.md``, *Drag-divergence law*; study:
+:func:`chart_errors`, :func:`jfk_den_gain` and :func:`question2_optimum` solve questions 1 and 2
+again with the law of a :class:`~mdo.aircraft.model.RemodelSettings`, the calibration unchanged:
+the code of those questions is frozen since gate G4 and takes no settings. Contract:
+``docs/knowledge/spec/2.11-question3.md``, *Drag-divergence law*; study:
 ``studies/x_drag_law/run.py``.
 """
 
@@ -12,13 +15,39 @@ import math
 import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
 from mdo.aircraft.aero.drag import drag_divergence_mach, korn_drag_divergence_mach, korn_kappa
-from mdo.aircraft.calibration import _golden_section, m_star_for_mdd
-from mdo.common.data import load
+from mdo.aircraft.calibration import (
+    CHARTS,
+    _golden_section,
+    _reference,
+    chart_weights,
+    m_star_for_mdd,
+)
+from mdo.aircraft.mission_set import MissionMix, MissionSet
+from mdo.aircraft.model import (
+    ModelKnobs,
+    RemodelSettings,
+    build_aircraft,
+    solve_aircraft,
+    toc_thrust_n,
+)
+from mdo.aircraft.question1 import _apparent_k_m, _chart_name, decomposition_mission
+from mdo.aircraft.question2 import (
+    H_MIN_BASE_M,
+    N_STARTS,
+    SEED,
+    THRUST_TOC_BOUNDS,
+    Q2Point,
+    best_start,
+)
+from mdo.aircraft.question2_mix import _driver, mix_point_from_result, mix_problem
+from mdo.aircraft.weights import CertificateWeights
+from mdo.common.units import M_PER_NM
+from mdo.core.drivers import DriverOptions, multistart
+from mdo.core.problem import Problem
 
 Law = Literal["torenbeek", "korn", "torenbeek_1988"]
 """``torenbeek_1988``: the form Ciornei (2005) evaluates; only in the fit and the trend."""
@@ -121,8 +150,8 @@ def datum_constant(law: Law, reference_dir: str | os.PathLike[str] = "config/ref
     _mach_function(law)
     if law == "torenbeek":
         return m_star_for_mdd(reference_dir)
-    wing = load(Path(reference_dir) / "a320_identity.yaml").wing
-    datum = load(Path(reference_dir) / "a320_design_data.yaml").drag_divergence
+    wing = _reference(reference_dir, "a320_identity.yaml").wing
+    datum = _reference(reference_dir, "a320_design_data.yaml").drag_divergence
     mach, cl = float(datum.mach_nd), float(datum.cl_nd)
     thickness, sweep_rad = float(wing.thickness_mean_nd), float(wing.sweep_c4_rad)
     if law == "korn":
@@ -249,3 +278,174 @@ def sweep_trend(
     """
     mach_dd = _mach_function(law)
     return tuple(mach_dd(thickness_mean, cl, sweep_rad, constant) for sweep_rad in sweeps_rad)
+
+
+def chart_errors(
+    knobs: ModelKnobs,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> dict[str, float]:
+    """Relative range error at every point of the ceo and neo charts, with ``settings``.
+
+    As :func:`~mdo.aircraft.calibration.chart_range_m`: fixed mode, weights of
+    :func:`~mdo.aircraft.calibration.chart_weights` and the MLW of the certificate.
+
+    Parameters
+    ----------
+    knobs : ModelKnobs
+        Calibrated knobs.
+    settings : RemodelSettings
+        ``RemodelSettings()`` for Torenbeek's law; with ``kappa`` for Korn's.
+    reference_dir : str or os.PathLike
+        Directory of the reference YAML files.
+
+    Returns
+    -------
+    dict of str to float
+        Model over Airbus range minus 1, by point name (``"chart_ceo_78_A"``), as in
+        ``results/q1_validation/prediction.json``.
+
+    Raises
+    ------
+    MDANotConverged
+        An MDA does not converge.
+    """
+    errors = {}
+    for variant, mtow_t in CHARTS:
+        chart = chart_weights(variant, mtow_t, reference_dir)
+        certificate = _reference(reference_dir, f"a320{variant}.yaml").weights_max
+        weights = CertificateWeights(
+            mtow_kg=chart.mtow_kg, mlw_kg=float(certificate.mlw_kg), mzfw_kg=chart.mzfw_kg
+        )
+        for point, airbus_m in chart.range_m.items():
+            problem = build_aircraft(
+                variant,
+                "fixed",
+                point,
+                reference_dir=reference_dir,
+                knobs=knobs,
+                weights=weights,
+                settings=settings,
+            )
+            range_m = float(solve_aircraft(problem).values["range_m"])
+            errors[_chart_name(variant, mtow_t, point)] = range_m / airbus_m - 1.0
+    return errors
+
+
+def k_ratio_error_points(
+    errors: Mapping[str, float], reference_dir: str | os.PathLike[str] = "config/reference"
+) -> float:
+    """Error of the neo / ceo ratio of apparent range parameters, model minus Airbus.
+
+    The quantity of gate G3 (``k_ratio_error_points`` of
+    :class:`~mdo.aircraft.question1.NeoPrediction`), from the ranges of the 73.5 t charts.
+
+    Parameters
+    ----------
+    errors : Mapping[str, float]
+        Result of :func:`chart_errors`.
+    reference_dir : str or os.PathLike
+
+    Returns
+    -------
+    float
+        Percentage points.
+    """
+    ranges_nm = {}
+    for variant, mtow_t in CHARTS:
+        for point, airbus_m in chart_weights(variant, mtow_t, reference_dir).range_m.items():
+            name = _chart_name(variant, mtow_t, point)
+            airbus_nm = airbus_m / M_PER_NM
+            ranges_nm[name] = (airbus_nm * (1.0 + errors[name]), airbus_nm)
+    k_app_m = _apparent_k_m(ranges_nm, reference_dir)
+    model = k_app_m["model_neo"] / k_app_m["model_ceo"]
+    return 100.0 * (model - k_app_m["airbus_neo"] / k_app_m["airbus_ceo"])
+
+
+def jfk_den_gain(
+    knobs: ModelKnobs,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> float:
+    """Trip fuel of the neo against the ceo on JFK-DEN, with ``settings``.
+
+    Both fly :func:`~mdo.aircraft.question1.decomposition_mission`, the mission of the gain split
+    of question 1.
+
+    Parameters
+    ----------
+    knobs, settings, reference_dir
+        As :func:`chart_errors`.
+
+    Returns
+    -------
+    float
+        neo / ceo - 1, percent.
+
+    Raises
+    ------
+    MDANotConverged
+        An MDA does not converge.
+    """
+    mission = decomposition_mission(reference_dir)
+
+    def trip_fuel_kg(variant: Literal["ceo", "neo"]) -> float:
+        problem = build_aircraft(
+            variant,
+            "fixed",
+            "design",
+            reference_dir=reference_dir,
+            knobs=knobs,
+            design_payload_kg=mission.payload_kg,
+            design_range_m=mission.range_m,
+            settings=settings,
+        )
+        return float(solve_aircraft(problem).values["trip_fuel_kg"])
+
+    return 100.0 * (trip_fuel_kg("neo") / trip_fuel_kg("ceo") - 1.0)
+
+
+def question2_optimum(
+    knobs: ModelKnobs,
+    mix: MissionMix,
+    settings: RemodelSettings,
+    reference_dir: str | os.PathLike[str] = "config/reference",
+) -> Q2Point:
+    """Optimum engine of question 2 on the mix, with ``settings`` in every mission.
+
+    The problem, starts, driver options and choice of the best start are those of
+    :func:`~mdo.aircraft.question2_mix.optimise_mix` (10 starts, seed 0). About 10 s.
+
+    Parameters
+    ----------
+    knobs, settings, reference_dir
+        As :func:`chart_errors`, the knobs with the neo calibration file.
+    mix : MissionMix
+        Missions of the objective and the two requirement missions.
+
+    Returns
+    -------
+    Q2Point
+
+    Raises
+    ------
+    ValueError
+        No start converged.
+    """
+    leap_n = toc_thrust_n("leap_1a26", reference_dir)
+    bounds_n = (THRUST_TOC_BOUNDS[0] * leap_n, THRUST_TOC_BOUNDS[1] * leap_n)
+    base = mix_problem(knobs, mix, reference_dir=reference_dir)
+    problem = Problem(
+        [MissionSet(mix, knobs, bounds_n, reference_dir, settings=settings)],
+        base.design_variables,
+        base.objective,
+        base.constraints,
+        base.parameters,
+        name=base.name,
+    )
+    results = multistart(_driver(problem, DriverOptions()), N_STARTS, SEED)
+    points = [mix_point_from_result(result, problem, H_MIN_BASE_M) for result in results]
+    converged = [point for point in points if point.converged]
+    if not converged:
+        raise ValueError(f"no start of {N_STARTS} converged")
+    return best_start(converged)
