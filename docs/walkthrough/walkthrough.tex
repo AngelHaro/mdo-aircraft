@@ -293,18 +293,4 @@ Al recorrer el código han salido estos puntos. Ninguno cambia un resultado.
   \item \textbf{El 3D solo se prueba en el portátil.} GitHub no tiene OpenVSP, y allí se saltan los tests que lo usan. Sí comprueba que las cajas y las áreas guardadas cuadran con \cod{geometry.json}. Si tocas esa parte, ejecuta los tests en tu ordenador.
 \end{enumerate}
 
-%======================================================================
-\section{Preguntas que te pueden hacer}\label{sec:preguntas}
-\begin{description}[leftmargin=0pt,itemsep=3pt]
-  \item[¿Por qué no usaste OpenMDAO?] Para entender lo que hace por dentro. Después resolví los mismos problemas con él y el óptimo coincide.
-  \item[¿Cómo sabes que el optimizador funciona?] Acierta en problemas de solución conocida, comprueba KKT aparte, llega al mismo punto desde diez partidas y coincide con OpenMDAO, también con un algoritmo sin gradientes.
-  \item[¿Y cómo sabes que la física es correcta?] Eso no lo demuestra el código. Lo apoyan los datos reservados del ceo y el A321, que no se usaron para calibrar.
-  \item[¿Por qué diferencias finitas y no derivadas exactas?] El modelo es barato y tiene ocho variables: una derivada cuesta ocho evaluaciones. Con cientos de variables haría falta un método adjunto. El núcleo ya acepta derivadas analíticas de una disciplina, pero solo para cerrar los lazos con Newton o Broyden.
-  \item[¿Se puede reutilizar para otro avión?] El núcleo, tal cual. El modelo ya calcula el A321 cambiando datos. Para un avión distinto habría que revisar las fórmulas estadísticas y recalibrar.
-  \item[¿El modelo 3D es el A320 real?] En planta, el ala del A320 coincide con las cotas publicadas por Airbus a menos de 1~cm. El fuselaje, la deriva y las alturas están medidos en el plano de Airbus, con unos 10~cm de precisión. El perfil es uno supercrítico de la NASA, porque Airbus no publica el suyo; el motor, el pilón y el sharklet son esquemáticos, y no hay torsión. Sirve para ver el cambio, no para calcular.
-  \item[¿Qué pasa si alguien cambia un dato sin querer?] Los datos leídos no se pueden modificar, cada resultado guarda la huella de los suyos y los tests que repiten los estudios fallan.
-  \item[¿Cómo escala?] El coste crece con el número de variables por el de misiones. Lo primero sería evaluar las siete misiones en paralelo, porque son independientes.
-  \item[¿Lo escribiste tú?] No línea a línea. Las decisiones de diseño y qué fuentes valen son mías, discutidas en sesiones con IA. De ahí salieron especificaciones escritas, agentes de IA programaron a partir de ellas y cada cambio pasó por tests y por mi revisión.
-\end{description}
-
 \end{document}
