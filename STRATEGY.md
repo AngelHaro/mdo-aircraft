@@ -108,11 +108,11 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 | #116 | step | Question 3 problem: Korn's law, anchored weights, mission set with the wing free | #39 | G5 | [plans/116-q3-problem.md](plans/116-q3-problem.md) | done |
 | #117 | step | Balance no worse than the neo: static margin and trim, tail fixed | #116 | G5 | [plans/117-q3-balance.md](plans/117-q3-balance.md) | done |
 | #118 | step | Margin check: the gain with the model perturbed; how question 3 is stated | #116, #117 | G5 | [plans/118-q3-margin.md](plans/118-q3-margin.md) | done |
-| #126 | step | Flap moment of each wing (Scholz), tropopause in `optimise_q3`, margin check run again | none | G5 | [plans/126-q3-flap-moment-tropopause.md](plans/126-q3-flap-moment-tropopause.md) | in review (PR #131) |
-| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | in review (PR #132) |
-| #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #126 | G5 | [plans/41-q3-mdf-idf.md](plans/41-q3-mdf-idf.md) | in review (PR #133) |
-| #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index against published ones | #40 | G5 | [plans/42-q3-pareto.md](plans/42-q3-pareto.md) | in progress |
-| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | open |
+| #126 | step | Flap moment of each wing (Scholz), tropopause in `optimise_q3`, margin check run again | none | G5 | [plans/126-q3-flap-moment-tropopause.md](plans/126-q3-flap-moment-tropopause.md) | done |
+| #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | done |
+| #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #126 | G5 | [plans/41-q3-mdf-idf.md](plans/41-q3-mdf-idf.md) | done |
+| #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index against published ones | #40 | G5 | [plans/42-q3-pareto.md](plans/42-q3-pareto.md) | done |
+| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | in progress |
 
 ## S9 · OpenMDAO check (#43)
 
