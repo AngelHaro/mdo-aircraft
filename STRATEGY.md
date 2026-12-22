@@ -125,7 +125,7 @@ Done when: comparison table produced. Depends on: S8. Touches: `src/mdo/omdao/`,
 
 ## S10 · Report, documentation, publication (#45)
 
-Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`.
+Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`, `studies/x_geometry/`, `config/geometry/`, `planform.py`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|

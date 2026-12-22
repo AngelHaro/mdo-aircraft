@@ -244,6 +244,10 @@ value of §1.5. The planform is the **reference trapezoid** defined by $S$, $AR$
 $\Lambda_{1/4}$ (design session 15 Dec 2026): the Airbus reference area belongs to a reference
 wing, the real cranked chords (6.07 / 3.76 / 1.50 m, MAC 4.19 m) are kept as data and the
 trapezoid's MAC (4.04 m at the A320 point) is reported against them; no kink is modelled.
+The **drawn wing** (`planform.py`, #142) is only for the figures: the cranked wing with the same area, span and
+sweep, the kink and chord ratios of the A320 and its MAC quarter chord fixed. It feeds nothing back into the
+model. Equations, hypotheses and the check against Airbus: `docs/knowledge/spec/2.4-geometry.md`; its data:
+`config/geometry/a320_drawing.yaml`.
 Outputs: wing span and total span with sharklets (+1.89 m), root and tip chords, MAC, wetted areas
 of wing, fuselage and tails (Sforza 2025 correlations; fuselage and tails fixed at the A320
 values), nacelle diameter, length and wetted area, and the nacelle low-point height
@@ -255,7 +259,7 @@ session 15 Dec 2026). How the axis may move with BPR is decided in #35.
 
 **Rules.** Pure geometry: no aerodynamic or weight correlations.
 
-**Source and status.** New. Primer §4, §7.6, Table 10; Sforza, *Wetted and projected area
+**Source and status.** Built (#16; drawn wing #142). Primer §4, §7.6, Table 10; Sforza, *Wetted and projected area
 relationships in commercial airplane design*, Aerospace 12(6) 462, 2025.
 
 ### Propulsion
@@ -457,11 +461,15 @@ A321 cross-check (`x_a321/`): `x_a321/run.py [--out DIR]` calls `mdo.aircraft.a3
 A320 knobs, at the A320 wing area and at 128 m², and writes `cross_check.json` and
 `payload_range.png` (#46); method, results and limits in `docs/knowledge/spec/2.11-a321.md`.
 
+Drawings (`x_geometry/`): `x_geometry/run.py [--out DIR]` draws the A320ceo, the A320neo and the `best` of
+`results/q3_remodelled/optimum.json` with `mdo.aircraft.planform` and writes `geometry.json`, `planform.png`,
+`sections.png` and `nacelles.png` (#142); contract in `docs/knowledge/spec/2.4-geometry.md`.
+
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
 **Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
 exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
-(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46) built. Formulation in
+(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46) and drawings (`x_geometry`, #142) built. Formulation in
 primer Table 11.
 
 ### OpenMDAO check
@@ -510,7 +518,7 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 | `src/mdo/common/` | laptop, CI | Units, ISA, constants, data loading (2.1) |
 | `src/mdo/core/` | laptop, CI | Variables, disciplines, MDA, drivers (2.2) |
 | `config/reference/` | – | Sourced data (2.3) |
-| `src/mdo/aircraft/geometry.py` | laptop, CI | Geometry (2.4) |
+| `src/mdo/aircraft/geometry.py`, `planform.py` | laptop, CI | Geometry and drawn wing (2.4) |
 | `src/mdo/aircraft/propulsion/` | laptop, CI | Cycle, sizing, weight, lapse (2.5) |
 | `src/mdo/aircraft/aero.py` | laptop, CI | Aerodynamics (2.6) |
 | `src/mdo/aircraft/weights.py` | laptop, CI | Weights (2.7) |
@@ -599,6 +607,7 @@ mdo-aircraft/
 |-- .github/            issue forms, PR template, CI, dependabot
 |-- config/
 |   |-- reference/      sourced data (2.3)
+|   |-- geometry/       data of the drawings (2.4, #142)
 |   `-- calibration/    ceo calibration result (new, #30)
 |-- docs/
 |   |-- blueprint/      this document
@@ -611,7 +620,7 @@ mdo-aircraft/
 |   |-- core/           2.2
 |   |-- aircraft/       2.4–2.10 (propulsion/ is a sub-package)
 |   `-- omdao/          2.12
-|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321; 2.12: x_openmdao
+|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321, x_geometry; 2.12: x_openmdao
 |-- tests/              mirrors src/mdo
 `-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```

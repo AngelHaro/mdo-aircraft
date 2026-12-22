@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import json
 import math
+import re
 import struct
 import time
 from pathlib import Path
@@ -223,3 +224,12 @@ def test_equal_axes(study):
         for axes in figures["sections"][0].axes
     ]
     assert scales == pytest.approx([scales[0]] * 3, rel=1e-6)
+
+
+def test_page_figures():
+    """Page 2.4 shows the three committed figures."""
+    page = REPO_DIR / "docs" / "knowledge" / "spec" / "2.4-geometry.md"
+    links = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", page.read_text(encoding="utf-8"))
+    shown = [(page.parent / link).resolve() for link in links]
+    assert shown == [COMMITTED.parent / name for name in FIGURES]
+    assert all(path.is_file() for path in shown)
