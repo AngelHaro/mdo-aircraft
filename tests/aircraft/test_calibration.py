@@ -9,6 +9,8 @@ import dataclasses
 import datetime
 import math
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy
@@ -598,3 +600,75 @@ def test_load_knobs_neo_errors(tmp_path):
         neo.write_text(text, encoding="utf-8")
         with pytest.raises(ValueError, match="must be exactly"):
             cal.load_knobs(neo_path=neo)
+
+
+def test_command_reproduces(tmp_path):
+    """#129: the command itself, from another folder, reproduces the committed file."""
+    before = CEO_YAML.read_bytes()
+    done = subprocess.run(
+        [sys.executable, "-m", "mdo.aircraft.calibration"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    lines = done.stdout.splitlines()
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert lines[-1] == f"Reproduced: {CEO_YAML}"
+    committed = yaml.safe_load(CEO_YAML.read_text(encoding="utf-8"))["knobs"]
+    assert [line.split(":")[0] for line in lines[:-1]] == list(committed)
+    assert all(str(value) in line for value, line in zip(committed.values(), lines, strict=False))
+    assert CEO_YAML.read_bytes() == before and not list(tmp_path.iterdir())
+
+
+def _edited_copy(tmp_path, old, new):
+    text = CEO_YAML.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path = tmp_path / "edited.yaml"
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "names"),
+    [
+        ("  k_reserve: 1.0\n", "  k_reserve: 1.0000000001\n", []),  # 1e-10, inside 1e-9
+        ("  k_reserve: 1.0\n", "  k_reserve: 1.00000001\n", ["k_reserve"]),  # 1e-8
+        ("  k_reserve: 1.0\n", "  k_reserve: .nan\n", ["k_reserve"]),
+        ("  k_reserve: 1.0\n", "  k_reserve: true\n", ["k_reserve"]),
+        ("  k_reserve: 1.0\n", "", ["k_reserve"]),
+        ("  k_reserve: 1.0\n", "  k_reserve: 2.0\n  k_reserve: 1.0\n", ["k_reserve"]),
+        ("  k_reserve: 1.0\n", "  k_reserve: 1.0\n  k_drag: 1.0\n", ["k_drag"]),
+        ("gate_g2: true\n", "gate_g2: false\n", ["gate_g2"]),
+        ("gate_g2: true\n", "", ["gate_g2"]),
+        ("  read_on: 2026-12-18\n", "  read_on: 2020-01-01\n", []),  # source: not compared
+    ],
+)
+def test_command_reports_a_difference(monkeypatch, capsys, tmp_path, result, old, new, names):
+    """#129: each kind of difference is named with exit 1, and the file is left as it was."""
+    monkeypatch.setattr(cal, "calibrate", lambda reference_dir: result)
+    path = _edited_copy(tmp_path, old, new)
+    before = path.read_bytes()
+    assert cal.calibration_differences(result, path) == names
+    assert cal._main(["--out", str(path)]) == (1 if names else 0)
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last == (f"Differs: {', '.join(names)}" if names else f"Reproduced: {path}")
+    assert path.read_bytes() == before
+
+
+def test_command_writes_only_on_request(monkeypatch, capsys, tmp_path, result):
+    """#129: a missing file is an error without --write, and is written with it."""
+    monkeypatch.setattr(cal, "calibrate", lambda reference_dir: result)
+    monkeypatch.setattr(cal, "git_commit", lambda repo_dir: "abc-dirty")
+    path = tmp_path / "new" / "ceo.yaml"
+    with pytest.raises(FileNotFoundError):
+        cal.calibration_differences(result, path)
+    with pytest.raises(SystemExit) as error:
+        cal._main(["--out", str(path)])
+    assert error.value.code == 2 and not path.parent.exists()
+    capsys.readouterr()
+    assert cal._main(["--write", "--out", str(path)]) == 0
+    assert str(path) in capsys.readouterr().out
+    assert yaml.safe_load(path.read_text(encoding="utf-8"))["source"]["commit"] == "abc-dirty"
+    assert cal.load_knobs(path) == result.knobs
+    assert cal._main(["--out", str(path)]) == 0

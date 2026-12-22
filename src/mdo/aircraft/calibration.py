@@ -8,10 +8,12 @@ enters the fit.
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import functools
 import math
 import os
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
@@ -51,6 +53,7 @@ from mdo.aircraft.weights import CertificateWeights, WingWeightReference
 from mdo.common.atmosphere import isa
 from mdo.common.constants import G0_M_S2
 from mdo.common.data import load
+from mdo.common.provenance import git_commit
 from mdo.common.units import KG_PER_T, M_PER_FL, M_PER_FT
 from mdo.core.discipline import Discipline
 from mdo.core.problem import Problem
@@ -58,6 +61,8 @@ from mdo.core.variables import Value
 
 ChartKey = tuple[Variant, float]
 """(variant, MTOW in t) of an Airbus payload-range chart."""
+
+REPRODUCED_REL_TOL: float = 1e-9  # knobs of a fresh calibration against the file (#30)
 
 # Knobs of question 1 stage 2 (#97), kept out of the ceo calibration file.
 NEO_KNOBS: tuple[str, ...] = ("k_tsfc_leap",)
@@ -999,6 +1004,63 @@ def write_calibration(
         yaml.safe_dump(tree, stream, sort_keys=False, width=100)
 
 
+def _read_knobs(path: str | os.PathLike[str]) -> tuple[dict[str, Any], list[str]]:
+    """Return the tree of a calibration file and its knob names as written, repeats included."""
+    text = Path(path).read_text(encoding="utf-8")
+    tree = yaml.safe_load(text)
+    if not isinstance(tree, dict) or not isinstance(tree.get("knobs"), dict):
+        raise ValueError(f"{os.fspath(path)}: no 'knobs' mapping")
+    # safe_load silently keeps the last of two equal keys: the composed nodes show both.
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    names = [
+        name.value for key, block in root.value if key.value == "knobs" for name, _ in block.value
+    ]
+    return tree, names
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def calibration_differences(
+    result: CalibrationResult, path: str | os.PathLike[str] = "config/calibration/ceo.yaml"
+) -> list[str]:
+    """Names of the entries of a calibration file that a fresh calibration does not reproduce.
+
+    Parameters
+    ----------
+    result : CalibrationResult
+    path : str or os.PathLike
+        A file of :func:`write_calibration`.
+
+    Returns
+    -------
+    list[str]
+        The knobs that differ by more than :data:`REPRODUCED_REL_TOL` (relative) or are missing,
+        extra or repeated in the file, and ``gate_g2`` if it differs. Empty when the file is
+        reproduced. ``source`` is not compared.
+
+    Raises
+    ------
+    FileNotFoundError
+        No such file.
+    ValueError
+        The file has no ``knobs`` mapping.
+    """
+    tree, names = _read_knobs(path)
+    fresh = {name: v for name, v in asdict(result.knobs).items() if name not in NEO_KNOBS}
+    differences = []
+    for name, value in fresh.items():
+        written = tree["knobs"].get(name)
+        same = _is_number(written) and math.isclose(written, value, rel_tol=REPRODUCED_REL_TOL)
+        if names.count(name) != 1 or not same:
+            differences.append(name)
+    differences += [name for name in dict.fromkeys(names) if name not in fresh]
+    if tree.get("gate_g2") is not result.gate_g2:
+        differences.append("gate_g2")
+    return differences
+
+
 def load_knobs(
     path: str | os.PathLike[str] = "config/calibration/ceo.yaml",
     neo_path: str | os.PathLike[str] | None = None,
@@ -1025,15 +1087,7 @@ def load_knobs(
         finite number >= 0; for ``neo_path``, a ``knobs`` mapping other than exactly
         ``{k_tsfc_leap: finite number > 0}``.
     """
-    text = Path(path).read_text(encoding="utf-8")
-    tree = yaml.safe_load(text)
-    if not isinstance(tree, dict) or not isinstance(tree.get("knobs"), dict):
-        raise ValueError(f"{os.fspath(path)}: no 'knobs' mapping")
-    # safe_load silently keeps the last of two equal keys: the composed nodes show both.
-    root = yaml.compose(text, Loader=yaml.SafeLoader)
-    names = [
-        name.value for key, block in root.value if key.value == "knobs" for name, _ in block.value
-    ]
+    tree, names = _read_knobs(path)
     expected = {field.name for field in fields(ModelKnobs)} - set(NEO_KNOBS)
     missing, unknown = expected - set(names), set(names) - expected
     repeated = {name for name in names if names.count(name) > 1}
@@ -1043,8 +1097,7 @@ def load_knobs(
             f"repeated {sorted(repeated)}"
         )
     for name, value in tree["knobs"].items():
-        is_number = isinstance(value, int | float) and not isinstance(value, bool)
-        if not (is_number and math.isfinite(value) and value >= 0.0):
+        if not (_is_number(value) and math.isfinite(value) and value >= 0.0):
             raise ValueError(
                 f"{os.fspath(path)}: knob {name} must be a finite number >= 0, got {value!r}"
             )
@@ -1058,10 +1111,48 @@ def load_knobs(
         if isinstance(block, dict) and set(block) == set(NEO_KNOBS)
         else None
     )
-    is_number = isinstance(value, int | float) and not isinstance(value, bool)
-    if not (is_number and math.isfinite(value) and value > 0.0):
+    if not (_is_number(value) and math.isfinite(value) and value > 0.0):
         raise ValueError(
             f"{os.fspath(neo_path)}: 'knobs' must be exactly {{k_tsfc_leap: finite number > 0}}, "
             f"got {block!r}"
         )
     return replace(knobs, k_tsfc_leap=float(value))
+
+
+_REPO_DIR = Path(__file__).resolve().parents[3]  # src/mdo/aircraft/calibration.py -> repository
+
+
+def _main(argv: Sequence[str] | None = None) -> int:
+    """``python -m mdo.aircraft.calibration [--write] [--out PATH] [--reference DIR]``.
+
+    Recalibrates and compares with ``--out``: 0 if the file is reproduced, 1 if not. With
+    ``--write`` it writes ``--out`` instead; the commit gets "-dirty" if tracked files changed.
+    Paths default to the repository of this file, so the command works from any directory.
+    """
+    parser = argparse.ArgumentParser(description="Recalibrate the model on the A320ceo (#30)")
+    parser.add_argument("--write", action="store_true", help="write --out instead of comparing")
+    parser.add_argument("--out", type=Path, default=_REPO_DIR / "config/calibration/ceo.yaml")
+    parser.add_argument("--reference", type=Path, default=_REPO_DIR / "config/reference")
+    arguments = parser.parse_args(argv)
+    if not arguments.write and not arguments.out.is_file():
+        parser.error(f"no file to compare: {arguments.out}")
+    commit = git_commit(_REPO_DIR)  # before anything is written
+    result = calibrate(arguments.reference)
+    if arguments.write:
+        write_calibration(result, arguments.out, commit=commit)
+        print(f"Written: {arguments.out}")
+        return 0
+    differences = calibration_differences(result, arguments.out)
+    committed = _read_knobs(arguments.out)[0]["knobs"]
+    for name, value in asdict(result.knobs).items():
+        if name not in NEO_KNOBS:
+            print(f"{name}: {value!r}, committed {committed.get(name, 'missing')!r}")
+    if differences:
+        print(f"Differs: {', '.join(differences)}")
+        return 1
+    print(f"Reproduced: {arguments.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(_main())

@@ -33,7 +33,8 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 | Purpose | Command |
 |---|---|
 | Question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`, `x_a321`) | `PY studies/q1_validation/run.py` (#32) |
-| Re-run the ceo calibration | `PY -m mdo.aircraft.calibration` (#30) |
+| Re-run the ceo calibration and compare it with the committed file (exit 1 if a knob differs; writes nothing) | `PY -m mdo.aircraft.calibration` (#30, #129) |
+| Write the ceo calibration (frozen since G4: only on purpose) | `PY -m mdo.aircraft.calibration --write [--out PATH]` |
 
 ## Documents
 
