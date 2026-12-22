@@ -443,10 +443,14 @@ writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 
 Question 3 (`q3_remodelled/`): formulation, constraints, reference and margin check in
 `docs/knowledge/spec/2.11-question3.md` (#39). `q3_margin/run.py [--out DIR] [--cases NAME ...]` calls
 `mdo.aircraft.question3_margin` and writes `margin.json` and `margin.png` (#118).
+`q3_remodelled/run.py [--out DIR] [--only {exploration,optimum,split,all}] [--n-starts N]` calls
+`mdo.aircraft.question3_study` and writes `exploration.csv`, `exploration.json`, `ranking.png`,
+`optimum.json`, `gain_split.json` and `gain_split.png` (#40).
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
-**Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built. The rest is new. Formulation in
+**Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
+exploration and optimum (#40) built. The rest is new. Formulation in
 primer Table 11.
 
 ### OpenMDAO check
