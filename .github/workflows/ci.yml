@@ -44,8 +44,8 @@ jobs:
       - name: Run tests (pytest, without the studies)
         run: pytest -m "not slow"
 
-  # Tests marked `slow` repeat a whole study (q1_validation, q1_mission_mix, q2_bpr,
-  # q2_mission_mix) and compare it with the committed results: about 1-2 min on a runner.
+  # Tests marked `slow` repeat a whole study and compare it with the committed results: about
+  # 10-12 min on a runner. Only this job installs OpenMDAO (#44), so its tests are marked `slow`.
   studies:
     name: Studies (slow tests, Python 3.13)
     runs-on: ubuntu-latest
@@ -64,7 +64,7 @@ jobs:
       - name: Install the project and dev tools
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,moo]"
+          pip install -e ".[dev,moo,omdao]"
 
       - name: Run the studies (pytest -m slow)
         run: pytest -m slow --durations=10
