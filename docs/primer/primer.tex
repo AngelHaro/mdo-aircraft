@@ -37,19 +37,18 @@
 \newcommand{\idea}[1]{\par\smallskip\noindent\fcolorbox{black!25}{black!4}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\small #1}}\par\smallskip}
 % Marca de procedencia
 \newcommand{\src}[1]{\textsuperscript{\scriptsize[#1]}}
-\newcommand{\pend}{\textcolor{orange!80!black}{\textbf{(pendiente)}}}
 \newcommand{\rev}{\textcolor{orange!80!black}{\textbf{(a verificar)}}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
 \title{Conocimientos para el proyecto \texttt{mdo-aircraft}\\\large Optimización multidisciplinar del compromiso TSFC--$L/D$--peso: del A320ceo al A320neo}
 \author{Ángel Haro Solís\\\small Technical University of Munich}
-\date{Versión 0.8 · 15 de diciembre de 2026}
+\date{Versión 0.9 · diciembre de 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Este documento reúne lo que hay que saber para llevar a cabo el proyecto: no es el plan del proyecto, sino la base técnica que lo sostiene. Parte de los apuntes de \emph{Aircraft Design Advanced} y de la lista de ecuaciones de diseño de aeronaves de la TUM, de los apuntes de Aeronaves de Ala Fija y de Certificación de la ETSIAE (UPM), y de fuentes técnicas buscadas aparte. Se cubren la ecuación de Breguet y el compromiso entre consumo específico, eficiencia aerodinámica y peso; los modelos de propulsión, aerodinámica y pesos al nivel del diseño conceptual; las restricciones reales (certificación CS-25, geometría y operación); los fundamentos de la optimización multidisciplinar (MDA, MDF, IDF, derivadas, condiciones KKT); y los datos del caso A320ceo--A320neo. Es un documento vivo: las partes marcadas \pend{} se completarán con los apuntes de Aerorreactores (UPM) y de optimización multidisciplinar, y las marcadas \rev{} son datos de memoria o de fuentes secundarias que hay que contrastar antes de usarlos en el código.
+Este documento reúne lo que hay que saber para llevar a cabo el proyecto: no es el plan del proyecto, sino la base técnica que lo sostiene. Parte de los apuntes de \emph{Aircraft Design Advanced} y de la lista de ecuaciones de diseño de aeronaves de la TUM, de los apuntes de Aeronaves de Ala Fija y de Certificación de la ETSIAE (UPM), y de fuentes técnicas buscadas aparte. Se cubren la ecuación de Breguet y el compromiso entre consumo específico, eficiencia aerodinámica y peso; los modelos de propulsión, aerodinámica y pesos al nivel del diseño conceptual; las restricciones reales (certificación CS-25, geometría y operación); los fundamentos de la optimización multidisciplinar (MDA, MDF, IDF, derivadas, condiciones KKT); y los datos del caso A320ceo--A320neo. Es un documento vivo: las marcadas \rev{} son datos de memoria o de fuentes secundarias; la \cref{sec:pend} dice cuáles usa el código y por qué.
 \end{abstract}
 
 \tableofcontents
@@ -172,7 +171,7 @@ Para las actuaciones fuera del punto de diseño, la lista de la cátedra da un m
 \begin{equation}
   \frac{T}{T_i} = \eta_e \left(\frac{v}{v_i}\right)^{n_v}\left(\frac{\rho}{\rho_i}\right)^{n_\rho}\left(\frac{n}{n_i}\right)^{3{,}5},
 \end{equation}
-con exponentes que dependen del tipo de motor. Este modelo es el que conecta el empuje de despegue (que dimensiona el motor por las restricciones de \cref{sec:restr}) con el empuje disponible en crucero.
+con exponentes que dependen del tipo de motor. La lista no publica esos exponentes para un BPR de 11, así que el proyecto no usa esta ley: el empuje fuera del punto de diseño sale del gasto corregido y del ciclo (\cref{eq:lapse}), y eso es lo que conecta el empuje de despegue (que dimensiona el motor por las restricciones de \cref{sec:restr}) con el disponible en crucero.
 
 \subsection{Modelo de consumo para el proyecto}\label{sec:prop_model}
 Hay dos niveles de modelo, y el proyecto debería pasar del primero al segundo:
@@ -243,7 +242,11 @@ El orden de magnitud es correcto: la TSFC de crucero del CFM56-5B se suele dar e
 \end{equation}
 Con el mismo empuje de crucero por motor (\SI{\ValCycFcr}{kN}: 70~t, $L/D=17$, dos motores) el gasto pasa de \num{\ValCycMdceo} a \num{\ValCycMdneo}~kg/s y el diámetro, de \num{\ValCycDceo} a \num{\ValCycDneo}~m, un 23\,\% más. Los valores absolutos son menores que los reales (1,73 y 1,98~m) porque el fan real se dimensiona en el final de subida y con margen, no en crucero; lo que vale para el proyecto es la tendencia. El diámetro alimenta la góndola ($1{,}22\,D_{fan}$, \cref{sec:engine_weight}), su resistencia, su peso y la distancia al suelo (\cref{sec:clearance}). Ese es el lazo de la pregunta~2: la TSFC baja con el BPR según la \cref{fig:cyclebpr}, pero el diámetro sube y con él la resistencia, el peso y el tren.
 
-\paragraph{Fuera del punto de diseño.} El curso muestra cómo cambian los parámetros con el Mach a $T_{t4}$ constante: el empuje específico baja al principio porque crece la resistencia de admisión $\dot m_0c_0$ y después lo compensa el efecto ram\src{TUM-FP} \cite{tum_fp}. Calcular bien esto exige mapas de componentes y su línea de funcionamiento, y eso no compensa aquí. Para despegue, segundo segmento y techo, el proyecto usará la ley de caída de empuje de la lista de la cátedra (\cref{sec:prop}) con sus exponentes calibrados para el BPR de cada motor, y el ciclo solo en el punto de diseño. Es el reparto habitual en diseño conceptual.
+\paragraph{Fuera del punto de diseño.} El curso muestra cómo cambian los parámetros con el Mach a $T_{t4}$ constante: el empuje específico baja al principio porque crece la resistencia de admisión $\dot m_0c_0$ y después lo compensa el efecto ram\src{TUM-FP} \cite{tum_fp}. Calcular bien esto exige mapas de componentes y su línea de funcionamiento, y eso no compensa aquí. El proyecto usa la semejanza de Mach del mismo curso (capítulo 6): a régimen máximo, el fan trabaja siempre con el mismo gasto corregido, y el empuje específico es el del ciclo en cada condición, con su FPR óptimo:
+\begin{equation}\label{eq:lapse}
+  T(M,h)=\dot m_{0,\mathrm{TOC}}\,\frac{p_{t2}}{p_{t2,\mathrm{TOC}}}\sqrt{\frac{T_{t2,\mathrm{TOC}}}{T_{t2}}}\;\frac{F_N}{\dot m_0}(M,h),
+\end{equation}
+donde TOC es el final de subida (FL350, $M=0{,}80$), que dimensiona el fan. El régimen de despegue añade $\Delta T_{t4}=\SI{160.9}{K}$, el único parámetro calibrado: es el que hace que el CFM56-5B4 dé su cociente publicado entre el empuje de subida (5630~lbf) y el de despegue (12\,010~daN). Así el BPR cambia la caída de empuje a través del mismo ciclo que da la TSFC. Comprobada sin ajustar contra el mapa de empuje del capítulo 4 (diapositiva 4-25), la desviación máxima es de 2,9 puntos.
 
 \idea{Con el ciclo, el motor deja de ser un dato y pasa a ser un modelo con una variable de diseño (BPR), unos parámetros de tecnología (OPR, $T_{t4}$, rendimientos) y dos salidas que acoplan con el resto del avión: TSFC con Breguet y diámetro del fan con peso, resistencia y restricciones geométricas.}
 
@@ -324,7 +327,7 @@ con $\kappa_A\approx0{,}95$ para perfiles supercríticos y $0{,}87$ para perfile
 \begin{equation}
   \Delta C_D=0{,}002\left[1+\frac{M-M_{DD}}{\Delta M}\right]^n,
 \end{equation}
-cuyos parámetros $\Delta M$ y $n$ hay que ajustar con datos \rev.
+con $\Delta M=0{,}1$ y $n=4$ en el proyecto, que es la ley de cuarta potencia de Lock.
 
 Para relacionar el espesor con el Mach, Torenbeek propone (ecuación 7-38 de su libro, recogida en los apuntes)\src{UPM-AAF}
 \begin{gather}
@@ -451,7 +454,7 @@ Subida en aproximación & gradiente $\ge2{,}1$\,\%, motor inoperativo, MLW & CS~
 Subida en aterrizaje & gradiente $\ge3{,}2$\,\%, todos los motores & 25.119 \cite{cfr25_119} \\
 Velocidades de despegue & $V_2\ge1{,}13V_{SR}$; $V_{FTO}\ge1{,}18V_{SR}$ & CS~25.107 \src{UPM-Cert} \\
 Distancia de despegue & máx.(motor inop. hasta 35~ft; 115\,\% de la de todos los motores) & 25.113 \cite{cfr25_113} \\
-Aproximación & $V_{REF}\ge1{,}23\,V_{SR0}$ \rev; limita $w/S$ & CS~25.125 \\
+Aproximación & $V_{REF}\ge1{,}23\,V_{SR0}$; limita $w/S$ & CS~25.125 \\
 Factor de carga límite & $n=2{,}1+\frac{24\,000}{W+10\,000}$, entre 2,5 y 3,8 ($W$ en lb) & CS~25.337 \src{UPM-Cert} \\
 Factor de seguridad & 1,5 sobre la carga límite & CS~25.303 \src{UPM-Cert} \\
 Envergadura & $b\le36$~m (aeropuerto código C) & OACI Anexo 14 \src{TUM-ADA} \\
@@ -482,7 +485,7 @@ Los apuntes de la UPM escriben las cuatro restricciones del dimensionado inicial
   \text{2.º segmento:}\quad \frac{T_{to}}{W_{to}}=\frac{N_e}{N_e-1}\,\frac{T_{to,1e}}{T_{2,1e}}\,\frac{W_2}{W_{to}}\left(\gamma_2+\frac{1}{E_2}\right),\\
   \text{crucero:}\quad \frac{T_{to}}{W_{to}}=\frac{T_{to}}{T}\left[\frac{\tfrac12\rho V^2C_{D0}}{W_{to}/S_w}+\left(\frac{W}{W_{to}}\right)^2\frac{2\,W_{to}/S_w}{\pi A\varphi\,\rho V^2}\right],
 \end{gather}
-donde $K_{to}$ y $K_l$ se ajustan con aviones semejantes y $E_2$ es la eficiencia aerodinámica en el segundo segmento. La segunda generaliza \cref{eq:2seg} a $N_e$ motores e incluye la caída de empuje y el peso consumido hasta el segundo segmento. Para el proyecto, $K_{to}$ y $K_l$ se calibrarán con las longitudes de pista del documento de características de Airbus \cite{airbus_ac_a320} \pend.
+donde $K_{to}$ y $K_l$ se ajustan con aviones semejantes y $E_2$ es la eficiencia aerodinámica en el segundo segmento. La segunda generaliza \cref{eq:2seg} a $N_e$ motores e incluye la caída de empuje y el peso consumido hasta el segundo segmento. En el proyecto, $K_{to}=\num{0.2060}$ y $K_l=\num{0.7567}$~m$^3$/N, calibradas con las longitudes de pista del A320ceo del documento de características de Airbus \cite{airbus_ac_2023}.
 
 Los coeficientes de sustentación máximos de \cref{tab:clmax} son los de los apuntes\src{UPM-AAF}; el A320 tiene flaps Fowler de una ranura y slats, de modo que su valor estará entre las filas de Fowler y de birranurado con slat. El incremento de cada dispositivo pasa del perfil al ala con $\Delta C_{L,max}=0{,}92\,(S_{fw}/S_w)\cos\Lambda_{1/4}\,\Delta c_{l,max}$.
 
@@ -546,7 +549,7 @@ Techo de empuje & empuje máximo de subida $\ge D+W\,\dot h_{min}/V$, con $\dot 
 
 Notas sobre cada cota:
 \begin{itemize}
-  \item \textbf{Mach.} El límite certificado es $M_{MO}=0{,}82$ \cite{tcds_a064}. En operación no se vuela pegado a él: el Mach económico de Airbus se limita a $M_{MO}-0{,}02$, que en la familia A320 es 0,80 (dato de fuente secundaria que cita a Airbus \rev). El A320 cruza típicamente a $M\approx0{,}78$ \rev. La cota inferior de 0,70 no es física, sino económica (punto siguiente).
+  \item \textbf{Mach.} El límite certificado es $M_{MO}=0{,}82$ \cite{tcds_a064}. En operación no se vuela pegado a él: el Mach económico de Airbus se limita a $M_{MO}-0{,}02$, que en la familia A320 es 0,80 (dato de fuente secundaria que cita a Airbus \rev). El A320 cruza típicamente a $M\approx0{,}78$: es el Mach de la tabla de crucero del FCOM que reproduce Airbus \cite{airbus_gtg_perf} (figura F27). La cota inferior de 0,70 no es física, sino económica (punto siguiente).
   \item \textbf{Por qué hace falta una cota inferior o un coste del tiempo.} Si el objetivo es solo el combustible, el optimizador tiende a velocidades bajas: el máximo de alcance específico está por debajo del Mach de operación. Los apuntes lo muestran con el Ce-Liner, cuyo óptimo con restricciones estaba en $M=0{,}71$ y FL310\src{TUM-ADA} \cite{tum_ada_l2}. En operación se vuela más deprisa porque el tiempo también cuesta. La velocidad de largo alcance se define como la que da el 99\,\% del alcance específico máximo y suele ser un 3--5\,\% más rápida \cite{wiki_cruise}. La velocidad ECON minimiza el coste con el índice de coste, que es el cociente entre coste del tiempo y coste del combustible \cite{wiki_cruise}. Hay dos formas de recogerlo en la MDO:
   \begin{enumerate}
     \item minimizar el combustible con una restricción de tiempo de bloque (o $M\ge M_{min}$);
@@ -753,7 +756,7 @@ Distancia góndola--suelo, a MRW & 0,568--0,592~m & 0,46--0,47~m & \cite{airbus_
 \end{tabularx}
 \end{table}
 
-Sobre la mejora real: con datos de aerolínea de 2018, el LEAP consumió un 16,7\,\% menos de combustible por asiento y hora que el CFM56 en la flota de Frontier \cite{airinsight2019}; Airbus anuncia al menos un 20\,\% menos por asiento, pero esa cifra incluye la cabina más densa y los sharklets \cite{airbus_a320neo}. Para validar el modelo, la referencia útil es del orden del 15\,\% a igualdad de cabina, y conviene separar el efecto de los sharklets, que Airbus cifra en un 3,5\,\% en vuelos largos \rev.
+Sobre la mejora real: con datos de aerolínea de 2018, el LEAP consumió un 16,7\,\% menos de combustible por asiento y hora que el CFM56 en la flota de Frontier \cite{airinsight2019}; Airbus anuncia al menos un 20\,\% menos por asiento, pero esa cifra incluye la cabina más densa y los sharklets \cite{airbus_a320neo}. Para validar el modelo, la referencia útil es del orden del 15\,\% a igualdad de cabina, y conviene separar el efecto de los sharklets: en los gráficos de carga de pago--alcance de Airbus del A320ceo \cite{airbus_ac_2023}, el parámetro de alcance con sharklets es un 4,65\,\% mayor que con aletas (media de los de 73,5 y 78~t).
 
 \subsection{Las tres preguntas como problemas de optimización}
 \begin{table}[h]
@@ -774,17 +777,12 @@ Lo que se aprende & MDA, calibración & KKT, multiplicadores & MDF frente a IDF,
 \end{table}
 
 %======================================================================
-\section{Lo que falta y lo que hay que verificar}\label{sec:pend}
+\section{Lo que queda por verificar}\label{sec:pend}
+De esta lista, el código usa los parámetros de ciclo del primer punto y, solo como cotas de las variables, los límites del último; lo demás no entra en los resultados del proyecto.
 \begin{itemize}
-  \item \rev{} OPR y $T_{t4}$ de crucero del CFM56-5B y del LEAP-1A en \cref{tab:ciclo}, y TSFC de crucero del CFM56-5B: estimaciones; buscar datos publicados para calibrar.
-  \item \pend{} Curvas de longitud de pista del documento de características del A320 \cite{airbus_ac_2023} (páginas 169--183), para calibrar $K_{to}$ y $K_l$. Se pueden extraer de los trazos vectoriales igual que las de carga de pago--alcance.
-  \item \rev{} Parámetros $\Delta M$ y $n$ de la ley de resistencia de onda de la UPM.
-  \item \rev{} Ecuaciones de Raymer citadas de memoria (TSFC y peso del motor, factores de forma, fricción): contrastar con la edición del libro antes de programarlas.
-  \item \rev{} Distancia góndola--suelo de 0,56 y 0,46~m: fuente secundaria; contrastar con la sección 2-3 de \cite{airbus_ac_a320}.
-  \item \rev{} Empuje de despegue del LEAP-1A26: está en el certificado E.110, pero su tabla no se puede leer de forma fiable en texto.
-  \item \rev{} Mach típico de 0,78 y límite ECON de $M_{MO}-0{,}02$: fuentes secundarias. (La velocidad ascensional residual de 300~ft/min del techo de empuje quedó verificada el 17/12/2026 en \cite{airbus_gtg_perf}, §G.2.1.3.)
-  \item Verificados el 17/12/2026: $V_{REF}\ge1{,}23V_{SR0}$ (CS~25.125(b)(2)(i), igual que 14~CFR 25.125) y la correlación de volumen de combustible de Torenbeek, $V=0{,}54\,(S^2/b)\,(t/c)_r\,(1+\lambda\sqrt\tau+\lambda^2\tau)/(1+\lambda)^2$ (Torenbeek 1988, en Scholz, \emph{Aircraft Design}, HAW, cap.~7, ec.~7.35; $V\propto S^{1,5}A^{-0,5}\,t/c$, sin efecto de la flecha).
-  \item \rev{} Efecto de los sharklets (3,5\,\% en vuelos de más de \num{2800}~km): dato de Airbus citado en fuentes secundarias.
+  \item \rev{} OPR y $T_{t4}$ de crucero del CFM56-5B y del LEAP-1A (\cref{tab:ciclo}) y TSFC de crucero del CFM56-5B: estimaciones; no hay dato público de crucero. El código las usa, con el nivel de TSFC calibrado con los consumos del FCOM y el cociente entre motores con los planes de vuelo Lido.
+  \item \rev{} Ecuaciones de Raymer citadas de memoria (TSFC y peso del motor, factores de forma): el código no las usa. La TSFC sale del ciclo, el peso del motor de la ley de Drela y los factores de forma de los apuntes de Aeronaves de Ala Fija.
+  \item \rev{} Límite ECON de $M_{MO}-0{,}02$ y altitudes habituales de las aerolíneas: fuentes secundarias. El proyecto los usa solo como cotas declaradas de las variables.
 \end{itemize}
 
 %======================================================================
