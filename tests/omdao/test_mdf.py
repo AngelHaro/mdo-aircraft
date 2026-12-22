@@ -10,9 +10,12 @@ import pytest
 om = pytest.importorskip("openmdao.api")
 
 from mdo.core import (  # noqa: E402 - after importorskip: openmdao is an optional extra
+    MDF,
     Constraint,
     DesignVariable,
     Discipline,
+    DriverOptions,
+    GaussSeidel,
     Objective,
     Problem,
     Variable,
@@ -20,7 +23,12 @@ from mdo.core import (  # noqa: E402 - after importorskip: openmdao is an option
 from mdo.core.examples.sellar import SELLAR_YAML  # noqa: E402
 from mdo.core.examples.toys import Affine  # noqa: E402
 from mdo.omdao.component import DisciplineComponent  # noqa: E402
-from mdo.omdao.mdf import run_openmdao, to_openmdao  # noqa: E402
+from mdo.omdao.mdf import (  # noqa: E402
+    derivative_difference,
+    multipliers_openmdao,
+    run_openmdao,
+    to_openmdao,
+)
 
 # Only the CI job of the studies installs openmdao, and it runs `-m slow`.
 pytestmark = pytest.mark.slow
@@ -148,3 +156,46 @@ def test_only_omdao_imports_openmdao():
             if any(name.split(".")[0] == "openmdao" for name in names):
                 importers.add(path.relative_to(SRC_DIR).parts[:2])
     assert importers == {("mdo", "omdao")}
+
+
+def _our_optimum(problem):
+    return MDF(problem, GaussSeidel(problem), DriverOptions(fd_step=1e-6)).run()
+
+
+def test_derivatives():
+    """Total derivatives of Sellar at its optimum: 1e-5 scaled, and the hand value at (5, 2)."""
+    problem = sellar()
+    assert 0.0 < derivative_difference(problem, _our_optimum(problem).x) <= 1e-5
+    # By hand at z = (5, 2), x = 1: y1 = z0**2 + z1 + x - 0.2 y2, y2 = sqrt(y1) + z0 + z1, so
+    # dy1/dx = 1 / (1 + 0.2 s) with s = 0.5 / sqrt(y1); g1 = 3.16 - y1.
+    prob = to_openmdao(problem)
+    prob.run_model()
+    slope = 0.5 / math.sqrt(25.58830237)
+    expected = -1.0 / (1.0 + 0.2 * slope)
+    assert prob.compute_totals(of=["g1"], wrt=["x"])["g1", "x"][0, 0] == pytest.approx(
+        expected, rel=1e-8
+    )
+
+
+def test_multipliers():
+    """Multipliers of Sellar under our labels, positive, within 1e-4 of ours."""
+    problem = sellar()
+    ours = _our_optimum(problem)
+    theirs = multipliers_openmdao(problem, ours.x)
+    assert set(theirs) == set(ours.active) == {"g1:upper", "z[1]:lb", "x:lb"}
+    for label, value in theirs.items():
+        assert value > 0.0
+        assert value == pytest.approx(ours.multipliers[label], abs=1e-4)
+
+
+def test_multipliers_of_lower_rows_and_upper_bounds():
+    """By hand: min 2 a - 3 b with the row a >= 3 (ref 2) and the bound b <= 1."""
+    problem = Problem(
+        [Affine("y", {"a": 2.0, "b": -3.0}, 0.0, name="cost"), Affine("r", {"a": 1.0}, 0.0)],
+        [DesignVariable("a", 0.0, 10.0, 5.0), DesignVariable("b", 0.0, 1.0, 0.5)],
+        Objective("y"),
+        [Constraint("r", lower=3.0, ref=2.0)],
+    )
+    # d y/d a = 2 = lambda d r/d a / ref -> lambda = 4; d y/d b = -3 -> nu_ub = 3.
+    theirs = multipliers_openmdao(problem, {"a": 3.0, "b": 1.0})
+    assert theirs == pytest.approx({"r:lower": 4.0, "b:ub": 3.0}, rel=1e-5)

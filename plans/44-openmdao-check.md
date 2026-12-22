@@ -250,3 +250,4 @@ Pre-approved: packages: openmdao>=3.45.2,<3.46 (extra `[omdao]`, in the `.venv` 
 
 ## Progress
 - P1: done
+- P2: done

@@ -16,6 +16,7 @@ from typing import Literal, get_args
 import numpy
 import openmdao.api as om
 
+from mdo.core.mda import GaussSeidel
 from mdo.core.problem import Problem
 from mdo.core.variables import Value
 from mdo.omdao.component import FD_STEP, DisciplineComponent
@@ -28,6 +29,8 @@ __all__ = [
     "SOLVER_TOL",
     "OpenMDAORun",
     "Optimizer",
+    "derivative_difference",
+    "multipliers_openmdao",
     "run_openmdao",
     "to_openmdao",
 ]
@@ -48,6 +51,9 @@ Optimizer = Literal["SLSQP", "COBYLA"]
 """The optimisers of the check: with gradients and without."""
 
 _SOLVER_MAX_ITER = 100
+_CENTRAL_STEP = 1e-4  # of the range: our derivatives, through a tightly converged MDA
+_REFERENCE_MDA_TOL = 1e-12
+_REFERENCE_MDA_MAX_ITER = 200
 _WHOLE_MODEL = "The top level group has a nonlinear solver that computes gradients"
 _TOL: Mapping[str, float] = {"SLSQP": SLSQP_TOL, "COBYLA": COBYLA_TOL}
 _MAX_ITER: Mapping[str, int] = {"SLSQP": 200, "COBYLA": 5000}
@@ -206,3 +212,92 @@ def run_openmdao(problem: Problem, optimizer: Optimizer = "SLSQP") -> OpenMDAORu
         evaluations={d.name: d.n_evaluations - before[d.name] for d in problem.disciplines},
         wall_time_s=wall_time_s,
     )
+
+
+def _solved_at(problem: Problem, x: Mapping[str, Value]) -> om.Problem:
+    """Return the OpenMDAO problem with its couplings solved at the design ``x``."""
+    prob = to_openmdao(problem)
+    for dv in problem.design_variables:
+        prob.set_val(dv.name, x[dv.name])
+    prob.run_model()
+    return prob
+
+
+def derivative_difference(problem: Problem, x: Mapping[str, Value]) -> float:
+    """Return the largest scaled difference between OpenMDAO's total derivatives and ours at ``x``.
+
+    Over d(objective, row outputs)/d(design variables), each entry scaled by range(design
+    variable) / ref(row). OpenMDAO solves the coupled linear system (``compute_totals``; unified
+    derivatives equation, Martins and Ning, *Engineering Design Optimization* (2021), §13.3);
+    ours are central differences with a step of 1e-4 of the range through
+    ``GaussSeidel(tol=1e-12, max_iter=200)``.
+
+    Parameters
+    ----------
+    problem : Problem
+        As :func:`to_openmdao`.
+    x : Mapping[str, Value]
+        Design, SI, every design variable of ``problem``.
+
+    Returns
+    -------
+    float
+        Dimensionless, >= 0.
+    """
+    objective = problem.objective
+    refs = [(objective.name, objective.ref), *((row.name, row.ref) for row in problem.constraints)]
+    outputs = list(dict.fromkeys(name for name, _ in refs))
+    names = [dv.name for dv in problem.design_variables]
+    totals = _solved_at(problem, x).compute_totals(of=outputs, wrt=names)
+
+    mda = GaussSeidel(problem, tol=_REFERENCE_MDA_TOL, max_iter=_REFERENCE_MDA_MAX_ITER)
+    largest = 0.0
+    for dv in problem.design_variables:
+        base = numpy.asarray(x[dv.name], dtype=float)
+        span = numpy.ravel(numpy.asarray(dv.upper) - numpy.asarray(dv.lower))
+        for i, width in enumerate(span):
+            states = []
+            for sign in (1.0, -1.0):
+                moved = base.copy().reshape(-1)
+                moved[i] += sign * _CENTRAL_STEP * width
+                value = float(moved[0]) if base.shape == () else moved.reshape(base.shape)
+                states.append(mda.solve({**x, dv.name: value}).values)
+            for name, ref in refs:
+                plus, minus = (numpy.ravel(state[name]) for state in states)
+                ours = (plus - minus) / (2.0 * _CENTRAL_STEP)  # already times the range
+                theirs = totals[name, dv.name][:, i] * width
+                largest = max(largest, float(numpy.max(numpy.abs(theirs - ours))) / ref)
+    return largest
+
+
+def multipliers_openmdao(problem: Problem, x: Mapping[str, Value]) -> dict[str, float]:
+    """Return the scaled Lagrange multipliers that OpenMDAO estimates at ``x``.
+
+    Those of ``Driver.compute_lagrange_multipliers`` (least squares on the active gradients), for
+    the active rows and bounds only, under the labels of
+    :attr:`~mdo.core.result.OptResult.multipliers`. OpenMDAO gives a lower side a negative sign;
+    here a multiplier is positive on either side, so a negative one is not optimal.
+
+    Parameters
+    ----------
+    problem : Problem
+        As :func:`to_openmdao`.
+    x : Mapping[str, Value]
+        Design, SI, at an optimum.
+
+    Returns
+    -------
+    dict[str, float]
+    """
+    prob = _solved_at(problem, x)  # kept in a name: its driver only holds a weak reference to it
+    variables, rows = prob.driver.compute_lagrange_multipliers(driver_scaling=True)
+    found: dict[str, float] = {}
+    for active, sides in ((rows, ("lower", "upper")), (variables, ("lb", "ub"))):
+        for name, entry in active.items():
+            values = numpy.ravel(entry["multipliers"])
+            scalar = problem.variables[name].shape == ()
+            for index, bound in zip(entry["indices"], entry["active_bounds"], strict=True):
+                element = name if scalar else f"{name}[{index}]"
+                side = sides[0] if bound < 0 else sides[1]
+                found[f"{element}:{side}"] = float(bound * values[index])
+    return found
