@@ -33,7 +33,10 @@ from mdo.aircraft.weights import (
     remodelled_wing,
     wing_weight_torenbeek_kg,
 )
+from mdo.common.atmosphere import H_TROPOPAUSE_M
 from mdo.common.data import load
+from mdo.core.drivers import MDF, DriverOptions
+from mdo.core.mda import GaussSeidel
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
@@ -428,6 +431,140 @@ def test_full_optimum(knobs, mix, settings):
         "landing_field_length_m:upper",
         "thickness_mean:lb",
     }
+
+
+class _Run:
+    """Stand-in for an OptResult: what ``solve_starts`` reads and ``_point`` is faked to read."""
+
+    def __init__(self, fuel_kg, converged, altitude_m=10_800.0):
+        self.fuel_kg, self.converged = fuel_kg, converged
+        self.x = {"altitude_cruise_m": altitude_m}
+
+
+def _fake_driver(monkeypatch, first, others, answer=None):
+    """Make ``solve_starts`` run a fake driver: ``first``, then ``others`` from multistart.
+
+    Returns the calls to multistart and the starts given to ``tropopause_optimum``, which
+    answers ``answer``.
+    """
+    calls, judged = [], []
+    monkeypatch.setattr(question3, "GaussSeidel", lambda *args, **kw: None)
+
+    class Driver:
+        def __init__(self, *args):
+            pass
+
+        def run(self):
+            return first
+
+    def fake_multistart(driver, n, seed):
+        calls.append((n, seed))
+        return list(others[:n])
+
+    def fake_tropopause(problem, start, fd_step=None):
+        judged.append(start["altitude_cruise_m"])
+        return answer
+
+    monkeypatch.setattr(question3, "MDF", Driver)
+    monkeypatch.setattr(question3, "multistart", fake_multistart)
+    monkeypatch.setattr(question3, "tropopause_optimum", fake_tropopause)
+    monkeypatch.setattr(
+        question3,
+        "_point",
+        lambda run, problem: question3.Q3Point({}, run.fuel_kg, run.converged, 0.0, (), {}, ""),
+    )
+    return calls, judged
+
+
+def _fuels(points):
+    return [(point.weighted_trip_fuel_kg, point.converged) for point in points]
+
+
+def test_solve_starts(monkeypatch):
+    """Retry, tropopause, away from it and none converged, with a fake driver (spec #126 P2)."""
+    with pytest.raises(ValueError, match="n_starts"):
+        question3.solve_starts("problem", n_starts=0)
+    # Retry: a converged first run is kept alone; an unconverged one gets retry_starts starts.
+    calls, judged = _fake_driver(monkeypatch, _Run(3300.0, True), [_Run(3200.0, True)] * 2)
+    assert _fuels(question3.solve_starts("problem", retry_starts=3)) == [(3300.0, True)]
+    assert calls == [] and judged == []
+    others = [_Run(3290.0, False), _Run(3250.0, True)]
+    calls, _ = _fake_driver(monkeypatch, _Run(3300.0, False), others)
+    points = question3.solve_starts("problem", seed=7, retry_starts=3)
+    assert calls == [(2, 7)]
+    assert _fuels(points) == [(3300.0, False), (3290.0, False), (3250.0, True)]
+    # Without retry_starts an unconverged first run stays alone; n_starts above it wins.
+    calls, _ = _fake_driver(monkeypatch, _Run(3300.0, False), others)
+    assert _fuels(question3.solve_starts("problem")) == [(3300.0, False)]
+    assert calls == []
+    calls, _ = _fake_driver(monkeypatch, _Run(3300.0, False), [_Run(3280.0, True)] * 4)
+    assert len(question3.solve_starts("problem", n_starts=5, retry_starts=3)) == 5
+    assert calls == [(4, 0)]
+    # Tropopause: the first unconverged run within 1 m is judged, its result appended.
+    stuck = [_Run(3237.1, False, 10_999.2), _Run(3237.0, False, 10_999.999)]
+    calls, judged = _fake_driver(
+        monkeypatch, _Run(3237.2, False, 10_998.0), stuck, _Run(3237.1, True, 11_000.0)
+    )
+    points = question3.solve_starts("problem", retry_starts=3)
+    assert judged == [10_999.2]
+    assert _fuels(points)[-1] == (3237.1, True) and len(points) == 4
+    # The two sides do not settle it: nothing appended, every point unconverged.
+    _, judged = _fake_driver(monkeypatch, _Run(3237.2, False, 10_999.99), [], None)
+    points = question3.solve_starts("problem")
+    assert judged == [10_999.99] and _fuels(points) == [(3237.2, False)]
+    # Away from the tropopause (1.5 m below, or above), or converged at it: not judged.
+    for altitude_m in (10_998.5, 11_001.5):
+        _, judged = _fake_driver(monkeypatch, _Run(3300.0, False, altitude_m), [], _Run(1.0, True))
+        assert _fuels(question3.solve_starts("problem")) == [(3300.0, False)]
+        assert judged == []
+    _, judged = _fake_driver(monkeypatch, _Run(3300.0, True, 11_000.0), [], _Run(1.0, True))
+    assert _fuels(question3.solve_starts("problem")) == [(3300.0, True)]
+    assert judged == []
+    # optimise_q3 refuses a set with no converged point, as before.
+    monkeypatch.setattr(question3, "question3_problem", lambda *args: "problem")
+    _fake_driver(monkeypatch, _Run(3300.0, False), [_Run(3200.0, False)] * 2)
+    with pytest.raises(ValueError, match="no start of 3 converged"):
+        question3.optimise_q3(None, None, None, retry_starts=3)
+
+
+@pytest.fixture(scope="module")
+def lhs_01(settings):
+    """Return the settings of ``lhs_01`` of the margin study (studies/q3_margin/study.yaml)."""
+    import yaml
+
+    from mdo.aircraft.question3_margin import margin_cases
+
+    text = (REPO_DIR / "studies" / "q3_margin" / "study.yaml").read_text(encoding="utf-8")
+    study = yaml.safe_load(text)
+    cases = margin_cases(settings, int(study["n_combined"]), int(study["seed"]))
+    return {case.name: case.settings for case in cases}["lhs_01"]
+
+
+@pytest.mark.slow
+def test_optimise_q3_at_the_tropopause(knobs, mix, settings, lhs_01):
+    """lhs_01's full optimum converges at the tropopause; one start equals a plain MDF run."""
+    best = question3.best_q3(
+        question3.optimise_q3(knobs, mix, lhs_01, retry_starts=3, reference_dir=REFERENCE_DIR)
+    )
+    print(
+        f"\nlhs_01: {best.weighted_trip_fuel_kg!r} kg, altitude "
+        f"{best.design['altitude_cruise_m']!r} m, kkt {best.kkt_residual}, active {best.active}"
+    )
+    # Converged within 1 m of 11 000 m, by the two-sided rule or by an ordinary start (AH, #126).
+    assert best.converged and best.kkt_residual <= 1e-6
+    distance_m = abs(best.design["altitude_cruise_m"] - H_TROPOPAUSE_M)
+    assert distance_m <= question3.NEAR_TROPOPAUSE_M
+    # n_starts = 1 is the plain driver run from the neo, as before #126.
+    points = question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    problem = question3.question3_problem(knobs, mix, settings, reference_dir=REFERENCE_DIR)
+    direct = MDF(
+        problem,
+        GaussSeidel(problem, tol=question3._MDA_TOL, max_iter=question3._MDA_MAX_ITER),
+        DriverOptions(fd_step=None),
+    ).run()
+    print(f"\nnominal: {points[0].weighted_trip_fuel_kg!r} kg, direct {direct.objective!r} kg")
+    assert len(points) == 1 and points[0].converged and direct.converged
+    assert points[0].weighted_trip_fuel_kg == pytest.approx(direct.objective, rel=1e-9)
 
 
 def test_new_arguments_refused(knobs, mix):

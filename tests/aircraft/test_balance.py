@@ -13,9 +13,12 @@ import numpy
 import pytest
 
 from mdo.aircraft import balance, question3
+from mdo.aircraft import question3_margin as margin
+from mdo.aircraft.aero.highlift import DELTA_CL_FOWLER, calibrate_high_lift, flapped_area_ratios
 from mdo.aircraft.calibration import load_knobs
-from mdo.aircraft.geometry import wing
+from mdo.aircraft.geometry import AirframeIdentity, wing
 from mdo.aircraft.mission_set import load_mission_mix
+from mdo.common.data import load
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
@@ -115,7 +118,7 @@ def test_neo_is_the_reference(ref):
 
 @pytest.mark.parametrize(
     ("area_m2", "aspect_ratio", "low", "cruise", "load"),
-    [(134.6, 8.644, -0.0550, -0.0459, 0.170), (110.0, 10.5, 0.0799, 0.0677, -0.165)],
+    [(134.6, 8.644, -0.0550, -0.0459, 0.1621), (110.0, 10.5, 0.0799, 0.0677, -0.1584)],
 )
 def test_area_trend(ref, area_m2, aspect_ratio, low, cruise, load):
     """Prototype values at the neo weights; the larger wing breaks all three rows."""
@@ -158,20 +161,21 @@ def test_hand_neutral_point(ref):
 
 
 def test_forward_tolerance(ref, settings):
-    """0.5 % MAC of forward CG on the neo's tail load: 0.0196 (C_L,max 2.6772 x 1.088646)."""
+    """0.5 % MAC of forward CG on the neo's tail load: 0.01719 (C_L,max 2.6772 x 1.088646)."""
     hand = balance.forward_tolerance(ref, 2.6772 * 1.088646)
     model = balance.forward_tolerance(ref, ref.neo_cl_max_landing)
     print(f"\nforward tolerance: hand C_L,max {hand}, model {model}")
-    assert hand == pytest.approx(0.0196, abs=1e-4)
-    assert model == pytest.approx(0.0196, abs=1e-4)
+    assert hand == pytest.approx(0.01719, abs=1e-4)
+    assert model == pytest.approx(0.01719, abs=1e-4)
     assert ref.neo_cl_max_landing == pytest.approx(2.6772 * settings.k_cl_max_landing, rel=1e-4)
     # Equal to the change of the neo's tail load, written out, when its forward CG moves
     # 0.5 % of c_ref forward (17 % -> 16.5 %).
     cl = ref.neo_cl_max_landing / 1.23**2
     mac_m = ref.neo_wing.mac_m
+    neo_moment = abs(balance.wing_zero_lift_moment(ref.flapped_section_moment, ref.neo_wing))
 
     def load(forward):
-        return 0.35 * mac_m + cl * (0.25 - forward) * 4.1935
+        return neo_moment * mac_m + cl * (0.25 - forward) * 4.1935
 
     assert load(0.165) / load(0.17) - 1.0 == pytest.approx(model, rel=1e-12)
     # A design whose tail load grows by the tolerance sits exactly on the row's limit: the
@@ -181,6 +185,93 @@ def test_forward_tolerance(ref, settings):
     assert ratio == pytest.approx(1.0 + model, rel=1e-12)
     moved = dataclasses.replace(ref, forward_limit=0.165)
     assert balance.forward_tolerance(moved, ref.neo_cl_max_landing) != model
+
+
+def _a320_flap():
+    """Return (dc_l, c'/c) of the A320 landing flap, from the high-lift calibration (spec #126)."""
+    identity = load(REFERENCE_DIR / "a320_identity.yaml")
+    design_data = load(REFERENCE_DIR / "a320_design_data.yaml")
+    model = calibrate_high_lift(identity, design_data)
+    w = identity.wing
+    a320 = wing(
+        w.area_m2,
+        w.aspect_ratio_nd,
+        w.sweep_c4_rad,
+        w.thickness_mean_nd,
+        AirframeIdentity.from_reference(identity),
+    )
+    ratio = flapped_area_ratios(a320, model.fuselage_width_m, model.flap_span_ratio)[0]
+    flap_m2 = design_data.jenkinson.high_lift.flap_area_m2
+    return DELTA_CL_FOWLER * model.factors["FULL"], 1.0 + flap_m2 / (ratio * a320.area_m2)
+
+
+def test_flapped_section_moment():
+    """Scholz eqs. 11.30-11.31 by hand: -0.1 + 1.720416 (0.25 - 0.44 x 1.244597)."""
+    increment, extension = _a320_flap()
+    assert increment == pytest.approx(1.720416, abs=1e-6)
+    assert extension == pytest.approx(1.244597, abs=1e-6)
+    got = balance.flapped_section_moment(-0.1, increment, 0.44, extension)
+    assert got == pytest.approx(-0.1 + 1.720416 * (0.25 - 0.44 * 1.244597), abs=1e-5)
+    assert got == pytest.approx(-0.612035, abs=1e-5)
+    # Unextended flap: c'/c = 1.
+    assert balance.flapped_section_moment(-0.1, increment, 0.44, 1.0) == pytest.approx(
+        -0.42688, abs=1e-4
+    )
+    # No flap lift: the airfoil's own moment.
+    assert balance.flapped_section_moment(-0.1, 0.0, 0.44, 1.3) == -0.1
+    # Negative controls.
+    for args, match in (
+        ((math.nan, 1.0, 0.44, 1.0), "airfoil_moment"),
+        ((-0.1, math.nan, 0.44, 1.0), "flap_lift_increment"),
+        ((-0.1, -0.1, 0.44, 1.0), "flap_lift_increment"),
+        ((-0.1, 1.0, 0.0, 1.0), "centre_of_pressure"),
+        ((-0.1, 1.0, 1.0, 1.0), "centre_of_pressure"),
+        ((-0.1, 1.0, math.nan, 1.0), "centre_of_pressure"),
+        ((-0.1, 1.0, 0.44, 0.99), "chord_extension"),
+        ((-0.1, 1.0, 0.44, math.inf), "chord_extension"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            balance.flapped_section_moment(*args)
+
+
+def test_wing_zero_lift_moment(ref):
+    """Scholz eq. 11.33 without twist; its limits A/(A + 2) unswept and cos^2 L for A -> inf."""
+    a320 = ref.neo_wing
+    assert balance.wing_zero_lift_moment(1.0, a320) == pytest.approx(0.688951, abs=1e-5)
+    for aspect in (6.0, 9.4, 12.0):
+        unswept = wing(122.4, aspect, 0.0, 0.119, ref.identity)
+        factor = balance.wing_zero_lift_moment(1.0, unswept)
+        assert factor == pytest.approx(aspect / (aspect + 2.0), rel=1e-12)
+    sweep_rad = math.radians(25.0)
+    slender = wing(122.4, 1e6, sweep_rad, 0.119, ref.identity)
+    assert balance.wing_zero_lift_moment(1.0, slender) == pytest.approx(
+        math.cos(sweep_rad) ** 2, rel=1e-5
+    )
+    assert balance.wing_zero_lift_moment(-0.5, a320) == pytest.approx(-0.5 * 0.688951, abs=1e-5)
+    with pytest.raises(ValueError, match="section_moment"):
+        balance.wing_zero_lift_moment(math.nan, a320)
+
+
+def test_flap_moment_of_the_a320(ref):
+    """The A320 section and wing moments; each wing gets its own (spec #126 *Validation*)."""
+    assert ref.flapped_section_moment == pytest.approx(-0.612035, abs=1e-5)
+    neo_moment = balance.wing_zero_lift_moment(ref.flapped_section_moment, ref.neo_wing)
+    assert neo_moment == pytest.approx(-0.42166, abs=1e-4)
+    a320 = ref.neo_wing
+    for sweep_deg, expected in ((22.0, 1.0306), (28.0, 0.9656)):
+        design = wing(
+            a320.area_m2,
+            a320.aspect_ratio,
+            math.radians(sweep_deg),
+            a320.thickness_mean,
+            ref.identity,
+        )
+        ratio = balance.tail_load_ratio(ref, design, *_weights(ref), ref.neo_cl_max_landing)
+        assert ratio == pytest.approx(expected, abs=1e-3)
+    # Negative control: the same tail load with the neo's moment on the swept wing differs.
+    design = wing(a320.area_m2, a320.aspect_ratio, math.radians(28.0), 0.119, ref.identity)
+    own = balance.wing_zero_lift_moment(ref.flapped_section_moment, design)
+    assert abs(own - neo_moment) > 0.01
 
 
 def _edited(tmp_path, old, new):
@@ -205,7 +296,13 @@ def _edited(tmp_path, old, new):
         ("document_tolerance_pct: 0.5", "document_tolerance_pct: 0.0", "document_tolerance"),
         ("wing_cg_chord_nd: 0.40", "wing_cg_chord_nd: 1.2", "wing_cg_chord"),
         ("tail_efficiency_nd: 0.9", "tail_efficiency_nd: 0.0", "tail_efficiency"),
-        ("zero_lift_moment_flaps_nd: -0.35", "zero_lift_moment_flaps_nd: .nan", "zero_lift"),
+        ("  airfoil_zero_lift_moment_nd: -0.1", "", "missing key"),
+        ("  flap_centre_of_pressure_nd: 0.44", "", "missing key"),
+        ("airfoil_zero_lift_moment_nd: -0.1", "airfoil_zero_lift_moment_nd: .nan", "airfoil_zero"),
+        ("flap_centre_of_pressure_nd: 0.44", "flap_centre_of_pressure_nd: .nan", "centre_of"),
+        ("flap_centre_of_pressure_nd: 0.44", "flap_centre_of_pressure_nd: 0.0", "centre_of"),
+        ("flap_centre_of_pressure_nd: 0.44", "flap_centre_of_pressure_nd: 1.0", "centre_of"),
+        ("  status: verified\n  airfoil", "  status: to_check\n  airfoil", "flap_moment"),
         ("tail_height_m: 0.0", "tail_height_m: .nan", "tail_height_m"),
     ],
 )
@@ -448,13 +545,13 @@ def _variant_config(tmp_path, edits):
         # Engine arm -2 and -4 m (from -2.838 m) through the inlet station.
         [("inlet_to_nose_m: 11.14", "inlet_to_nose_m: 11.977875")],
         [("inlet_to_nose_m: 11.14", "inlet_to_nose_m: 9.977875")],
-        [("zero_lift_moment_flaps_nd: -0.35", "zero_lift_moment_flaps_nd: -0.2")],
-        [("zero_lift_moment_flaps_nd: -0.35", "zero_lift_moment_flaps_nd: -0.5")],
+        [("flap_centre_of_pressure_nd: 0.44", "flap_centre_of_pressure_nd: 0.40")],
+        [("flap_centre_of_pressure_nd: 0.44", "flap_centre_of_pressure_nd: 0.50")],
     ],
-    ids=["aft-36.1", "aft-43", "arm-2", "arm-4", "cm-0.2", "cm-0.5"],
+    ids=["aft-36.1", "aft-43", "arm-2", "arm-4", "xcp-0.40", "xcp-0.50"],
 )
 def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, plain, edits):
-    """The optimum does not depend on the aft limit, the engine arm or C_m0 (spec #117)."""
+    """The optimum does not move with the aft limit, the engine arm or the flap x_cp (#117)."""
     reference = _variant_config(tmp_path, edits)
     variant = question3.best_q3(
         question3.optimise_q3(knobs, mix, settings, reference_dir=reference)
@@ -477,3 +574,34 @@ def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, pla
     assert variant.converged and variant.kkt_residual <= 1e-6
     assert not any(label.split(":")[0] in balance.BALANCE_OUTPUTS for label in variant.active)
     assert variant.weighted_trip_fuel_kg == pytest.approx(plain.weighted_trip_fuel_kg, rel=2e-4)
+
+
+@pytest.mark.slow
+def test_chord_extension_does_not_matter(monkeypatch, knobs, mix, settings):
+    """Nominal gain with t/c fixed -0.580 +/- 0.002 % for c'/c 1.0 and 1.244597 (spec #126).
+
+    Every wing, the neo's included, scales by the same section moment, so the trim row moves
+    little with c'/c, which Airbus does not publish.
+    """
+    increment, extension = _a320_flap()
+    original = balance.BalanceReference.from_reference
+    thin_free = tuple(name for name in question3.Q3_VARIABLES if name != "thickness_mean")
+    gains = {}
+    for chord in (1.0, extension):
+        section = balance.flapped_section_moment(-0.1, increment, 0.44, chord)
+
+        def with_section(cls, *args, section=section, **kwargs):
+            return dataclasses.replace(original(*args, **kwargs), flapped_section_moment=section)
+
+        monkeypatch.setattr(balance.BalanceReference, "from_reference", classmethod(with_section))
+        engine = margin._optimum(
+            knobs, mix, settings, question3.ENGINE_VARIABLES, None, 1, REFERENCE_DIR
+        )
+        fixed = margin._optimum(
+            knobs, mix, settings, thin_free, {"thickness_mean": 0.119}, 1, REFERENCE_DIR
+        )
+        assert engine.converged and fixed.converged
+        gains[chord] = fixed.weighted_trip_fuel_kg / engine.weighted_trip_fuel_kg - 1.0
+        print(f"\nc'/c {chord}: section {section}, gain with t/c fixed {gains[chord]!r}")
+    for gain in gains.values():
+        assert gain == pytest.approx(-0.00580, abs=0.00002)
