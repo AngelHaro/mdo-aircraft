@@ -1,0 +1,559 @@
+{
+  "baseline": {
+    "charts": {
+      "ceo_89_A": {
+        "buffet_margin_ratio": 1.004984480538438,
+        "cl_cruise": 0.6368257544207139,
+        "error": -0.01001592314007338,
+        "flight_level_fl": 330,
+        "lift_to_drag": 17.033964659369175,
+        "range_nm": 2104.706147404204,
+        "thrust_ceiling_ratio": 0.9377683896461888
+      },
+      "ceo_89_B": {
+        "buffet_margin_ratio": 1.004984480538438,
+        "cl_cruise": 0.6368257544207139,
+        "error": -0.013231819922013499,
+        "flight_level_fl": 330,
+        "lift_to_drag": 17.033964659369175,
+        "range_nm": 2339.627354964906,
+        "thrust_ceiling_ratio": 0.9377683896461888
+      },
+      "ceo_93.5_A": {
+        "buffet_margin_ratio": 1.0590114039934246,
+        "cl_cruise": 0.6043372125990569,
+        "error": -0.010395746234253544,
+        "flight_level_fl": 310,
+        "lift_to_drag": 17.125276447068643,
+        "range_nm": 2228.588779480461,
+        "thrust_ceiling_ratio": 0.9604401175322138
+      },
+      "ceo_93.5_C": {
+        "buffet_margin_ratio": 1.2029609416835856,
+        "cl_cruise": 0.5320205983614877,
+        "error": 0.02015329083452788,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.676477224268794,
+        "range_nm": 3324.6795748297263,
+        "thrust_ceiling_ratio": 1.1380669805656538
+      },
+      "neo_89_A": {
+        "buffet_margin_ratio": 1.004984480538438,
+        "cl_cruise": 0.6368257544207139,
+        "error": -0.03901745127132861,
+        "flight_level_fl": 330,
+        "lift_to_drag": 16.844282225829037,
+        "range_nm": 2158.366804444596,
+        "thrust_ceiling_ratio": 0.8147875404169312
+      },
+      "neo_89_B": {
+        "buffet_margin_ratio": 1.005775539951883,
+        "cl_cruise": 0.6363248802318437,
+        "error": -0.005706317156615959,
+        "flight_level_fl": 330,
+        "lift_to_drag": 16.844615625428396,
+        "range_nm": 2798.936717204126,
+        "thrust_ceiling_ratio": 0.81544342940821
+      },
+      "neo_93.5_A": {
+        "buffet_margin_ratio": 1.0494972908452485,
+        "cl_cruise": 0.6098157714009478,
+        "error": 0.0005193995372692051,
+        "flight_level_fl": 310,
+        "lift_to_drag": 16.93089503810268,
+        "range_nm": 2499.2974600440984,
+        "thrust_ceiling_ratio": 0.8268831529561297
+      },
+      "neo_93.5_B": {
+        "buffet_margin_ratio": 1.0494972908452485,
+        "cl_cruise": 0.6098157714009478,
+        "error": -0.020663996350072544,
+        "flight_level_fl": 310,
+        "lift_to_drag": 16.93089503810268,
+        "range_nm": 2632.455177811005,
+        "thrust_ceiling_ratio": 0.8268831529561297
+      },
+      "neo_93.5_C": {
+        "buffet_margin_ratio": 1.1765298831210087,
+        "cl_cruise": 0.5439725834266588,
+        "error": 0.02389931610362872,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.530071055667168,
+        "range_nm": 3836.5507374402964,
+        "thrust_ceiling_ratio": 0.9691739259272932
+      }
+    },
+    "charts_fl350": {
+      "ceo_89_A": {
+        "buffet_margin_ratio": 0.9145206439810271,
+        "cl_cruise": 0.6998201781580313,
+        "error": -0.027957926903657504,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.783005319415842,
+        "range_nm": 2066.5614474028243,
+        "thrust_ceiling_ratio": 0.8701630945646607
+      },
+      "ceo_89_B": {
+        "buffet_margin_ratio": 0.9145206439810271,
+        "cl_cruise": 0.6998201781580313,
+        "error": -0.030981627696141656,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.783005319415842,
+        "range_nm": 2297.5425607324482,
+        "thrust_ceiling_ratio": 0.8701630945646607
+      },
+      "ceo_93.5_A": {
+        "buffet_margin_ratio": 0.8783977694184265,
+        "cl_cruise": 0.7285993000912718,
+        "error": -0.04418987730663748,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.64324821368387,
+        "range_nm": 2152.4843963054523,
+        "thrust_ceiling_ratio": 0.8295202202258591
+      },
+      "ceo_93.5_C": {
+        "buffet_margin_ratio": 1.2029609416835856,
+        "cl_cruise": 0.5320205983614877,
+        "error": 0.02015329083452788,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.676477224268794,
+        "range_nm": 3324.6795748297263,
+        "thrust_ceiling_ratio": 1.1380669805656538
+      },
+      "neo_89_A": {
+        "buffet_margin_ratio": 0.9145206439810271,
+        "cl_cruise": 0.6998201781580313,
+        "error": -0.054705763681130004,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.61351038981843,
+        "range_nm": 2123.130854772182,
+        "thrust_ceiling_ratio": 0.7567696383466597
+      },
+      "neo_89_B": {
+        "buffet_margin_ratio": 0.915240496056577,
+        "cl_cruise": 0.6992697577931881,
+        "error": -0.021569566390208905,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.615632175677895,
+        "range_nm": 2754.281670611562,
+        "thrust_ceiling_ratio": 0.7574525008659783
+      },
+      "neo_93.5_A": {
+        "buffet_margin_ratio": 0.8705062814364857,
+        "cl_cruise": 0.7352043444693925,
+        "error": -0.03263623255805981,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.447953863005388,
+        "range_nm": 2416.4746910699664,
+        "thrust_ceiling_ratio": 0.713871066626176
+      },
+      "neo_93.5_B": {
+        "buffet_margin_ratio": 0.8705062814364857,
+        "cl_cruise": 0.7352043444693925,
+        "error": -0.05301958238903637,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.447953863005388,
+        "range_nm": 2545.4833625382703,
+        "thrust_ceiling_ratio": 0.713871066626176
+      },
+      "neo_93.5_C": {
+        "buffet_margin_ratio": 1.1765298831210087,
+        "cl_cruise": 0.5439725834266588,
+        "error": 0.02389931610362872,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.530071055667168,
+        "range_nm": 3836.5507374402964,
+        "thrust_ceiling_ratio": 0.9691739259272932
+      }
+    },
+    "lido": {
+      "ceo": {
+        "JFK-DEN": {
+          "block_fuel_lido_kg": 11604.843271791,
+          "buffet_margin_ratio": 1.0747987074508452,
+          "flight_level_fl": 330,
+          "trip_fuel_kg": 10859.825054695495
+        },
+        "JFK-LAX": {
+          "block_fuel_lido_kg": 16284.215558803502,
+          "buffet_margin_ratio": 1.0637157932798313,
+          "flight_level_fl": 330,
+          "trip_fuel_kg": 15622.122279142175
+        },
+        "JFK-MCI": {
+          "block_fuel_lido_kg": 8179.245654695501,
+          "buffet_margin_ratio": 1.0221964548707856,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 7369.783787947905
+        },
+        "JFK-ORD": {
+          "block_fuel_lido_kg": 5992.5675573995,
+          "buffet_margin_ratio": 1.0513380534708816,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 5229.152383700042
+        }
+      },
+      "neo": {
+        "JFK-DEN": {
+          "block_fuel_lido_kg": 9629.1083061635,
+          "buffet_margin_ratio": 1.0572906046102708,
+          "flight_level_fl": 330,
+          "trip_fuel_kg": 9052.163881489789
+        },
+        "JFK-LAX": {
+          "block_fuel_lido_kg": 14127.247761742501,
+          "buffet_margin_ratio": 1.0020287422458578,
+          "flight_level_fl": 330,
+          "trip_fuel_kg": 13577.765354029514
+        },
+        "JFK-MCI": {
+          "block_fuel_lido_kg": 6776.9194836035,
+          "buffet_margin_ratio": 1.095598401917937,
+          "flight_level_fl": 330,
+          "trip_fuel_kg": 6180.795758663269
+        },
+        "JFK-ORD": {
+          "block_fuel_lido_kg": 4961.620139245,
+          "buffet_margin_ratio": 1.01961946171294,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 4421.502130882465
+        }
+      }
+    },
+    "lido_difference_error": {
+      "ceo": {
+        "JFK-DEN": 0.0032779851775239788,
+        "JFK-LAX": 0.009845060190972976,
+        "JFK-MCI": -0.021057828815808977
+      },
+      "neo": {
+        "JFK-DEN": -0.007889986004075755,
+        "JFK-LAX": -0.0010216866466914443,
+        "JFK-MCI": -0.030852055751437346
+      }
+    },
+    "lido_ratio_error": {
+      "JFK-DEN": 0.004575973055782168,
+      "JFK-LAX": 0.0018381071878144084,
+      "JFK-MCI": 0.012209879915056066,
+      "JFK-ORD": 0.02124035485527065
+    },
+    "rms_error": 0.01927288779746535,
+    "rms_error_fl350": 0.036523586284906887,
+    "wing_area_m2": 122.4
+  },
+  "commit": "9a18b8bf1af3010c80b261af1bbb90bc17a1c5a3",
+  "config_hash": "928790c6ba4bcfcf474d5786b9ec80ec4b3c339542fcfb929964bafcb885422c",
+  "extended_wing": {
+    "charts": {
+      "ceo_89_A": {
+        "buffet_margin_ratio": 1.0498994622580562,
+        "cl_cruise": 0.6089646276648077,
+        "error": -0.012545641414624331,
+        "flight_level_fl": 330,
+        "lift_to_drag": 17.004096433340447,
+        "range_nm": 2099.3279663525086,
+        "thrust_ceiling_ratio": 0.9362883937708933
+      },
+      "ceo_89_B": {
+        "buffet_margin_ratio": 1.0498994622580562,
+        "cl_cruise": 0.6089646276648077,
+        "error": -0.01567387134695042,
+        "flight_level_fl": 330,
+        "lift_to_drag": 17.004096433340447,
+        "range_nm": 2333.8372510363806,
+        "thrust_ceiling_ratio": 0.9362883937708933
+      },
+      "ceo_93.5_A": {
+        "buffet_margin_ratio": 1.0084292266454458,
+        "cl_cruise": 0.6340074426901247,
+        "error": -0.021817896074562415,
+        "flight_level_fl": 330,
+        "lift_to_drag": 16.97787491887307,
+        "range_nm": 2202.8660980400855,
+        "thrust_ceiling_ratio": 0.8980573211268906
+      },
+      "ceo_93.5_C": {
+        "buffet_margin_ratio": 1.2567239298206612,
+        "cl_cruise": 0.5087446971831727,
+        "error": 0.013639433399792011,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.582065353042882,
+        "range_nm": 3303.4509134499217,
+        "thrust_ceiling_ratio": 1.1322585657406306
+      },
+      "neo_89_A": {
+        "buffet_margin_ratio": 1.0498994622580562,
+        "cl_cruise": 0.6089646276648077,
+        "error": -0.04141991339951678,
+        "flight_level_fl": 330,
+        "lift_to_drag": 16.81507492362741,
+        "range_nm": 2152.9708745046855,
+        "thrust_ceiling_ratio": 0.8135145143541364
+      },
+      "neo_89_B": {
+        "buffet_margin_ratio": 1.0507258758682896,
+        "cl_cruise": 0.6084856667217007,
+        "error": -0.008039930076868984,
+        "flight_level_fl": 330,
+        "lift_to_drag": 16.815056156380173,
+        "range_nm": 2792.367596833614,
+        "thrust_ceiling_ratio": 0.8141540421022352
+      },
+      "neo_93.5_A": {
+        "buffet_margin_ratio": 1.0964016486198562,
+        "cl_cruise": 0.5831363314021564,
+        "error": -0.0029966725328419708,
+        "flight_level_fl": 310,
+        "lift_to_drag": 16.884031076679648,
+        "range_nm": 2490.514312012961,
+        "thrust_ceiling_ratio": 0.8248198656450416
+      },
+      "neo_93.5_B": {
+        "buffet_margin_ratio": 1.0964016486198562,
+        "cl_cruise": 0.5831363314021564,
+        "error": -0.024068655073215095,
+        "flight_level_fl": 310,
+        "lift_to_drag": 16.884031076679648,
+        "range_nm": 2623.3034551631977,
+        "thrust_ceiling_ratio": 0.8248198656450416
+      },
+      "neo_93.5_C": {
+        "buffet_margin_ratio": 1.229111608726018,
+        "cl_cruise": 0.5201737829017424,
+        "error": 0.017954968957116346,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.443981866224007,
+        "range_nm": 3814.2772686823155,
+        "thrust_ceiling_ratio": 0.9646198581622534
+      }
+    },
+    "charts_fl350": {
+      "ceo_89_A": {
+        "buffet_margin_ratio": 0.9553925965355724,
+        "cl_cruise": 0.6692030453636176,
+        "error": -0.027455519725398503,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.800777542955952,
+        "range_nm": 2067.629565063803,
+        "thrust_ceiling_ratio": 0.8709927091245896
+      },
+      "ceo_89_B": {
+        "buffet_margin_ratio": 0.9553925965355724,
+        "cl_cruise": 0.6692030453636176,
+        "error": -0.030427973885540194,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.800777542955952,
+        "range_nm": 2298.8552739173842,
+        "thrust_ceiling_ratio": 0.8709927091245896
+      },
+      "ceo_93.5_A": {
+        "buffet_margin_ratio": 0.9176553107237851,
+        "cl_cruise": 0.6967230807122788,
+        "error": -0.0421448372341352,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.685252535129354,
+        "range_nm": 2157.0898265487276,
+        "thrust_ceiling_ratio": 0.8314064051231314
+      },
+      "ceo_93.5_C": {
+        "buffet_margin_ratio": 1.2567239298206612,
+        "cl_cruise": 0.5087446971831727,
+        "error": 0.013639433399792011,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.582065353042882,
+        "range_nm": 3303.4509134499217,
+        "thrust_ceiling_ratio": 1.1322585657406306
+      },
+      "neo_89_A": {
+        "buffet_margin_ratio": 0.9553925965355724,
+        "cl_cruise": 0.6692030453636176,
+        "error": -0.05420176175084823,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.630925269288355,
+        "range_nm": 2124.262843107595,
+        "thrust_ceiling_ratio": 0.7574845695498726
+      },
+      "neo_89_B": {
+        "buffet_margin_ratio": 0.9561446203943095,
+        "cl_cruise": 0.6686767058897362,
+        "error": -0.020960523908256645,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.63260406887309,
+        "range_nm": 2755.9961251982577,
+        "thrust_ceiling_ratio": 0.7581497788962256
+      },
+      "neo_93.5_A": {
+        "buffet_margin_ratio": 0.9094111346702239,
+        "cl_cruise": 0.7030391543988568,
+        "error": -0.030176408668896926,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.494774515317342,
+        "range_nm": 2422.619331145095,
+        "thrust_ceiling_ratio": 0.7157039638497997
+      },
+      "neo_93.5_B": {
+        "buffet_margin_ratio": 0.9094111346702239,
+        "cl_cruise": 0.7030391543988568,
+        "error": -0.050597009684913874,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.494774515317342,
+        "range_nm": 2551.9952379669517,
+        "thrust_ceiling_ratio": 0.7157039638497997
+      },
+      "neo_93.5_C": {
+        "buffet_margin_ratio": 1.229111608726018,
+        "cl_cruise": 0.5201737829017424,
+        "error": 0.017954968957116346,
+        "flight_level_fl": 350,
+        "lift_to_drag": 16.443981866224007,
+        "range_nm": 3814.2772686823155,
+        "thrust_ceiling_ratio": 0.9646198581622534
+      }
+    },
+    "lido": {
+      "ceo": {
+        "JFK-DEN": {
+          "block_fuel_lido_kg": 11604.843271791,
+          "buffet_margin_ratio": 1.02021941481401,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 10965.380979870839
+        },
+        "JFK-LAX": {
+          "block_fuel_lido_kg": 16284.215558803502,
+          "buffet_margin_ratio": 1.0088113080131997,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 15800.488105978759
+        },
+        "JFK-MCI": {
+          "block_fuel_lido_kg": 8179.245654695501,
+          "buffet_margin_ratio": 1.067488363751387,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 7387.355061775423
+        },
+        "JFK-ORD": {
+          "block_fuel_lido_kg": 5992.5675573995,
+          "buffet_margin_ratio": 1.097928762842356,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 5244.61967450635
+        }
+      },
+      "neo": {
+        "JFK-DEN": {
+          "block_fuel_lido_kg": 9629.1083061635,
+          "buffet_margin_ratio": 1.0039095293926599,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 9137.916613509282
+        },
+        "JFK-LAX": {
+          "block_fuel_lido_kg": 14127.247761742501,
+          "buffet_margin_ratio": 1.0464064980737084,
+          "flight_level_fl": 330,
+          "trip_fuel_kg": 13603.001782597858
+        },
+        "JFK-MCI": {
+          "block_fuel_lido_kg": 6776.9194836035,
+          "buffet_margin_ratio": 1.0409573395802665,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 6215.259769858574
+        },
+        "JFK-ORD": {
+          "block_fuel_lido_kg": 4961.620139245,
+          "buffet_margin_ratio": 1.0649394123590918,
+          "flight_level_fl": 350,
+          "trip_fuel_kg": 4430.871051692855
+        }
+      }
+    },
+    "lido_difference_error": {
+      "ceo": {
+        "JFK-DEN": 0.019330053706164252,
+        "JFK-LAX": 0.025673286730401257,
+        "JFK-MCI": -0.020095646488281105
+      },
+      "neo": {
+        "JFK-DEN": 0.008475092701529796,
+        "JFK-LAX": 0.0007095104312921929,
+        "JFK-MCI": -0.01702783967219701
+      }
+    },
+    "lido_ratio_error": {
+      "JFK-DEN": 0.004330549643306814,
+      "JFK-LAX": -0.007630215552019481,
+      "JFK-MCI": 0.01543291726898599,
+      "JFK-ORD": 0.02038611086078035
+    },
+    "rms_error": 0.020428816546216647,
+    "rms_error_fl350": 0.034660443489489476,
+    "wing_area_m2": 128.0
+  },
+  "knobs": {
+    "k_cd0": 1.1032285668421538,
+    "k_landing": 0.7567468835709517,
+    "k_reserve": 1.0,
+    "k_short_segments": 0.13871919104984387,
+    "k_takeoff": 0.20599536360788484,
+    "k_tsfc": 1.1449357388508434,
+    "k_tsfc_leap": 0.9599022994632835,
+    "m_star": 1.244953124651056,
+    "v2_factor": 1.2129725601617245,
+    "w_rest_kg": 29685.393606234473
+  },
+  "points": {
+    "ceo_89_A": {
+      "airbus_range_nm": 2126.0,
+      "payload_kg": 22720.0,
+      "tow_kg": 89000.0,
+      "zfw_kg": 71500.75
+    },
+    "ceo_89_B": {
+      "airbus_range_nm": 2371.0,
+      "payload_kg": 21340.0,
+      "tow_kg": 89000.0,
+      "zfw_kg": 70120.75
+    },
+    "ceo_93.5_A": {
+      "airbus_range_nm": 2252.0,
+      "payload_kg": 25000.0,
+      "tow_kg": 92660.0,
+      "zfw_kg": 73780.75
+    },
+    "ceo_93.5_C": {
+      "airbus_range_nm": 3259.0,
+      "payload_kg": 0.0,
+      "tow_kg": 67660.0,
+      "zfw_kg": 48780.75
+    },
+    "neo_89_A": {
+      "airbus_range_nm": 2246.0,
+      "payload_kg": 23000.0,
+      "tow_kg": 89000.0,
+      "zfw_kg": 73740.35
+    },
+    "neo_89_B": {
+      "airbus_range_nm": 2815.0,
+      "payload_kg": 19750.0,
+      "tow_kg": 88930.0,
+      "zfw_kg": 70490.35
+    },
+    "neo_93.5_A": {
+      "airbus_range_nm": 2498.0,
+      "payload_kg": 25010.0,
+      "tow_kg": 93500.0,
+      "zfw_kg": 75750.35
+    },
+    "neo_93.5_B": {
+      "airbus_range_nm": 2688.0,
+      "payload_kg": 24320.0,
+      "tow_kg": 93500.0,
+      "zfw_kg": 75060.35
+    },
+    "neo_93.5_C": {
+      "airbus_range_nm": 3747.0,
+      "payload_kg": 0.0,
+      "tow_kg": 69180.0,
+      "zfw_kg": 50740.350000000006
+    }
+  },
+  "sharklet_ratio": 1.0464754997515047
+}
