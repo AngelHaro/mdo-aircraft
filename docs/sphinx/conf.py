@@ -48,10 +48,10 @@ autodoc_member_order = "bysource"
 autodoc_typehints = "signature"
 # Show default values as written in the code (e.g. ``DEFAULT_WEIGHT``, not 1.5).
 autodoc_preserve_defaults = True
-# Packages that exist on the laptop but not in CI (licensed tools, course
-# frameworks, hardware SDKs): autodoc replaces them with a dummy so that the
-# modules importing them can still be documented.
-autodoc_mock_imports: list[str] = []
+# Packages that the docs job of CI does not install: autodoc replaces them with
+# a dummy so that the modules importing them can still be documented. openmdao
+# is an optional extra, imported only by mdo.omdao.
+autodoc_mock_imports = ["openmdao"]
 
 # -- napoleon: NumPy docstring style (see docs/manuals/docstring-guide.md) ----------
 napoleon_google_docstring = False
