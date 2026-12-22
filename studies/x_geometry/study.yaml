@@ -5,7 +5,7 @@ question3_dir: config/question3
 balance: config/question3/a320_balance.yaml
 calibration: config/calibration/ceo.yaml
 neo_calibration: config/calibration/neo.yaml  # k_tsfc_leap of question 1 stage 2 (#97)
-drawing: config/geometry/a320_drawing.yaml  # this file only: #143 adds another to the folder
+drawing: config/geometry/a320_drawing.yaml  # the shapes of the 3D model are in config/model3d/ (#143)
 optimum: results/q3_remodelled/optimum.json  # the remodelled A320 is its `best`
 outputs:
   directory: results/x_geometry
