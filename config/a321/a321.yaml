@@ -1,0 +1,90 @@
+# A321ceo / A321neo data of the cross-check (#46). Kept out of config/reference/ on purpose: a file
+# there would change the configuration hash of every committed result. Only `fuselage` changes the
+# model; everything else is the operating condition or the published value it is compared with.
+# Units in the key suffix (loader of mdo.common.data): _m, _m2, _l, _t, _nm, _lb, _kg_m3, _nd.
+
+source:
+  document: "Airbus, A321 Aircraft Characteristics - Airport and Maintenance Planning (AC), rev. Jul 01/26"
+  read_on: 2026-12-21
+  url: https://mediaassets.airbus.com/pm_38_916_916230-7u6neg4lfg.pdf?fileName=aca32101-jul-2026.pdf
+
+fuselage:
+  source:
+    document: "Airbus, A321 AC, rev. Jul 01/26"
+    read_on: 2026-12-21
+    locator: "section 2-2-0, FIGURE-2-2-0-991-005-A01 (ceo) and -010-A01 (neo), PDF pp. 70 and 72; width 3.95 m and horizontal-tail span 12.45 m as on the A320"
+  length_m: 44.51
+
+wing_area:
+  # Baseline: same wing as the A320 (Jenkinson, Data A, A321-200: 122.40 m2, span 33.91 m).
+  # Sensitivity: the A321 trailing edge was extended; FlightGlobal gives 124 -> 128 m2 for the family.
+  baseline:
+    source:
+      document: "Jenkinson, Simpkin and Rhodes, Civil Jet Aircraft Design, Data A, Table 1 (Airbus), A321-200"
+      read_on: 2026-12-21
+      url: https://booksite.elsevier.com/9780340741528/appendices/data-a/table-1/table.htm
+    area_m2: 122.4
+  extended:
+    source:
+      document: "FlightGlobal, Analysis: how Airbus is redesigning the A321XLR high-lift system"
+      read_on: 2026-12-21
+      url: https://www.flightglobal.com/news/articles/analysis-how-airbus-is-redesigning-the-a321xlr-hig-459156
+    status: to_check
+    area_m2: 128.0
+
+fuel:
+  source:
+    document: "Airbus, A321 AC, rev. Jul 01/26"
+    read_on: 2026-12-21
+    locator: "section 2-1-1, p. 5: wing + centre tank, no additional centre tank; A321CEO CFM 15 850 + 8 200 l, A321NEO 15 290 + 8 200 l; density 0.785 kg/l"
+  ceo: {usable_fuel_l: 24050}
+  neo: {usable_fuel_l: 23490}
+  density_kg_m3: 785.0
+
+# Payload-range, ISA, no additional centre tank. Points: A = max payload, B = MTOW with full tanks,
+# C = zero payload with full tanks. The ceo 93.5 t chart has no B: at A the tanks are already full
+# below MTOW. Read from the vector paths of the figures (range from the NM axis).
+payload_range:
+  source:
+    document: "Airbus, A321 AC, rev. Jul 01/26"
+    read_on: 2026-12-21
+    locator: "section 3-2-1, FIGURE-3-2-1-991-020-A01 (ceo, sharklet, PDF p. 203) and -021-A01 (neo, PDF p. 204)"
+  note: "given for information only (Airbus); the NM and km axes of the figures disagree by up to 1.5 % above 2 000 km; engine not named"
+  ceo:
+    mtow_89000:
+      A: {payload_t: 22.72, range_nm: 2126}
+      B: {payload_t: 21.34, range_nm: 2371}
+    mtow_93500:
+      A: {payload_t: 25.00, range_nm: 2252}
+      C: {payload_t: 0.0, range_nm: 3259}
+  neo:
+    mtow_89000:
+      A: {payload_t: 23.00, range_nm: 2246}
+      B: {payload_t: 19.75, range_nm: 2815}
+    mtow_93500:
+      A: {payload_t: 25.01, range_nm: 2498}
+      B: {payload_t: 24.32, range_nm: 2688}
+      C: {payload_t: 0.0, range_nm: 3747}
+
+# Same flight plans as lido_flight_plans of config/reference/a320_design_data.yaml (LRC, 85 % June
+# winds, taxi out 20 min). Lists in route order. block_fuel = the article's USG x 6.55 lb/USG:
+# 2017, 2753, 3906, 5481 (A321-211) and 1670, 2281, 3241, 4755 (A321-251N).
+lido_flight_plans:
+  source:
+    document: "Aircraft Commerce no. 123 (2019), A320 family flight operations analysis"
+    read_on: 2026-12-21
+    url: https://www.aircraft-commerce.com/wp-content/uploads/aircraft-commerce-docs/General%20Articles/2019/123_FLTOPS_A.pdf
+    locator: "p. 28, specifications table (row Fitted winglets: A321-211 without, A320-214 with); p. 31, A321-211 not equipped with sharklets; fuel-burn table"
+  routes: [JFK-ORD, JFK-MCI, JFK-DEN, JFK-LAX]
+  ceo:                           # A321-211, CFM56-5B3/3
+    sharklets: false
+    oew_lb: 110000
+    esad_nm: [759, 1082, 1599, 2385]
+    payload_lb: [42504, 42504, 42504, 33942]
+    block_fuel_lb: [13211.35, 18032.15, 25584.3, 35900.55]
+  neo:                           # A321-251N, LEAP-1A32
+    sharklets: true
+    oew_lb: 116161
+    esad_nm: [760, 1088, 1607, 2385]
+    payload_lb: [44352, 44352, 44352, 44352]
+    block_fuel_lb: [10938.5, 14940.55, 21228.55, 31145.25]

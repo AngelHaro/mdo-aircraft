@@ -165,9 +165,9 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); rest new |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); questions 1 and 2 on the stage-length mix (#106, #105); question 3: margin check (#118), optimum (#40), MDF against IDF (#41), fuel–time front (#42); A321 cross-check (#46) |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | built (#44) |
-| 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
+| 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.9 built |
 
 ### Common utilities
 **Purpose.** One place for what every discipline needs and must not reinvent: units, atmosphere,
@@ -224,8 +224,9 @@ MMO, ceiling, fuel), `engines.yaml` (EASA TCDS E.003 for the CFM56-5B4 and FAA T
 weights, take-off thrust, fan diameters, BPR; see `docs/knowledge/spec/2.5-propulsion.md`),
 `mission.yaml` (Roskam segment fractions, the reference cruise point and the reserves policy:
 EASA basic fuel scheme with a 200 nm alternate, because the Airbus AC states none; #24),
-`a320_identity.yaml` (class A of §1.5 and the bounds of class B, each with its reason) and later
-`a321*.yaml`. Units in the key name (`_m`, `_kg`, `_nm`); converted to SI at load. Fuel mass from
+`a320_identity.yaml` (class A of §1.5 and the bounds of class B, each with its reason). The A321
+data of the cross-check live in `config/a321/a321.yaml` (#46), not here: a new file in this folder
+would change the configuration hash of every committed result. Units in the key name (`_m`, `_kg`, `_nm`); converted to SI at load. Fuel mass from
 volume with the Airbus AC density 0.785 kg/l (`a320_airbus_ac.yaml` `fuel`, #25).
 
 **Rules.** No value without `source` and `read_on`. Values marked "(a verificar)" in the primer
@@ -390,7 +391,7 @@ only.
 design_variables, design_payload_kg, design_range_m, constraint_names, constraint_limits,
 weights) -> Problem` (`src/mdo/aircraft/model.py`, #29; details in
 `docs/knowledge/spec/2.10-model.md`; `weights` replaces the certificate weights, fixed mode):
-`variant` `ceo` or `neo` (A321 variants in #46); `mode` `fixed` (certificate weights, questions
+`variant` `ceo` or `neo` (the A321 runs through `mdo.aircraft.a321`, #46); `mode` `fixed` (certificate weights, questions
 1–2) or `remodelled` (wing weight and MZFW follow the wing, MTOW from the design mission; needs
 `point="design"`, question 3); `point` A, B, C or `design`. Disciplines in order: propulsion,
 geometry, aerodynamics, weights, mission, speeds, performance; `solve_aircraft` runs the MDA
@@ -452,11 +453,15 @@ Question 3 (`q3_remodelled/`): formulation, constraints, reference and margin ch
 `mdo.aircraft.question3_pareto` and writes `front.json`, `nsga2.json`, `front.png` and
 `cost_index.png` (#42).
 
+A321 cross-check (`x_a321/`): `x_a321/run.py [--out DIR]` calls `mdo.aircraft.a321.cross_check` with the
+A320 knobs, at the A320 wing area and at 128 m², and writes `cross_check.json` and
+`payload_range.png` (#46); method, results and limits in `docs/knowledge/spec/2.11-a321.md`.
+
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
 **Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
 exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
-(`q3_pareto`, #42) built. The rest is new. Formulation in
+(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46) built. Formulation in
 primer Table 11.
 
 ### OpenMDAO check
@@ -481,7 +486,7 @@ when the extra is missing), the mock in `docs/sphinx/conf.py` and the study `stu
 ### Documents
 **Purpose.** The written evidence: what was learned, what was found, and how to run it.
 
-**Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.7), `docs/sphinx/` (API and
+**Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.9), `docs/sphinx/` (API and
 theory pages, English, built in CI and published on GitHub Pages at G6), `docs/report/` (technical
 report, LaTeX, English), `docs/blueprint/` (this document).
 
