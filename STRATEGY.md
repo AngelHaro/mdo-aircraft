@@ -120,7 +120,7 @@ Done when: comparison table produced. Depends on: S8. Touches: `src/mdo/omdao/`,
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #44 | step | OpenMDAO check of Sellar, the open mission of #41 and question 3, with SLSQP and COBYLA (after #129) | #40, #41 | G5 | [plans/44-openmdao-check.md](plans/44-openmdao-check.md) | in progress |
+| #44 | step | OpenMDAO check of Sellar, the open mission of #41 and question 3, with SLSQP and COBYLA (after #129) | #40, #41 | G5 | [plans/44-openmdao-check.md](plans/44-openmdao-check.md) | in review (PR #138) |
 
 ## S10 · Report, documentation, publication (#45)
 
@@ -128,7 +128,7 @@ Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
-| #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | open |
+| #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | in progress |
 | #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
 | #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | — | open |
 | #49 | step | Technical report with figures from the studies | #48, #46, #137 | G6 | — | open |
