@@ -3,7 +3,7 @@
 Implementation: S8 · Issue: #141 · Branch: created by the queue
 Type: measurement
 Smoke: python studies/q3_margin/run.py --cases nominal --out {run}
-Status: queued
+Status: done
 
 ## Goal
 The balance of question 3 uses a tail arm of 13.53 m (Jenkinson, Data A, which does not define it).
