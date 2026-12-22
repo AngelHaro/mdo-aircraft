@@ -128,7 +128,7 @@ def plot_payload_range(points: Sequence[ChartPoint], check: CrossCheck, path: Pa
             _plot_model(axes, chart, check.charts, solid, (0, 13), colour)
             # Where the rule keeps FL350 both points are the same: one label is enough.
             lower = [p for p in chart if check.charts[p.name] != check.charts_fl350[p.name]]
-            _plot_model(axes, lower, check.charts_fl350, hollow, (0, -14), "dimgray")
+            _plot_model(axes, lower, check.charts_fl350, hollow, (7, -14), "dimgray")
             axes.plot([], [], linestyle="none", label=f"Model, MTOW {mtow_t} t", **solid)
             axes.plot([], [], linestyle="none", label=f"Model at FL350, {mtow_t} t", **hollow)
         axes.set(xlabel="Range (NM)", title=f"A321{variant}")
