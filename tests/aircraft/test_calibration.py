@@ -672,3 +672,33 @@ def test_command_writes_only_on_request(monkeypatch, capsys, tmp_path, result):
     assert yaml.safe_load(path.read_text(encoding="utf-8"))["source"]["commit"] == "abc-dirty"
     assert cal.load_knobs(path) == result.knobs
     assert cal._main(["--out", str(path)]) == 0
+
+
+@pytest.mark.parametrize("text", ["gate_g2: true\n", "knobs: [\n"])
+def test_command_refuses_an_unreadable_file(monkeypatch, tmp_path, text):
+    """#129: not a calibration file: a usage error (exit 2, not 1 = differs) before calibrating."""
+    monkeypatch.setattr(cal, "calibrate", lambda reference_dir: pytest.fail("calibrated"))
+    path = tmp_path / "bad.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(SystemExit) as error:
+        cal._main(["--out", str(path)])
+    assert error.value.code == 2
+
+
+def test_command_reference_folder(monkeypatch, tmp_path, result):
+    """#129: --reference reaches calibrate; a folder missing or without the data is exit 2."""
+    received = []
+
+    def fake_calibrate(reference_dir):
+        received.append(reference_dir)
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(cal, "calibrate", fake_calibrate)
+        assert cal._main(["--reference", str(tmp_path)]) == 0
+        assert cal._main([]) == 0
+    assert received == [tmp_path, REFERENCE_DIR]
+    for folder in (tmp_path / "missing", tmp_path):
+        with pytest.raises(SystemExit) as error:
+            cal._main(["--reference", str(folder)])
+        assert error.value.code == 2

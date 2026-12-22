@@ -1125,7 +1125,8 @@ _REPO_DIR = Path(__file__).resolve().parents[3]  # src/mdo/aircraft/calibration.
 def _main(argv: Sequence[str] | None = None) -> int:
     """``python -m mdo.aircraft.calibration [--write] [--out PATH] [--reference DIR]``.
 
-    Recalibrates and compares with ``--out``: 0 if the file is reproduced, 1 if not. With
+    Recalibrates and compares with ``--out``: 0 if the file is reproduced, 1 if not; an unreadable
+    ``--out`` or a ``--reference`` without the data is a usage error, 2. With
     ``--write`` it writes ``--out`` instead; the commit gets "-dirty" if tracked files changed.
     Paths default to the repository of this file, so the command works from any directory.
     """
@@ -1134,16 +1135,22 @@ def _main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=_REPO_DIR / "config/calibration/ceo.yaml")
     parser.add_argument("--reference", type=Path, default=_REPO_DIR / "config/reference")
     arguments = parser.parse_args(argv)
-    if not arguments.write and not arguments.out.is_file():
-        parser.error(f"no file to compare: {arguments.out}")
+    committed: dict[str, Any] = {}
+    if not arguments.write:
+        try:
+            committed = _read_knobs(arguments.out)[0]["knobs"]
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            parser.error(f"cannot compare with {arguments.out}: {error}")
     commit = git_commit(_REPO_DIR)  # before anything is written
-    result = calibrate(arguments.reference)
+    try:
+        result = calibrate(arguments.reference)
+    except FileNotFoundError as error:
+        parser.error(f"--reference: {error}")
     if arguments.write:
         write_calibration(result, arguments.out, commit=commit)
         print(f"Written: {arguments.out}")
         return 0
     differences = calibration_differences(result, arguments.out)
-    committed = _read_knobs(arguments.out)[0]["knobs"]
     for name, value in asdict(result.knobs).items():
         if name not in NEO_KNOBS:
             print(f"{name}: {value!r}, committed {committed.get(name, 'missing')!r}")
