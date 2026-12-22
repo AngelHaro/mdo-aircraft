@@ -165,9 +165,9 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); A321 cross-check (#46); rest new |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); questions 1 and 2 on the stage-length mix (#106, #105); question 3: margin check (#118), optimum (#40), MDF against IDF (#41), fuel–time front (#42); A321 cross-check (#46) |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | built (#44) |
-| 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.7 built |
+| 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.9 built |
 
 ### Common utilities
 **Purpose.** One place for what every discipline needs and must not reinvent: units, atmosphere,
@@ -486,7 +486,7 @@ when the extra is missing), the mock in `docs/sphinx/conf.py` and the study `stu
 ### Documents
 **Purpose.** The written evidence: what was learned, what was found, and how to run it.
 
-**Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.7), `docs/sphinx/` (API and
+**Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.9), `docs/sphinx/` (API and
 theory pages, English, built in CI and published on GitHub Pages at G6), `docs/report/` (technical
 report, LaTeX, English), `docs/blueprint/` (this document).
 
