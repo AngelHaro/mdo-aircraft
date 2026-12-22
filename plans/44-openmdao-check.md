@@ -3,7 +3,7 @@
 Implementation: S9 · Issue: #44 · Branch: created by the queue
 Type: measurement
 Smoke: python studies/x_openmdao/run.py --out {run} --only sellar
-Status: queued
+Status: done
 
 ## Goal
 Rebuild our MDF problems in OpenMDAO with the same discipline functions and see whether it reaches the
