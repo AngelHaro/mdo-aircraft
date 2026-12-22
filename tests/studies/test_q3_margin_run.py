@@ -7,6 +7,7 @@ verdict against its own cases and the prototype gains of *Validation*.
 import importlib.util
 import json
 import math
+import re
 import struct
 from pathlib import Path
 
@@ -265,6 +266,36 @@ def test_prototype_values(name, gain, gain_fixed):
     case = _tree(COMMITTED_DIR / "margin.json")["cases"][name]
     assert case["gain"] == pytest.approx(gain, abs=1e-4)
     assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=1e-4)
+
+
+def _documented_gains(text):
+    """Return {case: (gain, gain with t/c fixed)} in % of the results table of 2.11-question3.md."""
+    number = r"(−\d+\.\d{3})"
+    rows = {
+        "nominal": rf"^\| nominal \| {number} % \| {number} % \|$",
+        "corner_hi_hi_lo": rf"^\| corners \(8\) \| {number} \(κ \+, [^|]*\| {number} to [^|]*\|$",
+    }
+    return {name: re.search(row, text, re.MULTILINE).groups() for name, row in rows.items()}
+
+
+def test_documented_gains():
+    """The gains quoted in 2.11-question3.md are those of margin.json, to 3 decimals."""
+    text = (REPO_DIR / "docs/knowledge/spec/2.11-question3.md").read_text(encoding="utf-8")
+    cases = _tree(COMMITTED_DIR / "margin.json")["cases"]
+    expected = {
+        name: tuple(
+            f"{100.0 * cases[name][key]:.3f}".replace("-", "−")
+            for key in ("gain", "gain_fixed_thickness")
+        )
+        for name in ("nominal", "corner_hi_hi_lo")
+    }
+    assert _documented_gains(text) == expected
+    # Quoted again with the verdict.
+    assert f"`corner_hi_hi_lo`, {expected['corner_hi_hi_lo'][0]} %" in text
+    # Negative control: a gain of the table one digit off is seen.
+    row = f"| nominal | {expected['nominal'][0]} %"
+    assert text.count(row) == 1
+    assert _documented_gains(text.replace(row, "| nominal | −1.222 %")) != expected
 
 
 def _synthetic(name, gain, converged=True, kkt=0.0):

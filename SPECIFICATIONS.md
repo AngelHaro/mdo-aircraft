@@ -36,7 +36,7 @@ documentation, technical report).
   meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
   gain is measured against the neo with only its engine optimised, and is stated as **the distance
   of the neo to its constrained optimum**: −1.22 % of weighted trip fuel at the nominal model,
-  −0.97 to −2.25 % within its uncertainty (margin check #118;
+  −0.97 to −2.20 % within its uncertainty (margin check #118, tail arm of #141;
   `docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
