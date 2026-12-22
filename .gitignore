@@ -30,6 +30,7 @@ results/*/raw/
 
 # LaTeX builds of the knowledge primer
 docs/primer/build/
+docs/theory/build/
 .jaro/runs/
 .jaro/state/
 .env

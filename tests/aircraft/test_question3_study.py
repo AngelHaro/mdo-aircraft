@@ -38,22 +38,22 @@ COEFFICIENTS = {  # prototype of the design session, seeds 0 and 1
 GAINS_PERCENT = {  # prototype of the design session, the free groups of each subset
     "": 0.0,
     "engine": 0.0,
-    "planform": -0.484,
+    "planform": -0.463,
     "thickness": -0.021,
     "cruise": 0.0,
-    "engine+planform": -0.567,
+    "engine+planform": -0.538,
     "engine+thickness": -0.424,
     "engine+cruise": -0.003,
     "planform+thickness": -1.021,
-    "planform+cruise": -0.566,
+    "planform+cruise": -0.532,
     "thickness+cruise": -0.023,
     "engine+planform+thickness": -1.180,
-    "engine+planform+cruise": -0.580,
+    "engine+planform+cruise": -0.545,
     "engine+thickness+cruise": -0.761,
     "planform+thickness+cruise": -1.194,
     "engine+planform+thickness+cruise": -1.221,
 }
-SHAPLEY_PERCENT = {"engine": -0.123, "planform": -0.623, "thickness": -0.414, "cruise": -0.061}
+SHAPLEY_PERCENT = {"engine": -0.123, "planform": -0.609, "thickness": -0.430, "cruise": -0.059}
 
 
 @pytest.fixture(scope="module")

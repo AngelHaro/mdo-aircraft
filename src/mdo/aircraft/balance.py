@@ -7,6 +7,8 @@ measured from the quarter chord of the mean aerodynamic chord (station 18.85 m),
 
 - Lift slopes by Polhamus (TUM equation list 2.1, K = 1); downwash gradient by DATCOM (Scholz,
   *Aircraft Design*, ch. 11, eqs. 11.34-11.37); tail efficiency 0.9 (Scholz eq. 11.6).
+- Tail arm: the tail trapezoid of Jenkinson (Data A) placed by the trailing edge of its tip on the
+  Airbus drawing (A320 AC, FIGURE-2-2-0-991-009-A01; :func:`tail_quarter_chord_station_m`).
 - Stick-fixed neutral point N0 = k (l_h - d)/(a_w + k) + d, k = a_h (1 - de/da) eta_h S_h/S
   (UPM *Mecanica del Vuelo*, tema 10; TUM equation list 2.6); static margin (N0 - x_cg,aft)/MAC.
 - Aft CG in two groups (AAF tema 14): the fuselage group fixed, the wing group changed by the
@@ -117,6 +119,52 @@ def lift_slope_polhamus(aspect_ratio: float, sweep_c2_rad: float, mach: float) -
     beta2 = 1.0 - _require_mach(mach) ** 2
     root = math.sqrt(aspect_ratio**2 * (beta2 + math.tan(sweep_c2_rad) ** 2) + 4.0)
     return 2.0 * math.pi * aspect_ratio / (2.0 + root)
+
+
+def tail_quarter_chord_station_m(
+    tip_trailing_edge_m: float, area_m2: float, span_m: float, taper: float, sweep_c4_rad: float
+) -> float:
+    """Station of the MAC quarter chord of a straight-tapered tail, m, same origin as the tip.
+
+    ``c_r = 2 S/(b (1 + l))``, ``c_t = l c_r``, ``y = b/6 (1 + 2 l)/(1 + l)`` (TUM equation list,
+    2.1); ``x = x_TE,tip - 0.75 c_t - tan(L_c4) (b/2 - y)``.
+
+    Parameters
+    ----------
+    tip_trailing_edge_m : float
+        Station of the trailing edge of the tip, aft positive, > 0.
+    area_m2, span_m : float
+        Area S and span b of the tail, > 0.
+    taper : float
+        Tip over root chord l, in (0, 1].
+    sweep_c4_rad : float
+        Quarter-chord sweep, rad.
+
+    Returns
+    -------
+    float
+
+    Raises
+    ------
+    ValueError
+        A length or area not positive and finite, taper outside (0, 1], a non-finite sweep.
+
+    Examples
+    --------
+    >>> tail_quarter_chord_station_m(30.0, 20.0, 10.0, 1.0, 0.0)  # unswept, chord 2 m
+    28.5
+    """
+    tip_m = _require_positive("tip_trailing_edge_m", tip_trailing_edge_m)
+    area_m2 = _require_positive("area_m2", area_m2)
+    span_m = _require_positive("span_m", span_m)
+    sweep_rad = _require_finite("sweep_c4_rad", sweep_c4_rad)
+    taper = float(taper)
+    if not (math.isfinite(taper) and 0.0 < taper <= 1.0):
+        raise ValueError(f"taper must be in (0, 1], got {taper!r}")
+    tip_chord_m = taper * 2.0 * area_m2 / (span_m * (1.0 + taper))
+    mac_y_m = span_m / 6.0 * (1.0 + 2.0 * taper) / (1.0 + taper)
+    sweep_m = math.tan(sweep_rad) * (0.5 * span_m - mac_y_m)
+    return tip_m - (1.0 - _QUARTER) * tip_chord_m - sweep_m
 
 
 def downwash_gradient(
@@ -265,7 +313,11 @@ def _a320_section_moment(tree: Any, identity_tree: Any, design_data: Any) -> flo
 
 @dataclass(frozen=True)
 class HorizontalTail:
-    """The fixed A320 horizontal tail (Jenkinson, Data A, ``a320_design_data.yaml``)."""
+    """The fixed A320 horizontal tail.
+
+    Trapezoid of Jenkinson, Data A (``a320_design_data.yaml``); arm from the Airbus drawing
+    (``tail_position`` of the balance file, :func:`tail_quarter_chord_station_m`).
+    """
 
     area_m2: float
     aspect_ratio: float
@@ -328,7 +380,8 @@ class BalanceReference:
 
         The neo values come from the neo point of ``question3_problem`` under the same settings
         (A320 wing, BPR 11, LEAP thrust). The engine arm is
-        ``inlet + nose cowl + fan module + flange-to-CG + nose station - (LEMAC + c_ref/4)``.
+        ``inlet + nose cowl + fan module + flange-to-CG + nose station - (LEMAC + c_ref/4)``, the
+        tail arm ``tail quarter-chord station + nose station - (LEMAC + c_ref/4)``.
 
         Parameters
         ----------
@@ -353,7 +406,14 @@ class BalanceReference:
             non-finite neo value, a flap moment value refused by :func:`flapped_section_moment`.
         """
         tree = load(balance_file)
-        for group in ("certified_cg", "aft_limit", "engine_position", "flap_moment", "estimates"):
+        for group in (
+            "certified_cg",
+            "aft_limit",
+            "engine_position",
+            "tail_position",
+            "flap_moment",
+            "estimates",
+        ):
             status = _get(tree, group).source.status
             if status not in _STATUSES:
                 raise ValueError(f"balance file: {group} has status {status!r}, not in {_STATUSES}")
@@ -370,6 +430,7 @@ class BalanceReference:
                 "engine_position.nose_gear_to_nose_m",
                 "engine_position.wheelbase_m",
                 "engine_position.nose_station_m",
+                "tail_position.tip_trailing_edge_to_nose_m",
             )
         }
         reference_chord_m = lengths["certified_cg.reference_chord_m"]
@@ -395,6 +456,13 @@ class BalanceReference:
         neo_wing = wing(w.area_m2, w.aspect_ratio_nd, w.sweep_c4_rad, w.thickness_mean_nd, identity)
         design_data = load(directory / "a320_design_data.yaml")
         ht = design_data.jenkinson.horizontal_tail
+        tail_station_m = lengths["engine_position.nose_station_m"] + tail_quarter_chord_station_m(
+            lengths["tail_position.tip_trailing_edge_to_nose_m"],
+            float(ht.area_m2),
+            float(ht.span_m),
+            float(ht.taper_ratio_nd),
+            float(ht.sweep_c4_rad),
+        )
         return cls(
             reference_chord_m=reference_chord_m,
             forward_limit=forward,
@@ -417,7 +485,7 @@ class BalanceReference:
                 aspect_ratio=float(ht.aspect_ratio_nd),
                 taper_ratio=float(ht.taper_ratio_nd),
                 sweep_c4_rad=float(ht.sweep_c4_rad),
-                arm_m=float(ht.tail_arm_m),
+                arm_m=tail_station_m - quarter_station_m,
             ),
             identity=identity,
             neo_wing=neo_wing,

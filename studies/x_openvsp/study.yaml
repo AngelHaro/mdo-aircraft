@@ -1,0 +1,21 @@
+# 3D model of the three aircraft (SPECIFICATIONS §2.11, #143): inputs and outputs of run.py.
+# Paths from the repository root. Needs OpenVSP 3.57.1, found by OPENVSP_DIR; nothing is solved.
+geometry: results/x_geometry/geometry.json  # the three aircraft of #142
+drawing: config/geometry/a320_drawing.yaml
+shapes: config/model3d/a320_3d.yaml
+design_data: config/reference/a320_design_data.yaml  # horizontal tail of Jenkinson
+balance: config/question3/a320_balance.yaml  # station of the tip of the tail
+hashed_folders:  # every .yaml of them enters config_hash
+  - config/geometry
+  - config/model3d
+  - config/question3
+magnification: 5
+views:
+  azimuth_deg: 35
+  elevation_deg: 28
+outputs:
+  directory: results/x_openvsp
+  raw: raw  # .vsp3, .step, .stl and sections: ignored by git
+  models: models.json
+  aircraft: aircraft.png
+  wing_change: wing_change.png
