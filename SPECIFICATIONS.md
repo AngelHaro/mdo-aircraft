@@ -446,11 +446,17 @@ Question 3 (`q3_remodelled/`): formulation, constraints, reference and margin ch
 `q3_remodelled/run.py [--out DIR] [--only {exploration,optimum,split,all}] [--n-starts N]` calls
 `mdo.aircraft.question3_study` and writes `exploration.csv`, `exploration.json`, `ranking.png`,
 `optimum.json`, `gain_split.json` and `gain_split.png` (#40).
+`q3_mdf_idf/run.py [--out DIR] [--only {aircraft,pair,all}] [--n-starts N]` calls
+`mdo.aircraft.question3_architectures` and writes `comparison.json` and `coupling.png` (#41).
+`q3_pareto/run.py [--out DIR] [--only {front,reference,nsga2,all}]` calls
+`mdo.aircraft.question3_pareto` and writes `front.json`, `nsga2.json`, `front.png` and
+`cost_index.png` (#42).
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
 **Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
-exploration and optimum (#40) built. The rest is new. Formulation in
+exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
+(`q3_pareto`, #42) built. The rest is new. Formulation in
 primer Table 11.
 
 ### OpenMDAO check

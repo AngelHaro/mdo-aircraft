@@ -150,3 +150,14 @@ def test_no_starts_refused(study, tmp_path):
     with pytest.raises(SystemExit) as error:
         study.main(["--out", str(out), "--n-starts", "0"])
     assert error.value.code == 2 and not out.exists()
+
+
+def test_pair_converged():
+    """Step spec #129, P4: with ftol 1e-12 only Gauss-Seidel at strong coupling misses a start."""
+    pair = _tree(COMMITTED_DIR)["pair"]
+    for k in COUPLING_STRENGTHS:
+        runs = pair[str(k)]
+        assert runs["idf"]["converged"] == [True] * 10, k
+        assert runs["mdf_newton"]["converged"] == [True] * 10, k
+        if k <= 0.7:
+            assert runs["mdf_gauss_seidel"]["converged"] == [True] * 10, k

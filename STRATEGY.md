@@ -112,7 +112,7 @@ Done when: MDF vs IDF table and Pareto front produced; active identity bounds re
 | #40 | step | DoE (Latin hypercube) and variable ranking; MDF multistart optimum; split of the gain | #126 | G5 | [plans/40-q3-optimum.md](plans/40-q3-optimum.md) | done |
 | #41 | step | IDF and MDF vs IDF comparison (evaluations, robustness, time) | #126 | G5 | [plans/41-q3-mdf-idf.md](plans/41-q3-mdf-idf.md) | done |
 | #42 | step | Fuel–time Pareto front: $\varepsilon$-constraint, NSGA-II with pymoo, gradient polish; implied cost index against published ones | #40 | G5 | [plans/42-q3-pareto.md](plans/42-q3-pareto.md) | done |
-| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | in progress |
+| #129 | step | Clean-up: recalibration command, published wing weights, centre of gravity of the wing, primer, tolerance of the pair of #41 (after #42) | none | G5 | [plans/129-clean-up.md](plans/129-clean-up.md) | in progress |
 
 ## S9 · OpenMDAO check (#43)
 
