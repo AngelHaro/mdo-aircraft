@@ -3,7 +3,7 @@
 Implementation: S10 · Issue: #46 · Branch: created by the queue
 Type: measurement
 Smoke: python studies/x_a321/run.py --out {run}
-Status: queued
+Status: done
 
 ## Goal
 Every knob of the model was fitted on the A320. This step predicts the range of the A321ceo and
