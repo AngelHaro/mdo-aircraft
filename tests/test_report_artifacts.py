@@ -3,10 +3,13 @@
 The expected numbers are read here from the JSON and YAML files, never through the script.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import re
 import shutil
+import zlib
 from pathlib import Path
 
 import pytest
@@ -462,16 +465,39 @@ def _line(axes, label):
     return line
 
 
+def _pdf_objects(raw):
+    """Return a PDF with its compressed streams inflated: the dictionaries are inside them."""
+    assert raw.startswith(b"%PDF")
+    parts = [raw]
+    for stream in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", raw, flags=re.DOTALL):
+        with contextlib.suppress(zlib.error):  # a stream that is not compressed
+            parts.append(zlib.decompressobj().decompress(stream))
+    return b"\n".join(parts)
+
+
+@pytest.mark.parametrize(
+    ("font_type", "mark"), [(3, b"/Type3"), (42, b"/CIDFontType2"), (42, b"/CreationDate")]
+)
+def test_pdf_marks_are_seen(script, font_type, mark):
+    """Negative control: a file with a Type 3 font or with a date shows it to the test."""
+    file = io.BytesIO()
+    with script.plt.rc_context({"pdf.fonttype": font_type}):
+        figure = script.Figure()
+        figure.text(0.5, 0.5, "text")
+        figure.savefig(file, format="pdf")
+    assert mark in _pdf_objects(file.getvalue())
+
+
 def test_figures(drawn, fresh):
     """Twelve PDF files of the declared width, with units on the axes and legible text."""
     assert set(drawn) == set(WIDTHS_IN)
     for folder in (fresh, GENERATED_DIR):
         assert {file.stem for file in folder.glob("*.pdf")} == set(WIDTHS_IN)
         for file in folder.glob("*.pdf"):
-            raw = file.read_bytes()
-            assert raw.startswith(b"%PDF"), file.name
-            assert b"/CreationDate" not in raw, file.name
-            assert b"/Type3" not in raw, file.name  # pdf.fonttype 42 embeds TrueType
+            objects = _pdf_objects(file.read_bytes())
+            assert b"/CreationDate" not in objects, file.name
+            assert b"/CIDFontType2" in objects, file.name  # pdf.fonttype 42 embeds TrueType
+            assert b"/Type3" not in objects, file.name
     for name, figure in drawn.items():
         assert figure.get_size_inches()[0] == pytest.approx(WIDTHS_IN[name]), name
         figure.draw_without_rendering()
