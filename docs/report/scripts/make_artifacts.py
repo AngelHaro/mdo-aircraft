@@ -1,10 +1,8 @@
 """Numbers, tables and figures of the report, from the committed results. The model never runs.
 
 Usage: ``python docs/report/scripts/make_artifacts.py [--out DIR]`` (default
-``docs/report/generated/``). The quoted numbers are declared in ``docs/report/values.yaml``. What
-depends on a study that has not run yet is left pending (a ``?`` value, or no file).
-
-Draft written with the text of the report; step #146 adds its tests and finishes it.
+``docs/report/generated/``). The quoted numbers are declared in ``docs/report/values.yaml``; one
+whose result file does not exist is written as ``?``, the pending mark of ``main.tex``.
 """
 
 import argparse
@@ -56,15 +54,16 @@ def _lookup(tree: Any, key: Sequence[Any], skip: str | None) -> list[float]:
     head, rest = key[0], key[1:]
     if head == "*":
         return [x for name in tree if name != skip for x in _lookup(tree[name], rest, skip)]
-    return _lookup(tree[head], rest, skip)
+    try:
+        below = tree[head]
+    except (IndexError, TypeError) as error:  # a shorter list, or a number where a level was
+        raise KeyError(head) from error
+    return _lookup(below, rest, skip)
 
 
 def evaluate(entry: Mapping[str, Any], root: Path = ROOT) -> str:
     """Return one formatted number of ``values.yaml``: ``((x - minus)/over + offset) scale``."""
-    try:
-        tree = read(entry["file"], root)
-    except FileNotFoundError:
-        return PENDING
+    tree = read(entry["file"], root)
     key = entry["key"]
     keys = key if isinstance(key[0], list) else [key]
     numbers = [x for k in keys for x in _lookup(tree, k, entry.get("skip"))]
@@ -93,10 +92,29 @@ def evaluate(entry: Mapping[str, Any], root: Path = ROOT) -> str:
     return f"{x:.{entry['sci']}e}" if "sci" in entry else f"{x:.{entry['decimals']}f}"
 
 
+def _declared(text: str) -> dict[str, dict[str, Any]]:
+    """Return the entries of ``values.yaml``; ValueError names a repeated macro."""
+    names = [key.value for key, _ in yaml.compose(text).value]
+    repeated = sorted({name for name in names if names.count(name) > 1})
+    if repeated:
+        raise ValueError(f"values.yaml declares twice: {', '.join(repeated)}")
+    return yaml.safe_load(text)
+
+
 def values(root: Path = ROOT) -> dict[str, str]:
-    r"""Return every ``\Val`` macro of the report, name to number."""
-    declared = yaml.safe_load((REPORT / "values.yaml").read_text(encoding="utf-8"))
-    return {name: evaluate(entry, root) for name, entry in declared.items()}
+    r"""Return every ``\Val`` macro of the report, name without ``Val`` to formatted number.
+
+    ``root`` holds ``results/`` and ``config/``. KeyError names the macro whose result lacks a key.
+    """
+    numbers = {}
+    for name, entry in _declared((REPORT / "values.yaml").read_text(encoding="utf-8")).items():
+        try:
+            numbers[name] = evaluate(entry, root)
+        except FileNotFoundError:
+            numbers[name] = PENDING
+        except KeyError as error:
+            raise KeyError(f"{name}: {entry['file']} has no key {error}") from error
+    return numbers
 
 
 # ----------------------------------------------------------------------------- tables
