@@ -2,13 +2,14 @@
 
 Usage: ``python docs/report/scripts/make_artifacts.py [--out DIR]`` (default
 ``docs/report/generated/``). The quoted numbers are declared in ``docs/report/values.yaml``; one
-whose result file does not exist is written as ``?``, the pending mark of ``main.tex``.
+whose result file does not exist is written as ``?``, the pending mark of ``main.tex``. The tables,
+the figures and the 3D views need all their results: if one is missing, nothing is written.
 """
 
 import argparse
 import json
 import math
-import shutil
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -41,7 +42,7 @@ STYLE = {
 
 
 # ----------------------------------------------------------------------------- values
-def read(path: str, root: Path = ROOT) -> Any:
+def read(path: str, root: Path) -> Any:
     """Return a committed JSON or YAML file; ``config/...`` or a path inside ``results/``."""
     file = root / path if path.startswith("config/") else root / "results" / path
     text = file.read_text(encoding="utf-8")
@@ -62,7 +63,7 @@ def _lookup(tree: Any, key: Sequence[Any], skip: str | None) -> list[float]:
     return _lookup(below, rest, skip)
 
 
-def evaluate(entry: Mapping[str, Any], root: Path = ROOT) -> str:
+def evaluate(entry: Mapping[str, Any], root: Path) -> str:
     """Return one formatted number of ``values.yaml``: ``((x - minus)/over + offset) scale``."""
     tree = read(entry["file"], root)
     key = entry["key"]
@@ -353,7 +354,7 @@ def _figure(height_in: float, columns: int = 1, width_in: float = WIDTH_IN, **kw
     return figure, axes
 
 
-def fig_drag_laws(root: Path = ROOT) -> Figure:
+def fig_drag_laws(root: Path) -> Figure:
     """M_DD against sweep, and the errors of both laws on the 29 aircraft."""
     data = read("x_drag_law/drag_law.json", root)
     sweep = read("config/drag_law/ciornei_2005.yaml", root)["sweep_c4_deg"]
@@ -373,7 +374,7 @@ def fig_drag_laws(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_coupling(root: Path = ROOT) -> Figure:
+def fig_coupling(root: Path) -> Figure:
     """Discipline calls of each architecture against the coupling strength of the pair."""
     pair = read("q3_mdf_idf/comparison.json", root)["pair"]
     figure, axes = _figure(2.7, width_in=4.2)
@@ -389,7 +390,7 @@ def fig_coupling(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_payload_range(root: Path = ROOT) -> Figure:
+def fig_payload_range(root: Path) -> Figure:
     """Airbus payload-range charts and the ranges of the model, both stages."""
     ac = read("config/reference/a320_airbus_ac.yaml", root)["payload_range"]
     charts = (("ceo", "ceo_sharklet", 78, CEO), ("neo", "neo", 79, NEO))
@@ -410,7 +411,7 @@ def fig_payload_range(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_gain_source(root: Path = ROOT) -> Figure:
+def fig_gain_source(root: Path) -> Figure:
     """Stacked Shapley terms of the gain of the neo, per mission and for the mix."""
     data = read("q1_mission_mix/decomposition_mix.json", root)
     columns = [*data["by_mission"], data]
@@ -445,7 +446,7 @@ def fig_gain_source(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_bpr(root: Path = ROOT) -> Figure:
+def fig_bpr(root: Path) -> Figure:
     """Fuel and thrust of the rubber engine against the bypass ratio, by sizing limit."""
     sweep = read("q2_mission_mix/bpr_sweep.json", root)["rubber"]
     optimum = read("q2_mission_mix/optimum.json", root)
@@ -472,7 +473,7 @@ def fig_bpr(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_planform(root: Path = ROOT) -> Figure:
+def fig_planform(root: Path) -> Figure:
     """Half wing of the neo and of the remodelled aircraft, equal axes."""
     aircraft = read("x_geometry/geometry.json", root)["aircraft"]
     figure, axes = _figure(2.0, width_in=HALF_IN)
@@ -489,7 +490,7 @@ def fig_planform(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_margin(root: Path = ROOT) -> Figure:
+def fig_margin(root: Path) -> Figure:
     """Sorted gains of the margin check, with the thickness free and fixed."""
     cases = read("q3_margin/margin.json", root)["cases"]
     rows = sorted((c["gain"], c["gain_fixed_thickness"], n) for n, c in cases.items()
@@ -509,7 +510,7 @@ def fig_margin(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_gain_split(root: Path = ROOT) -> Figure:
+def fig_gain_split(root: Path) -> Figure:
     """Gain of each group of variables: first, Shapley and last."""
     split = read("q3_remodelled/gain_split.json", root)
     groups = ("planform", "thickness", "engine", "cruise")
@@ -529,7 +530,7 @@ def fig_gain_split(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_front(root: Path = ROOT) -> Figure:
+def fig_front(root: Path) -> Figure:
     """Fuel-time front, reference aircraft, NSGA-II and the neo."""
     data = read("q3_pareto/front.json", root)
     minutes = data["neo"]["mean_time_min"]
@@ -553,7 +554,7 @@ def fig_front(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_a321(root: Path = ROOT) -> Figure:
+def fig_a321(root: Path) -> Figure:
     """Error of the ranges of the A321 against the Airbus charts, with both altitude rules."""
     data = read("x_a321/cross_check.json", root)
     names = list(data["points"])
@@ -579,7 +580,7 @@ def fig_a321(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_clearance(root: Path = ROOT) -> Figure:
+def fig_clearance(root: Path) -> Figure:
     """Optimum bypass ratio and value of a centimetre against the minimum clearance."""
     points = read("q2_mission_mix/clearance_sweep.json", root)["points"]
     h = [p["h_min_m"] for p in points]
@@ -592,7 +593,7 @@ def fig_clearance(root: Path = ROOT) -> Figure:
     return figure
 
 
-def fig_cost_index(root: Path = ROOT) -> Figure:
+def fig_cost_index(root: Path) -> Figure:
     """Cost index against Mach: model and Airbus."""
     airline = read("q3_pareto/front.json", root)["airline"]
     econ, model = airline["data"]["airbus_1998"]["econ_mach"], airline["mach_cost_index"]
@@ -648,23 +649,27 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=REPORT / "generated")
     out = parser.parse_args(argv).out
+    try:  # everything is built before the first file is written
+        numbers, drawn_tables, drawn = values(ROOT), tables(ROOT), figures(ROOT)
+        pictures = {name: (ROOT / "results" / file).read_bytes() for name, file in COPIES.items()}
+    except FileNotFoundError as error:
+        sys.exit(f"nothing written, a result is missing: {error.filename}")
     out.mkdir(parents=True, exist_ok=True)
     head = "% generated by docs/report/scripts/make_artifacts.py from "
 
-    numbers = values()
     lines = [f"\\newcommand{{\\Val{name}}}{{{x}}}" for name, x in sorted(numbers.items())]
-    text = head + "docs/report/values.yaml\n" + "\n".join(lines) + "\n"
-    (out / "values.tex").write_text(text, encoding="utf-8", newline="\n")
-    pending = [name for name, x in numbers.items() if x == PENDING]
-    for name, table in tables().items():
+    texts = {"values": head + "docs/report/values.yaml\n" + "\n".join(lines) + "\n"}
+    for name, table in drawn_tables.items():
         paths = (f if f.startswith("config/") else f"results/{f}" for f in TABLES[name][1])
-        text = f"{head}{', '.join(paths)}\n{table}"
+        texts[name] = f"{head}{', '.join(paths)}\n{table}"
+    for name, text in texts.items():
         (out / f"{name}.tex").write_text(text, encoding="utf-8", newline="\n")
     with plt.rc_context(STYLE):  # the font type is read when the file is written
-        for name, figure in figures().items():
+        for name, figure in drawn.items():
             figure.savefig(out / f"{name}.pdf", metadata={"CreationDate": None})
-    for name, source in COPIES.items():
-        shutil.copyfile(ROOT / "results" / source, out / name)
+    for name, picture in pictures.items():
+        (out / name).write_bytes(picture)
+    pending = [name for name, x in numbers.items() if x == PENDING]
     print(f"{len(numbers)} values; pending: {', '.join(pending) or 'nothing'}")
 
 

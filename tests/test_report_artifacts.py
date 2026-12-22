@@ -5,6 +5,7 @@ The expected numbers are read here from the JSON and YAML files, never through t
 
 import contextlib
 import importlib.util
+import inspect
 import io
 import json
 import re
@@ -624,3 +625,113 @@ def test_figures_read_the_root(script, tmp_path):
         with pytest.raises(FileNotFoundError):
             build(tmp_path)
         assert name == build.__name__
+
+
+def test_plotted_data_of_the_other_figures(drawn):
+    """The lines and bars of the remaining seven figures are those of the JSON."""
+    charts = _tree("config/reference/a320_airbus_ac.yaml")["payload_range"]
+    files = ("prediction.json", "prediction_stage2.json")
+    for axes, file in zip(drawn["fig_payload_range"].axes, files, strict=True):
+        ranges = _tree(f"q1_validation/{file}")["chart_ranges_nm"]
+        lines = axes.get_lines()
+        assert len(lines) == 4
+        for i, (block, key) in enumerate((("ceo_sharklet", "ceo_78"), ("neo", "neo_79"))):
+            chart = charts[block][f"mtow_{key[-2:]}000"]
+            payload_t = [chart[corner]["payload_t"] for corner in "ABC"]
+            model, airbus = zip(*(ranges[f"chart_{key}_{corner}"] for corner in "ABC"), strict=True)
+            assert lines[2 * i].get_label() == f"A320{key[:3]}, {key[-2:]} t, Airbus"
+            assert _points(lines[2 * i]) == [list(airbus), payload_t]
+            assert lines[2 * i + 1].get_label() == "Model"
+            assert _points(lines[2 * i + 1]) == [list(model), payload_t]
+
+    mix = _tree("q1_mission_mix/decomposition_mix.json")
+    columns = [*mix["by_mission"], mix]
+    (axes,) = drawn["fig_gain_source"].axes
+    bars = {box.get_label(): box.patches for box in axes.containers}
+    causes = {
+        "Consumption": [c["shapley_points"]["tsfc"] for c in columns],
+        "Nacelle drag": [c["shapley_points"]["nacelle_drag"] for c in columns],
+        "Weight": [c["shapley_points"]["propulsion_weight"] for c in columns],
+        "Nacelle proportions": [c["nacelle_proportions_points"] for c in columns],
+    }
+    assert set(bars) == set(causes)
+    floor = [0.0] * len(columns)  # the three penalties are stacked upwards from zero
+    for label, heights in causes.items():
+        assert [bar.get_height() for bar in bars[label]] == pytest.approx(heights, rel=1e-12)
+        start = [0.0] * len(columns) if label == "Consumption" else floor
+        assert [bar.get_y() for bar in bars[label]] == pytest.approx(start, rel=1e-12)
+        if label != "Consumption":
+            floor = [a + b for a, b in zip(floor, heights, strict=True)]
+    totals = [c["total_points"] for c in columns]
+    assert _points(_line(axes, "Total"))[1] == totals
+    ticks = [tick.get_text() for tick in axes.get_xticklabels()]
+    assert ticks == [f"{m['range_nm']:.0f}" for m in mix["by_mission"]] + ["Mean"]
+
+    split = _tree("q3_remodelled/gain_split.json")
+    (axes,) = drawn["fig_gain_split"].axes
+    bars = {box.get_label(): box.patches for box in axes.containers}
+    groups = [tick.get_text().lower() for tick in axes.get_yticklabels()]
+    assert set(groups) == set(split["shapley"])
+    for label, key in (("Alone", "first"), ("Shapley", "shapley"), ("Added last", "last")):
+        widths = [100 * split[key][group] for group in groups]
+        assert [bar.get_width() for bar in bars[label]] == pytest.approx(widths, rel=1e-12)
+        assert [round(bar.get_y() + bar.get_height() / 2) for bar in bars[label]] == [0, 1, 2, 3]
+
+    check = _tree("x_a321/cross_check.json")
+    (axes,) = drawn["fig_a321"].axes
+    for label, key in (("At FL350", "charts_fl350"), ("With margin", "charts")):
+        errors = [100 * check["baseline"][key][name]["error"] for name in check["points"]]
+        x, y = _points(_line(axes, label))
+        assert x == pytest.approx(errors, rel=1e-9) and y == list(range(9))
+    for tick, (name, point) in zip(axes.get_yticklabels(), check["points"].items(), strict=True):
+        variant, mtow_t = name.split("_")[:2]
+        assert tick.get_text() == f"{variant}, {mtow_t} t, {point['payload_kg'] / 1000:.1f} t"
+
+    pair = _tree("q3_mdf_idf/comparison.json")["pair"]
+    (axes,) = drawn["fig_coupling"].axes
+    methods = {
+        "MDF, Gauss-Seidel": "mdf_gauss_seidel",
+        "MDF, Newton": "mdf_newton",
+        "IDF": "idf",
+    }
+    for label, key in methods.items():
+        calls = [case[key]["median"]["calls"] for case in pair.values()]
+        assert _points(_line(axes, label)) == [[float(k) for k in pair], calls]
+
+    points = _tree("q2_mission_mix/clearance_sweep.json")["points"]
+    h_min_m = [p["h_min_m"] for p in points]
+    left, right = drawn["fig_clearance"].axes
+    assert _points(left.get_lines()[0]) == [h_min_m, [p["bpr"] for p in points]]
+    kg_per_m = [p["sensitivities"].get("nacelle_clearance_m:lower", 0.0) for p in points]
+    exact = [x / 100 for x in kg_per_m]
+    assert _points(right.get_lines()[0]) == [h_min_m, pytest.approx(exact, rel=1e-12)]
+
+    airline = _tree("q3_pareto/front.json")["airline"]
+    airbus, model = airline["data"]["airbus_1998"]["econ_mach"], airline["mach_cost_index"]
+    index = airbus["cost_index_kg_per_min"]
+    (axes,) = drawn["fig_cost_index"].axes
+    middle = airbus["gross_weight_kg"].index(65000)
+    expected = [[row[middle] for row in airbus["mach"]], index]
+    assert _points(_line(axes, "Airbus, 65 t")) == expected
+    points = _points(_line(axes, "Model, reference aircraft"))
+    assert points == [model["mach"], model["cost_index_kg_per_min"]]
+    corners = {tuple(vertex) for vertex in axes.collections[0].get_paths()[0].vertices.tolist()}
+    edges = {(row[i], ci) for row, ci in zip(airbus["mach"], index, strict=True) for i in (0, -1)}
+    assert corners == edges
+
+
+def test_missing_result_writes_nothing(script, root_copy, monkeypatch):
+    """Without a result of a table or figure the run stops, names it and leaves the folder alone."""
+    (root_copy / "results/x_drag_law/drag_law.json").unlink()
+    monkeypatch.setattr(script, "ROOT", root_copy)
+    out = root_copy / "out"
+    with pytest.raises(SystemExit, match=r"nothing written.*drag_law\.json"):
+        script.main(["--out", str(out)])
+    assert not out.exists()
+
+
+def test_root_is_never_implicit(script):
+    """The readers have no default root: a forgotten one is an error, not the committed results."""
+    for function in (script.read, script.evaluate, *script.FIGURES.values()):
+        parameter = inspect.signature(function).parameters["root"]
+        assert parameter.default is inspect.Parameter.empty, function.__name__
