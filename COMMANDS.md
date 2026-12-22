@@ -34,6 +34,7 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 |---|---|
 | Question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`) | `PY studies/q1_validation/run.py` (#32) |
 | A321ceo/neo cross-check with the A320 calibration (a few seconds) | `PY studies/x_a321/run.py` (#46) |
+| Drawings of the A320ceo, A320neo and remodelled A320 (a few seconds) | `PY studies/x_geometry/run.py` (#142) |
 | Check of our optima against OpenMDAO (needs the extra `[omdao]`, about 1 min) | `PY studies/x_openmdao/run.py` (#44) |
 | Re-run the ceo calibration and compare it with the committed file (exit 1 if a knob differs; writes nothing) | `PY -m mdo.aircraft.calibration` (#30, #129) |
 | Write the ceo calibration (frozen since G4: only on purpose) | `PY -m mdo.aircraft.calibration --write [--out PATH]` |
