@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from mdo.aircraft.geometry import AirframeIdentity, wing
+from mdo.aircraft.geometry import AirframeIdentity, WingGeometry, wing
 from mdo.aircraft.weights import (
     N_LIM_MAX,
     N_LIM_MIN,
@@ -104,6 +104,50 @@ def test_a320_wing_torenbeek(a320_wing):
     w_mtow = wing_weight_torenbeek_kg(a320_wing, root_ratio, 78000.0, 3.75)
     assert w_mtow == pytest.approx(8679.0, abs=0.5)
     assert w_mtow / w_mzfw - 1.0 == pytest.approx(0.168, abs=5e-4)
+
+
+def _fernandes_wing(area_m2, span_struct_m):
+    """Return the unswept wing whose structural span and t_r / c_root = b_s / 40 are the table's."""
+    return WingGeometry(
+        area_m2=area_m2,
+        aspect_ratio=span_struct_m**2 / area_m2,
+        sweep_c4_rad=0.0,
+        thickness_mean=0.12,
+        taper_ratio=0.25,
+        span_m=span_struct_m,
+        span_total_m=span_struct_m,
+        root_chord_m=1.0,
+        tip_chord_m=0.25,
+        mac_m=0.7,
+        sweep_le_rad=0.0,
+        sweep_c2_rad=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("mzfw_kg", "area_m2", "span_struct_m", "published_kg"),
+    [
+        (180000.0, 361.6, 67.71, 32133.33),  # A340-300
+        (61000.0, 122.5, 36.79, 7243.31),  # A320-200
+        (57000.0, 122.5, 36.59, 6881.79),  # A320-100
+    ],
+)
+def test_torenbeek_published(mzfw_kg, area_m2, span_struct_m, published_kg):
+    """Wing weights computed by others with the same equation (step spec #129, Validation).
+
+    E. Fernandes, FH Hamburg, 8 Jan 2000, Tabelle 2.1, p. 11: n_ult 3.75, b_s / t_r = 40. 5e-4
+    relative: b_s is printed to 0.01 m, and the weight goes as about b_s**0.75.
+    """
+    weight_kg = wing_weight_torenbeek_kg(
+        _fernandes_wing(area_m2, span_struct_m), span_struct_m / 40.0, mzfw_kg, 3.75
+    )
+    assert weight_kg == pytest.approx(published_kg, rel=5e-4)
+
+
+def test_torenbeek_published_needs_the_mzfw():
+    """Negative control: with the A320-200 MTOW the published weight is missed by over 10 %."""
+    weight_kg = wing_weight_torenbeek_kg(_fernandes_wing(122.5, 36.79), 36.79 / 40.0, 77000.0, 3.75)
+    assert weight_kg / 7243.31 - 1.0 > 0.10
 
 
 def test_wing_reference_from_files(reference):
