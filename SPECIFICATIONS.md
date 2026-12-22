@@ -277,8 +277,10 @@ Off-design (#20): every maximum rating keeps the corrected fan flow of
 the sizing point (TUM Flight Propulsion lecture 6, Mach-number similitude) with the specific thrust
 of the cycle at each condition; take-off `T_t4` = climb `T_t4` + `Delta T_t4`, calibrated on the
 CFM56-5B4 TOC/take-off thrust pair. Nacelle and pylon weights from Drela (TASOPT 2016, eqs. 21–32).
-Discipline wrapper: inputs BPR, required thrust, flight
-condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
+Discipline wrapper: inputs BPR, top-of-climb thrust per
+engine (`thrust_toc_n`, a parameter or a design variable, never computed from the drag), cruise $M$
+and $h$, $M(V_2)$; outputs TSFC, FPR, $D_{fan}$, engine, nacelle and pylon weights, and the
+available thrust at take-off, at $V_2$ and in climb at the cruise point.
 
 **Rules.** No component maps. Technology parameters are inputs from `engines.yaml`, never fitted to
 the neo payload–range data (that would make question 1 circular).
@@ -396,14 +398,16 @@ design_variables, design_payload_kg, design_range_m, constraint_names, constrain
 weights) -> Problem` (`src/mdo/aircraft/model.py`, #29; details in
 `docs/knowledge/spec/2.10-model.md`; `weights` replaces the certificate weights, fixed mode):
 `variant` `ceo` or `neo` (the A321 runs through `mdo.aircraft.a321`, #46); `mode` `fixed` (certificate weights, questions
-1–2) or `remodelled` (wing weight and MZFW follow the wing, MTOW from the design mission; needs
-`point="design"`, question 3); `point` A, B, C or `design`. Disciplines in order: propulsion,
+1–2), `anchored` (wing weight, MZFW and MLW follow the wing from the neo's certificate, MTOW fixed;
+question 3) or `remodelled` (the same from the ceo, MTOW from the design mission; needs
+`point="design"`; no published study uses it); `point` A, B, C or `design`. Disciplines in order: propulsion,
 geometry, aerodynamics, weights, mission, speeds, performance; `solve_aircraft` runs the MDA
 (Gauss–Seidel by default). Coupling variables: `mtow_kg` (from weights, or from the mission in
 the remodelled mode), `mach_v2`, `fan_diameter_m`, `cl_cruise`, `lift_to_drag`, the polar and
 $C_{L,max}$ terms, the engine weights and thrusts, `oew_kg`, `mzfw_kg`, `mlw_kg`,
 `fuel_capacity_kg` and the mission fuels and weights; the TOC thrust per engine is a parameter
-(published for the CFM56, the #20 prediction for the LEAP). `calibrate() -> CalibrationResult`
+(published for the CFM56, the #20 prediction for the LEAP) or, with `thrust_toc_bounds_n`, a design
+variable (questions 2 and 3). `calibrate() -> CalibrationResult`
 (#30, `src/mdo/aircraft/calibration.py`; contract `docs/knowledge/spec/2.10-calibration.md`, #28)
 fixes one knob per datum, in order: $M^*$ (Ciornei's A320 $M_{DD}$), $k_{C_{D0}}$ (thrust-limited
 edges of the FCOM cruise table), installed-TSFC factor $k_{TSFC}$ (its fuel flows),

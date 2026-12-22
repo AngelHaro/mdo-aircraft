@@ -300,8 +300,10 @@ Weight: Drela's historical law on corrected core flow, OPR and BPR (TASOPT 2016,
 plus 10 % accessories, times one technology factor per engine from its certificate weight (no
 homogenisation of the LEAP fluids, about 1 %). Decided by #19: `docs/knowledge/spec/2.5-propulsion.md`.
 Off-design: the thrust-lapse law of the TUM equation list with
-exponents per BPR (primer §3.2). Discipline wrapper: inputs BPR, required thrust, flight
-condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
+exponents per BPR (primer §3.2). Discipline wrapper: inputs BPR, top-of-climb thrust per
+engine (`thrust_toc_n`, a parameter or a design variable, never computed from the drag), cruise $M$
+and $h$, $M(V_2)$; outputs TSFC, FPR, $D_{fan}$, engine, nacelle and pylon weights, and the
+available thrust at take-off, at $V_2$ and in climb at the cruise point.
 
 **Rules.** No component maps. Technology parameters are inputs from `engines.yaml`, never fitted to
 the neo payload–range data (that would make question 1 circular).
@@ -371,11 +373,13 @@ back with a step-altitude cruise.
 **Purpose.** The coupled A320 model and the procedure that fixes its unknown parameters on the ceo
 only.
 
-**Contract.** `build_aircraft(variant, mode) -> Problem` for `ceo`, `neo`, `a321ceo`, `a321neo`
-and `remodelled`; coupling variables: MTOW (or take-off weight), required thrust, $D_{nac}$, fuel
-weight. `calibrate(ceo) -> CalibrationResult` fits $k_{C_{D0}}$, $w_{rest}$, reserves fraction and
-$K_{to}$, $K_l$ against the ceo payload–range points, approach speed and field lengths, and reports
-residuals and parameter sensitivities. Stored in `config/calibration/ceo.yaml`.
+**Contract.** `build_aircraft(variant, mode, point, …) -> Problem` for `ceo` and `neo` (the A321
+runs through `mdo.aircraft.a321`), with `mode` `fixed`, `anchored` or `remodelled`. Coupling
+variables: $D_{fan}$, TSFC, engine weights, $C_L$, $C_{D0}$, $L/D$, $C_{L,max}$, $w_{OE}$, MTOW and
+$M(V_2)$; the top-of-climb thrust is a parameter or a design variable. `calibrate() ->
+CalibrationResult` fixes one knob per datum on the ceo ($M^*$, $k_{C_{D0}}$, $k_{TSFC}$,
+`k_short_segments`, $K_{TO}$, `v2_factor`, $K_L$) and reports residuals and sensitivities. Stored in
+`config/calibration/ceo.yaml`. Full contract: SPECIFICATIONS §2.10.
 
 **Rules.** Calibration uses ceo data only. The neo inherits the airframe parameters unchanged;
 only data that Airbus or EASA publish for the neo (weights, engine) change.

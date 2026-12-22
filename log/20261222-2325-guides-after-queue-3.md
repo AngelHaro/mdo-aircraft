@@ -7,3 +7,4 @@
 | 23:45 | AH-agent | Theory guide: figures of the two drag-divergence laws, tail arm and static margin, drawn wing. Walkthrough: drawing and 3D code | PR |
 | 23:35 | AH | Remove the section of likely questions from the walkthrough | docs/walkthrough/ |
 | 23:50 | AH | Correct the outdated data-flow diagram in the two documents; the connections come from the `Problem` built by the code | SPECIFICATIONS.md, docs/blueprint/blueprint.md |
+| 23:55 | AH | Contracts of propulsion and of the aircraft model as built; blueprint PDF rebuilt | SPECIFICATIONS.md, docs/blueprint/ |
