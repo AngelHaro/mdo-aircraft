@@ -184,7 +184,7 @@ $t/c\ge10{,}9$\,\% & Límite de \emph{validez} del modelo, no de diseño & P3 \\
 Subida con un motor parado & Gradiente mínimo de CS-25: 2,4\,\% en segundo segmento & --- \\
 Góndola--suelo $\ge0{,}457$~m & Un fan mayor se acerca a la pista & --- \\
 Bataneo, volumen de combustible & \Cref{sec:aero}; un ala fina lleva menos combustible & --- \\
-Centrado no peor que el neo & Estabilidad y mando con la cola fija & --- \\
+Centrado no peor que el neo & Estabilidad y mando con la cola fija & P3 con $t/c$ fijo \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -358,7 +358,7 @@ El espesor es el caso más instructivo. Solo, casi no vale nada: un ala más fin
 \subsection{Dos objetivos: Pareto e índice de coste}\label{sec:pareto}
 Combustible y tiempo se oponen. Un diseño está en el \textbf{frente de Pareto} si no se puede mejorar uno sin empeorar el otro. Para trazarlo se minimiza el combustible con el tiempo limitado, se mueve el límite de $-3$ a $+3$\,\% y se vuelve a optimizar (\cref{fig:resultados}, derecha).
 
-La pendiente, cambiada de signo, es el \textbf{índice de coste}: los kilos de combustible que cuesta ganar un minuto. Por la \cref{sec:multiplicadores}, es también el multiplicador de la restricción de tiempo, y así se comprobó: coincide con la pendiente medida entre puntos vecinos del frente con un error relativo menor que \num{\ValEnvelope}. A la velocidad del neo vale \num{\ValCostIndex}~kg/min; con costes europeos publicados de tripulación y mantenimiento sale \num{\ValCostIndexAirline}~kg/min como valor base, del mismo orden.
+La pendiente, cambiada de signo, es el \textbf{índice de coste}: los kilos de combustible que cuesta ganar un minuto. Por la \cref{sec:multiplicadores}, es también el multiplicador de la restricción de tiempo, y así se comprobó: coincide con la pendiente medida entre puntos vecinos del frente con un error relativo menor que \num{\ValEnvelope}. El mayor está a la velocidad del neo, porque justo al lado empieza a limitar el margen estático y la pendiente cambia. A la velocidad del neo vale \num{\ValCostIndex}~kg/min; con costes europeos publicados de tripulación y mantenimiento sale \num{\ValCostIndexAirline}~kg/min como valor base, del mismo orden.
 
 El frente se buscó también con \textbf{NSGA-II}, un algoritmo genético: una población de diseños que se cruza, muta y se selecciona, sin gradientes y sin partir del neo. Necesita muchas más evaluaciones y afina peor, pero explora todo el espacio. No encontró nada por debajo del frente.
 
@@ -403,13 +403,8 @@ Combustible medio [kg] & \num{\ValRefFuel} & \num{\ValBestFuel} & $-$\pct{\ValGa
 \idea{\textbf{El mecanismo completo en una frase.} Se calibra un modelo físico con el avión conocido, se cierran sus lazos en cada diseño, un optimizador lo mueve siguiendo los gradientes hasta que los límites compensan la bajada, y esos límites explican el avión que sale.}
 
 %======================================================================
-\section{Qué falta de la última cola}\label{sec:falta}
+\section{Qué falta}\label{sec:falta}
 
-Cuando se fusionen estos cambios, se vuelve a ejecutar el script y se compila otra vez:
-\begin{itemize}
-  \item \#141, brazo de cola medido en el plano de Airbus: cambia algo la mejora con espesor fijo, el reparto de Shapley y la mitad rápida del frente; no cambia la nominal ni el peor caso.
-  \item \#145, estudio formal de las dos leyes de $\MDD$: dará las cifras del ajuste a los 29 aviones.
-  \item \#142 y \#143, geometría y vistas 3D: no afectan a esta guía.
-\end{itemize}
+Las cifras ya incluyen el brazo de cola medido en el plano de Airbus (\#141). Falta \#145, el estudio formal de las dos leyes de $\MDD$, que dará las cifras del ajuste a los 29 aviones.
 
 \end{document}

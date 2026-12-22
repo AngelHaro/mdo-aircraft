@@ -244,7 +244,8 @@ def values() -> dict[str, str]:
     put("CostIndexAirline", front["airline"]["cost_index_kg_per_min"]["base"], 1)
     checks = front["envelope"].values()
     worst = max(abs(check["relative_difference"]) for check in checks)
-    out["Envelope"] = f"1e{math.ceil(math.log10(worst))}"
+    exponent = math.floor(math.log10(worst))
+    out["Envelope"] = f"{math.ceil(worst / 10.0**exponent)}e{exponent}"  # one digit, rounded up
 
     # Checks
     problems = read("x_openmdao/comparison.json")["problems"].values()
