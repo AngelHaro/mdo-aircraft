@@ -40,11 +40,11 @@ documentation, technical report).
   `docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
-  report, the Sphinx documentation and a public repository.
+  report and the Sphinx documentation, for Ángel's own record: nothing is published (decision 27).
 
 ### Final goal and milestones
-Final goal: **by 17 January 2027, a public repository whose one-command studies answer the
-three questions, with a technical report and published documentation; the A320neo payload–range
+Final goal: **by 17 January 2027, a private repository whose one-command studies answer the
+three questions, with a technical report and its documentation; the A320neo payload–range
 points predicted within $\pm 5$ % without retuning the airframe.** Milestones are the gates of
 chapter 8:
 
@@ -56,11 +56,11 @@ chapter 8:
 | G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning (stage 1 reported; stage 2 with the LEAP cruise TSFC fitted on Lido, #97); gain decomposed |
 | G4 | Thu 31 Dec 2026 | Question 2: optimum BPR with active constraints and multipliers. **MVP** |
 | G5 | Sun 10 Jan 2027 | Question 3 (remodelled A320): MDF vs IDF, fuel–time Pareto front; OpenMDAO check |
-| G6 | Sun 17 Jan 2027 | Report, Sphinx on GitHub Pages, A321 cross-check, repository public |
+| G6 | Sun 17 Jan 2027 | Technical report, Sphinx documentation built in CI, 3D geometry, A321 cross-check |
 
 **MVP (G4):** questions 1 and 2. A calibrated model that explains the real re-engining and an
 optimisation with a real geometric constraint is already a complete small study. Question 3, the
-OpenMDAO comparison and the publication are not conditions for it.
+OpenMDAO comparison and the report are not conditions for it.
 
 ### Out of scope (for now)
 - Generic MDO application with a public API: the core is internal until the MVP; its contracts are
@@ -506,7 +506,7 @@ when the extra is missing), the mock in `docs/sphinx/conf.py` and the study `stu
 **Purpose.** The written evidence: what was learned, what was found, and how to run it.
 
 **Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.9), `docs/sphinx/` (API and
-theory pages, English, built in CI and published on GitHub Pages at G6), `docs/report/` (technical
+theory pages, English, built in CI and read locally), `docs/report/` (technical
 report, LaTeX, English), `docs/blueprint/` (this document).
 
 **Rules.** Every figure in the report is produced by a study script; no hand-edited numbers.
@@ -694,9 +694,8 @@ summaries (CSV/JSON under 1 MB) and figures are committed.
 
 ### Platform
 Windows 11 laptop, VS Code with its integrated terminal (PowerShell; WSL only if a tool needs it),
-Python 3.13 in `.venv`; GitHub private repository on the free plan (Actions and Pages available;
-Pages on a private repository needs a paid plan, so the documentation is published when the
-repository goes public at G6).
+Python 3.13 in `.venv`; GitHub private repository on the free plan (Actions with a
+monthly limit of minutes). The repository stays private and GitHub Pages is not used (decision 27).
 
 ### Project parameters
 | Parameter | Value | Note |
