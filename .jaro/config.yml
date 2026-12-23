@@ -23,12 +23,15 @@ checks:
   # full checks on the base when a step starts (cached per base commit); a red base blocks the step
   # (kind baseline) before the builder runs, with the option to go on treating the failures as pre-existing.
   base_health: true
+  # Temporary (23/12/2026, GitHub Actions minutes used up): the CI is disabled, so the full checks also
+  # run the `slow` tests here. Back to auto when the CI is enabled again (COMMANDS.md, "CI paused").
+  slow_in: local
 ci:
   # after opening a step's PR the queue waits for its CI (check runs of the head commit). Red → one
   # fix round of the same builder; still red or unfinished after timeout_min → warning at the top of
   # the PR, phone alert, and the steps stacked on it go on with its failures as inherited. No workflow, or no run within appear_min
   # (e.g. CI ignores stacked bases) → the step ends without CI.
-  wait: true
+  wait: false  # temporary: CI disabled (see checks.slow_in); back to true with it
   timeout_min: 45  # margin: the "studies" CI job takes about 2 min since the model caches
   appear_min: 3
   fix_attempts: 1

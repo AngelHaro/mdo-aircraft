@@ -28,6 +28,20 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 | Docs, strict (as CI) | `PY tools/build_docs.py --no-open` |
 | Docs, open in the browser | `PY tools/build_docs.py` (`--live` rebuilds on every save) |
 
+### CI paused (since 23/12/2026)
+
+GitHub Actions minutes are used up, so the CI workflow is disabled on GitHub and "CI green" means these
+four commands green on the laptop, at the PR's head commit (install the extras `[dev,docs,moo,omdao]` first):
+
+```powershell
+.venv/Scripts/python -m ruff format --check .
+.venv/Scripts/python -m ruff check .
+.venv/Scripts/python tools/build_docs.py --no-open
+.venv/Scripts/python -m pytest
+```
+
+To go back: `gh workflow enable ci.yml`, and in `.jaro/config.yml` `ci.wait: true` and no `checks.slow_in`.
+
 ## Studies (arrive with their steps)
 
 | Purpose | Command |
