@@ -140,7 +140,12 @@ con $t/c$ el espesor relativo medio y $\kappa=\num{\ValKappa}$ la constante tecn
 \caption{$\MDD$ del ala del A320 frente a la flecha ($t/c=0{,}119$, $C_L=0{,}46$). Las dos leyes comparten el punto real y dan tendencias opuestas.}\label{fig:leyes}
 \end{figure}
 
-Si el ala no cambia, basta con acertar en un punto y las dos valen. Si la flecha es libre, la ley tiene que acertar también en la tendencia, y la de Korn es la que siguen los 29 aviones reales recopilados por Ciornei. Con Torenbeek, la P3 habría enderezado el ala hasta $\ang{\ValSweepTorenbeek}$ y habría dado una mejora del \pct{\ValGainTorenbeekAbs}, casi el doble, apoyada en una tendencia que los datos contradicen.
+Si el ala no cambia, basta con acertar en un punto y las dos valen: con Korn, la ganancia de la P1 en JFK--DEN pasaría de $-15{,}65$ a $-15{,}62$\,\% y el BPR óptimo de la P2, de 10,93 a 10,99. Si la flecha es libre, la ley tiene que acertar también en la tendencia, y eso lo deciden los datos. Con las dos leyes ajustadas a los 29 aviones reales de Ciornei (cálculo de la sesión de diseño, \texttt{2.11-question3.md}):
+\begin{itemize}
+  \item el error cuadrático medio en $\MDD$ es 0,038 con Korn y 0,054 con Torenbeek;
+  \item por cada $10^\circ$ de flecha, el error de Torenbeek se desplaza $-0{,}054\pm0{,}014$; el de Korn, $-0{,}006\pm0{,}013$, compatible con cero.
+\end{itemize}
+Una cautela: Ciornei toma como $\MDD$ el Mach máximo de operación en los aviones en que lo conoce, así que la comparación respalda la tendencia, no la precisión. Con Torenbeek, la P3 habría enderezado el ala hasta $\ang{\ValSweepTorenbeek}$ y habría dado una mejora del \pct{\ValGainTorenbeekAbs}, casi el doble, apoyada en una tendencia que los datos contradicen.
 
 \idea{Un modelo calibrado en un punto sirve para evaluar cerca de ese punto. Para optimizar hace falta que además sean correctas sus derivadas, porque el optimizador se guía por ellas.}
 
@@ -190,6 +195,8 @@ Centrado no peor que el neo & Estabilidad y mando con la cola fija & P3 con $t/c
 \end{table}
 
 Sobre el \textbf{centrado}: el punto neutro es donde se aplican los incrementos de sustentación del avión completo. El margen estático es la distancia del centro de gravedad a ese punto, en cuerdas medias; si el centro de gravedad queda delante, una perturbación se corrige sola. Cambiar ala y motores mueve los dos puntos, y por eso la P3 exige no perder ni estabilidad (centro de gravedad atrasado) ni mando (adelantado).
+
+La cola estabiliza como una palanca: cuanto más largo es su brazo, más atrás queda el punto neutro. En el modelo mide 17,6~m, según el plano de Airbus. El remodelado pierde un \pct{\ValStaticMargin} de cuerda de margen estático y se le admite un 0,5\,\%, la tolerancia con la que Airbus da el centrado: queda justo en el borde. Basta cambiar un poco las hipótesis para que limite, como ocurre en \num{\ValStaticActive} de los \num{\ValCases} casos de la \cref{sec:margen}, y en \num{\ValStaticActiveFixed} con el espesor fijo.
 
 %======================================================================
 \section{Calibrar sin forzar}\label{sec:calibracion}
@@ -393,6 +400,14 @@ Combustible medio [kg] & \num{\ValRefFuel} & \num{\ValBestFuel} & $-$\pct{\ValGa
 \end{tabular}
 \end{table}
 
+\begin{figure}[h]
+\centering
+\includegraphics{fig_wing}
+\caption{El ala del A320 y la remodelada, dibujadas con su quiebro. A la derecha, la misma diferencia multiplicada por cinco. La línea de puntos es el costado del fuselaje.}\label{fig:ala}
+\end{figure}
+
+\paragraph{Qué cambia a la vista.} Casi nada (\cref{fig:ala}). La punta queda \num{\ValTipAft}~mm más atrás y \num{\ValTipOut}~mm más afuera; el borde de ataque junto al fuselaje, \num{\ValRootForward}~mm más adelante; y ahí el ala es \num{\ValRootThinner}~mm más fina. El optimizador trabaja con un trapecio sencillo de la misma superficie, envergadura y flecha. El ala real, con su quiebro, se reconstruye después solo para dibujarla, y la del A320 coincide con las cotas publicadas por Airbus con \num{\ValAirbusCheck}~mm de diferencia como mucho. Que el cambio sea tan pequeño es coherente con el resultado: con los límites de un A320 queda poco margen.
+
 \begin{itemize}
   \item \textbf{El neo ahorra un \pct{\ValMixGainAbs} y no todo lo que mejora el motor.} El consumo aporta \num{\ValMixTsfc} puntos; la resistencia de la góndola devuelve \num{\ValMixNacelle}, el peso \num{\ValMixWeight} y las proporciones de la góndola \num{\ValMixProportions}.
   \item \textbf{El BPR óptimo casi coincide con el del LEAP, pero eso no valida nada.} El límite de despegue es la longitud del propio neo modelado, y el neo casi cumple el techo de subida: el cruce cae cerca del motor real en parte por construcción.
@@ -405,6 +420,6 @@ Combustible medio [kg] & \num{\ValRefFuel} & \num{\ValBestFuel} & $-$\pct{\ValGa
 %======================================================================
 \section{Qué falta}\label{sec:falta}
 
-Las cifras ya incluyen el brazo de cola medido en el plano de Airbus (\#141). Falta \#145, el estudio formal de las dos leyes de $\MDD$, que dará las cifras del ajuste a los 29 aviones.
+Solo \#145, el estudio que deja en el repositorio, repetible y con tests, la comparación de las dos leyes de $\MDD$. Sus cifras de la \cref{sec:aero} son por ahora las de la sesión de diseño.
 
 \end{document}

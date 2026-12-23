@@ -77,6 +77,7 @@ No hay web, ni base de datos, ni procesos en paralelo. Es una \textbf{librería}
   \node[box] (stu) at (10.6,0) {Estudios\\\scriptsize\texttt{studies/*/run.py}};
   \node[file] (res) at (10.6,1.9) {Resultados\\\scriptsize\texttt{results/*.json}};
   \node[box] (tes) at (5.3,1.9) {Tests\\\scriptsize\texttt{tests/}};
+  \node[box] (dra) at (5.3,-3.8) {Dibujo y modelo 3D\\\scriptsize\texttt{planform.py}, \texttt{model3d.py}};
   \node[box] (omd) at (10.6,-3.8) {Comprobación\\\scriptsize\texttt{omdao/}};
   \draw[arr] (cfg) -- (com);
   \draw[arr] (com) -- node[lab,above]{datos en SI} (air);
@@ -85,6 +86,7 @@ No hay web, ni base de datos, ni procesos en paralelo. Es una \textbf{librería}
   \draw[arr] (que.south east) -- node[lab,above,sloped]{optimizar} (core.north west);
   \draw[arr] (stu) -- (res);
   \draw[arr] (tes) -- node[lab,above]{comparan} (res);
+  \draw[arr] (air) -- node[lab,right]{solo dibuja} (dra);
   \draw[arr] (core) -- node[lab,right]{mismo \texttt{Problem}} (omd);
 \end{tikzpicture}
 \caption{Piezas del repositorio. Las cajas discontinuas son archivos; las demás, código.}\label{fig:piezas}
@@ -202,12 +204,22 @@ Ninguna tiene un modelo propio. Cada una configura el mismo avión y hace algo d
   \item \textbf{A321.} \cod{cross\_check} (\LocCrossCheck) cambia los datos y no toca el modelo.
 \end{itemize}
 
+\subsection{El dibujo y el modelo 3D}\label{sec:dibujo}
+Son \num{\ValLinesDrawing} líneas aparte, con una regla: \textbf{nada de aquí vuelve al modelo}. Se puede borrar entero sin que cambie un resultado. Es una cadena en la que cada paso lee el archivo del anterior:
+\begin{enumerate}
+  \item \textbf{Del trapecio al ala real.} El modelo usa un trapecio; el A320 tiene un quiebro. \cod{kink\_station\_m} (\LocKink) despeja dónde está el quiebro para que la superficie sea la publicada, y \cod{cranked\_wing} (\LocCranked) reparte las cuerdas. \cod{studies/x\_geometry} comprueba así el ala del A320 contra las cotas de Airbus, dibuja el óptimo de la P3 y guarda \cod{geometry.json}.
+  \item \textbf{Las partes en 3D.} \cod{aircraft\_parts} (\LocParts) convierte ese archivo en ocho piezas: ala, sharklet, fuselaje, colas, góndola, núcleo del motor y pilón. Son solo datos, sin depender de ningún programa.
+  \item \textbf{OpenVSP.} \cod{build\_model} (\LocOpenVsp) las construye en OpenVSP, el programa de geometría de la NASA, y exporta el STEP para CATIA. OpenVSP no avisa de sus errores, los deja en una lista; el código la lee tras cada paso y se detiene si hay alguno.
+  \item \textbf{Las vistas.} Python dibuja los triángulos (\LocShade), porque las capturas de OpenVSP fallan en el portátil.
+\end{enumerate}
+Los pasos 3 y 4 son \cod{studies/x\_openvsp}. Necesitan OpenVSP instalado y la variable \cod{OPENVSP\_DIR}.
+
 \subsection{Calibración, estudios, comprobación y tests}\label{sec:resto}
 \begin{itemize}
   \item \textbf{Calibración.} \cod{calibrate} (\LocCalibrate) ajusta los factores del ceo uno a uno y \cod{load\_knobs} (\LocLoadKnobs) los lee de \cod{config/calibration/}. Están congelados: ejecutarla solo compara, y para escribir hay que pedirlo con \cod{-{}-write}.
   \item \textbf{Estudios.} Cada \cod{run.py} lee su configuración, llama a la librería, dibuja y guarda. No contiene física. Cada JSON lleva el \emph{commit} (la versión exacta del código) y una huella de los datos (\LocProvenance).
   \item \textbf{OpenMDAO.} \cod{omdao/} envuelve cualquier \cod{Problem} para resolverlo con otro programa, sin tocar las disciplinas.
-  \item \textbf{Tests.} Cerca de mil comprobaciones automáticas. Unas comparan cada fórmula con un valor publicado o hecho a mano; otras repiten estudios enteros y exigen el mismo resultado que el guardado. GitHub las ejecuta en cada cambio (\emph{integración continua}, CI).
+  \item \textbf{Tests.} Más de mil comprobaciones automáticas. Unas comparan cada fórmula con un valor publicado o hecho a mano; otras repiten estudios enteros y exigen el mismo resultado que el guardado. GitHub las ejecuta en cada cambio (\emph{integración continua}, CI).
 \end{itemize}
 
 %======================================================================
@@ -263,7 +275,8 @@ Cambiar una fórmula & La función de su módulo y su test. Si afecta al ceo, ha
 Añadir un límite & Una entrada en el registro de \LocSpecs{} y su nombre en la lista de la pregunta. \\\addlinespace[3pt]
 Liberar o fijar una variable & El argumento \cod{free} de \cod{question3\_problem}. Así se calcula el reparto de Shapley (\LocSplit). \\\addlinespace[3pt]
 Congelar la salida de una disciplina & \cod{OverriddenOutputs} (\LocOverridden), que la envuelve y sustituye valores. Así se separa en la P1 el efecto del consumo, la góndola y el peso. \\\addlinespace[3pt]
-Añadir una disciplina & Una clase con entradas, salidas y \cod{compute}, y su línea en \cod{build\_aircraft}. \\
+Añadir una disciplina & Una clase con entradas, salidas y \cod{compute}, y su línea en \cod{build\_aircraft}. \\\addlinespace[3pt]
+Ver otro diseño en 3D & \cod{studies/x\_geometry} y después \cod{studies/x\_openvsp}. Los dos parten del óptimo guardado de la P3. \\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -273,23 +286,10 @@ Añadir una disciplina & Una clase con entradas, salidas y \cod{compute}, y su l
 Al recorrer el código han salido estos puntos. Ninguno cambia un resultado.
 \begin{enumerate}
   \item \textbf{El segundo lazo solo existe en el dibujo.} Propulsión recibe el Mach de $V_2$, que sale de Velocidades, y por eso el programa las mete en el bloque que se repite. Pero ese Mach solo afecta al empuje a $V_2$, que usa Actuaciones, fuera del bloque. El único lazo real es $C_L\to L/D\to$ combustible $\to C_L$. Propulsión se repite en cada vuelta para dar lo mismo. Sacar ese empuje a su propia disciplina ahorraría tiempo; con diez segundos por optimización, no urge.
-  \item \textbf{El diagrama de flujo de \texttt{SPECIFICATIONS.md} (§3) está anticuado.} Dibuja un empuje requerido que va de Aerodinámica a Propulsión y un lazo MTOW--combustible que el código no tiene en las tres preguntas. También cita \cod{aero.py}, que hoy es una carpeta. El blueprint repite lo mismo.
   \item \textbf{No todos los errores se tratan igual.} El optimizador recoge \cod{MDANotConverged} y termina con un informe. Si una disciplina rechaza un diseño con \cod{ValueError} (por ejemplo, una misión imposible), se detiene el programa. La exploración (\LocExplore) sí recoge los dos. No ha ocurrido: las 256 esquinas del espacio de la P3 y los \num{1000} puntos del DoE se calculan sin fallo. Sería lo primero en romperse al ampliar las cotas.
   \item \textbf{Un contador engaña.} En la P3, \cod{n\_mda\_iterations} vale \num{\ValOuterIterations}: cuenta los lazos de fuera, y todos están dentro de \cod{MissionSet}.
   \item \textbf{Un quiebro conocido.} A \num{11000}~m la temperatura de la atmósfera cambia de pendiente y no hay derivada. \cod{tropopause\_optimum} (\LocTropopause) resuelve cada lado por separado. Cualquier otro quiebro nuevo en el modelo necesitaría su propio tratamiento.
+  \item \textbf{El 3D solo se prueba en el portátil.} GitHub no tiene OpenVSP, y allí se saltan los tests que lo usan. Sí comprueba que las cajas y las áreas guardadas cuadran con \cod{geometry.json}. Si tocas esa parte, ejecuta los tests en tu ordenador.
 \end{enumerate}
-
-%======================================================================
-\section{Preguntas que te pueden hacer}\label{sec:preguntas}
-\begin{description}[leftmargin=0pt,itemsep=3pt]
-  \item[¿Por qué no usaste OpenMDAO?] Para entender lo que hace por dentro. Después resolví los mismos problemas con él y el óptimo coincide.
-  \item[¿Cómo sabes que el optimizador funciona?] Acierta en problemas de solución conocida, comprueba KKT aparte, llega al mismo punto desde diez partidas y coincide con OpenMDAO, también con un algoritmo sin gradientes.
-  \item[¿Y cómo sabes que la física es correcta?] Eso no lo demuestra el código. Lo apoyan los datos reservados del ceo y el A321, que no se usaron para calibrar.
-  \item[¿Por qué diferencias finitas y no derivadas exactas?] El modelo es barato y tiene ocho variables: una derivada cuesta ocho evaluaciones. Con cientos de variables haría falta un método adjunto. El núcleo ya acepta derivadas analíticas de una disciplina, pero solo para cerrar los lazos con Newton o Broyden.
-  \item[¿Se puede reutilizar para otro avión?] El núcleo, tal cual. El modelo ya calcula el A321 cambiando datos. Para un avión distinto habría que revisar las fórmulas estadísticas y recalibrar.
-  \item[¿Qué pasa si alguien cambia un dato sin querer?] Los datos leídos no se pueden modificar, cada resultado guarda la huella de los suyos y los tests que repiten los estudios fallan.
-  \item[¿Cómo escala?] El coste crece con el número de variables por el de misiones. Lo primero sería evaluar las siete misiones en paralelo, porque son independientes.
-  \item[¿Lo escribiste tú?] No línea a línea. Las decisiones de diseño y qué fuentes valen son mías, discutidas en sesiones con IA. De ahí salieron especificaciones escritas, agentes de IA programaron a partir de ellas y cada cambio pasó por tests y por mi revisión.
-\end{description}
 
 \end{document}

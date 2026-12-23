@@ -40,11 +40,11 @@ documentation, technical report).
   `docs/knowledge/spec/2.11-question3.md`, #39).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
-  report, the Sphinx documentation and a public repository.
+  report and the Sphinx documentation, for Ángel's own record: nothing is published (decision 27).
 
 ### Final goal and milestones
-Final goal: **by 17 January 2027, a public repository whose one-command studies answer the
-three questions, with a technical report and published documentation; the A320neo payload–range
+Final goal: **by 17 January 2027, a private repository whose one-command studies answer the
+three questions, with a technical report and its documentation; the A320neo payload–range
 points predicted within $\pm 5$ % without retuning the airframe.** Milestones are the gates of
 chapter 8:
 
@@ -56,11 +56,11 @@ chapter 8:
 | G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning (stage 1 reported; stage 2 with the LEAP cruise TSFC fitted on Lido, #97); gain decomposed |
 | G4 | Thu 31 Dec 2026 | Question 2: optimum BPR with active constraints and multipliers. **MVP** |
 | G5 | Sun 10 Jan 2027 | Question 3 (remodelled A320): MDF vs IDF, fuel–time Pareto front; OpenMDAO check |
-| G6 | Sun 17 Jan 2027 | Report, Sphinx on GitHub Pages, A321 cross-check, repository public |
+| G6 | Sun 17 Jan 2027 | Technical report, Sphinx documentation built in CI, 3D geometry, A321 cross-check |
 
 **MVP (G4):** questions 1 and 2. A calibrated model that explains the real re-engining and an
 optimisation with a real geometric constraint is already a complete small study. Question 3, the
-OpenMDAO comparison and the publication are not conditions for it.
+OpenMDAO comparison and the report are not conditions for it.
 
 ### Out of scope (for now)
 - Generic MDO application with a public API: the core is internal until the MVP; its contracts are
@@ -277,8 +277,10 @@ Off-design (#20): every maximum rating keeps the corrected fan flow of
 the sizing point (TUM Flight Propulsion lecture 6, Mach-number similitude) with the specific thrust
 of the cycle at each condition; take-off `T_t4` = climb `T_t4` + `Delta T_t4`, calibrated on the
 CFM56-5B4 TOC/take-off thrust pair. Nacelle and pylon weights from Drela (TASOPT 2016, eqs. 21–32).
-Discipline wrapper: inputs BPR, required thrust, flight
-condition; outputs TSFC, $D_{fan}$, $W_{eng}$, available thrust at take-off and top of climb.
+Discipline wrapper: inputs BPR, top-of-climb thrust per
+engine (`thrust_toc_n`, a parameter or a design variable, never computed from the drag), cruise $M$
+and $h$, $M(V_2)$; outputs TSFC, FPR, $D_{fan}$, engine, nacelle and pylon weights, and the
+available thrust at take-off, at $V_2$ and in climb at the cruise point.
 
 **Rules.** No component maps. Technology parameters are inputs from `engines.yaml`, never fitted to
 the neo payload–range data (that would make question 1 circular).
@@ -396,14 +398,16 @@ design_variables, design_payload_kg, design_range_m, constraint_names, constrain
 weights) -> Problem` (`src/mdo/aircraft/model.py`, #29; details in
 `docs/knowledge/spec/2.10-model.md`; `weights` replaces the certificate weights, fixed mode):
 `variant` `ceo` or `neo` (the A321 runs through `mdo.aircraft.a321`, #46); `mode` `fixed` (certificate weights, questions
-1–2) or `remodelled` (wing weight and MZFW follow the wing, MTOW from the design mission; needs
-`point="design"`, question 3); `point` A, B, C or `design`. Disciplines in order: propulsion,
+1–2), `anchored` (wing weight, MZFW and MLW follow the wing from the neo's certificate, MTOW fixed;
+question 3) or `remodelled` (the same from the ceo, MTOW from the design mission; needs
+`point="design"`; no published study uses it); `point` A, B, C or `design`. Disciplines in order: propulsion,
 geometry, aerodynamics, weights, mission, speeds, performance; `solve_aircraft` runs the MDA
 (Gauss–Seidel by default). Coupling variables: `mtow_kg` (from weights, or from the mission in
 the remodelled mode), `mach_v2`, `fan_diameter_m`, `cl_cruise`, `lift_to_drag`, the polar and
 $C_{L,max}$ terms, the engine weights and thrusts, `oew_kg`, `mzfw_kg`, `mlw_kg`,
 `fuel_capacity_kg` and the mission fuels and weights; the TOC thrust per engine is a parameter
-(published for the CFM56, the #20 prediction for the LEAP). `calibrate() -> CalibrationResult`
+(published for the CFM56, the #20 prediction for the LEAP) or, with `thrust_toc_bounds_n`, a design
+variable (questions 2 and 3). `calibrate() -> CalibrationResult`
 (#30, `src/mdo/aircraft/calibration.py`; contract `docs/knowledge/spec/2.10-calibration.md`, #28)
 fixes one knob per datum, in order: $M^*$ (Ciornei's A320 $M_{DD}$), $k_{C_{D0}}$ (thrust-limited
 edges of the FCOM cruise table), installed-TSFC factor $k_{TSFC}$ (its fuel flows),
@@ -508,7 +512,7 @@ when the extra is missing), the mock in `docs/sphinx/conf.py` and the study `stu
 **Purpose.** The written evidence: what was learned, what was found, and how to run it.
 
 **Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.9), `docs/sphinx/` (API and
-theory pages, English, built in CI and published on GitHub Pages at G6), `docs/report/` (technical
+theory pages, English, built in CI and read locally), `docs/report/` (technical
 report, LaTeX, English), `docs/blueprint/` (this document).
 
 **Rules.** Every figure in the report is produced by a study script; no hand-edited numbers.
@@ -535,7 +539,7 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 | `src/mdo/aircraft/model3d.py`, `render3d.py` | laptop, CI | Parts and views of the 3D model (2.4) |
 | `src/mdo/aircraft/openvsp_export.py` | laptop (needs OpenVSP) | 3D model in OpenVSP, STEP files (2.4) |
 | `src/mdo/aircraft/propulsion/` | laptop, CI | Cycle, sizing, weight, lapse (2.5) |
-| `src/mdo/aircraft/aero.py` | laptop, CI | Aerodynamics (2.6) |
+| `src/mdo/aircraft/aero/` | laptop, CI | Aerodynamics (2.6) |
 | `src/mdo/aircraft/weights.py` | laptop, CI | Weights (2.7) |
 | `src/mdo/aircraft/mission.py`, `performance.py` | laptop, CI | Mission and performance (2.8) |
 | `src/mdo/aircraft/constraints.py` | laptop, CI | Constraint set (2.9) |
@@ -548,17 +552,44 @@ laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and
 
 ```
 config/reference/*.yaml --load()--> parameters (SI)
-                                        |
-design x --> Geometry --> b, S_wet, D_nac, h_clear -----------------------+
-               ^                     |                                    |
-               | D_fan               v                                    v
-           Propulsion <-- T_req -- Aerodynamics <-- W (C_L) --+     Constraint set --> g(x)
-           TSFC, W_eng --------------+ L/D                    |          ^
-               |                     v                        |          |
-               +-- W_prop --> Weights --> W_OE, MTOW --> Mission --------+
-                                                     fuel, R, t_block --> objective f(x)
-           (the MDA closes the loops MTOW <-> fuel and D_nac <-> C_D0 <-> T_req <-> D_fan)
-calibration (ceo only) --> config/calibration/ceo.yaml --> every variant
+config/calibration/ceo.yaml (every variant), neo.yaml (LEAP TSFC) --> knobs
+
+One aircraft, one mission: build_aircraft(). Each discipline also reads its part of x.
+
++-- block repeated by the MDA -------------------------------------------+
+|                                                                        |
+|                               +--------------- C_L ---------------+    |
+|                               v                                   |    |
+|  Propulsion --- D_fan ---> Aerodynamics --- L/D, C_D0, e ---> Mission  |
+|   ^  |  |                     |                                ^  ^    |
+|   |  |  +------ TSFC ---------(--------------------------------+  |    |
+|   |  |                        |                                   |    |
+|   |  +-- W_prop --> Weights --(--------- W_OE (1) ----------------+    |
+|   |                    |      |                                        |
+|   |          MTOW, MLW |      | C_L,max                                |
+|   |                    v      v                                        |
+|   +---- M(V2) -------- Speeds                                          |
++------------------------------------------------------------------------+
+       | D_fan                   | every output
+       v                         v
+    Geometry -- fuel capacity --> Performance --> climb, field lengths, ceiling,
+       |                                          buffet, fuel volume
+       +--> span, nacelle clearance
+
+(1) At the fixed range points Mission also reads the MTOW and MZFW, or the fuel capacity.
+The loop that changes numbers: C_L -> L/D -> fuel -> C_L. The loop through Speeds is
+only structural: M(V2) changes thrust_v2_n, which only Performance uses.
+
+Question 1: one build_aircraft() per range point or route.
+Questions 2 and 3, on the mission mix (Balance only in question 3):
+
+design x --> MissionSet, one aircraft per mission --> weighted trip fuel --> f(x)
+  ^  |          |                    |
+  |  |          | W_wing, W_prop,    +--> outputs of every mission --> limits --> g(x)
+  |  |          v C_L,max                                                ^
+  |  +-----> Balance --> static margin, tail load -----------------------+
+  |
+  +-- driver (SLSQP) <-- f(x), g(x)
 ```
 
 ## 4. Module rules
@@ -669,9 +700,8 @@ summaries (CSV/JSON under 1 MB) and figures are committed.
 
 ### Platform
 Windows 11 laptop, VS Code with its integrated terminal (PowerShell; WSL only if a tool needs it),
-Python 3.13 in `.venv`; GitHub private repository on the free plan (Actions and Pages available;
-Pages on a private repository needs a paid plan, so the documentation is published when the
-repository goes public at G6).
+Python 3.13 in `.venv`; GitHub private repository on the free plan (Actions with a
+monthly limit of minutes). The repository stays private and GitHub Pages is not used (decision 27).
 
 ### Project parameters
 | Parameter | Value | Note |

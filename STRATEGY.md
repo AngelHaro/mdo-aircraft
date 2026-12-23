@@ -123,14 +123,14 @@ Done when: comparison table produced. Depends on: S8. Touches: `src/mdo/omdao/`,
 |---|---|---|---|---|---|---|
 | #44 | step | OpenMDAO check of Sellar, the open mission of #41 and question 3, with SLSQP and COBYLA (after #129) | #40, #41 | G5 | [plans/44-openmdao-check.md](plans/44-openmdao-check.md) | done |
 
-## S10 · Report, documentation, publication (#45)
+## S10 · Report and documentation (#45)
 
 Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`, `studies/x_drag_law/`, `studies/x_geometry/`, `studies/x_openvsp/`, `config/drag_law/`, `config/geometry/`, `config/model3d/`, `drag_law.py`, `planform.py`, `model3d.py`, `openvsp_export.py`, `render3d.py`.
 
 | Issue | Kind | Title | Blocked by | Gate | Step spec | Status |
 |---|---|---|---|---|---|---|
 | #46 | step | A321ceo/neo cross-check with the A320 calibration, nothing retuned (after #44) | #30 | G6 | [plans/46-a321-cross-check.md](plans/46-a321-cross-check.md) | done |
-| #47 | step | Sphinx theory and API pages; Pages workflow (enabled when public) | #42, #44 | G6 | — | open |
+| #47 | step | Sphinx theory and API pages (no GitHub Pages: the project is not published) | #42, #44 | G6 | — | open |
 | #48 | design (minor) | Report outline (`/daily:report-latex`) | #42 | G6 | [outline.md](docs/report/outline.md) | done |
 | #137 | design | OpenVSP geometry of the A320 and the remodelled A320, before the report | none | G6 | — | done |
 | #142 | step | Geometry of the A320ceo, A320neo and remodelled A320: cranked wing, figures and page 2.4 | #141 | G6 | [plans/142-geometry-figures.md](plans/142-geometry-figures.md) | done |
@@ -138,4 +138,4 @@ Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`, `st
 | #145 | step | Why two drag-divergence laws: Torenbeek and Korn on 29 aircraft and on questions 1 and 2 | #48 | G6 | [plans/145-drag-law-study.md](plans/145-drag-law-study.md) | in review (PR #154) |
 | #146 | step | Numbers, tables and figures of the report, generated from the committed results | #145, #143, #141 | G6 | [plans/146-report-artifacts.md](plans/146-report-artifacts.md) | in progress |
 | #49 | step | Technical report with figures from the studies | #48, #46, #143, #146 | G6 | — | open |
-| #50 | task | Publication: licence, copyright review of data and primer, consent of the Starship authors, make public | #49 | G6 | — | open |
+| #50 | task | Publication: licence, copyright review of data and primer, consent of the Starship authors, make public | #49 | G6 | — | closed (not planned, AH, 22 Dec 2026) |
