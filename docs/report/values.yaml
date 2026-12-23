@@ -23,6 +23,11 @@ KornSlope: {file: x_drag_law/drag_law.json, key: [fit, korn, sweep_slope_per_10d
 KornSlopeSe: {file: x_drag_law/drag_law.json, key: [fit, korn, sweep_slope_se], decimals: 3}
 TorenbeekRms: {file: x_drag_law/drag_law.json, key: [fit, torenbeek, rms_error], decimals: 3}
 KornRms: {file: x_drag_law/drag_law.json, key: [fit, korn, rms_error], decimals: 3}
+TorenbeekOtherMddLow: {file: x_drag_law/drag_law.json, key: [trend, torenbeek_1988, 2], decimals: 3}
+TorenbeekOtherMddHigh: {file: x_drag_law/drag_law.json, key: [trend, torenbeek_1988, 8], decimals: 3}
+TorenbeekOtherSlope: {file: x_drag_law/drag_law.json, key: [fit, torenbeek_1988, sweep_slope_per_10deg], decimals: 3}
+TorenbeekOtherSlopeSe: {file: x_drag_law/drag_law.json, key: [fit, torenbeek_1988, sweep_slope_se], decimals: 3}
+TorenbeekOtherRms: {file: x_drag_law/drag_law.json, key: [fit, torenbeek_1988, rms_error], decimals: 3}
 TorenbeekSweep: {file: q3_margin/margin.json, key: [cases, torenbeek, full, design, sweep_c4_rad], scale: 57.29577951308232, decimals: 1}
 GainTorenbeek: {file: q3_margin/margin.json, key: [cases, torenbeek, gain], scale: 100, decimals: 2}
 LongFuelShare: {file: q1_mission_mix/decomposition_mix.json, key: [by_mission, 4, trip_fuel_kg, ceo], scale: 7, over: {file: q1_mission_mix/decomposition_mix.json, key: [trip_fuel_kg, ceo]}, decimals: 1}

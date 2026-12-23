@@ -224,6 +224,18 @@ def values() -> dict[str, str]:
     for tag, law in (("Torenbeek", _torenbeek), ("Korn", _korn)):
         put(f"{tag}Low", law(22.0), 3)
         put(f"{tag}High", law(28.0), 3)
+    laws = read("x_drag_law/drag_law.json")
+    put("LawAircraft", len(laws["fit"]["korn"]["errors"]), 0)
+    for tag, law in (("Torenbeek", "torenbeek"), ("Korn", "korn"), ("Other", "torenbeek_1988")):
+        put(f"LawRms{tag}", laws["fit"][law]["rms_error"], 3)
+        put(f"LawSlope{tag}", laws["fit"][law]["sweep_slope_per_10deg"], 3)
+        put(f"LawSe{tag}", laws["fit"][law]["sweep_slope_se"], 3)
+    for tag, law in (("Torenbeek", "torenbeek"), ("Korn", "korn")):
+        put(f"LawGain{tag}", laws["questions"][law]["stage2"]["jfk_den_gain_percent"], 2)
+        put(f"LawBpr{tag}", laws["questions"][law]["question2"]["bpr"], 2)
+    sweeps = [round(sweep) for sweep in laws["trend"]["sweep_deg"]]
+    put("LawOtherLow", laws["trend"]["torenbeek_1988"][sweeps.index(22)], 3)
+    put("LawOtherHigh", laws["trend"]["torenbeek_1988"][sweeps.index(28)], 3)
     groups = read("q3_remodelled/gain_split.json")
     a = 100 * groups["gains"]["planform"]
     b = 100 * groups["gains"]["thickness"]

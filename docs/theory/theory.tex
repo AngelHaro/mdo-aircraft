@@ -132,20 +132,22 @@ El \textbf{Mach de divergencia} $\MDD$ es el Mach al que la resistencia se dispa
 \begin{equation}
   \MDD=\frac{\kappa}{\cos\Lambda}-\frac{t/c}{\cos^2\Lambda}-\frac{C_L}{10\cos^3\Lambda}, \label{eq:korn}
 \end{equation}
-con $t/c$ el espesor relativo medio y $\kappa=\num{\ValKappa}$ la constante tecnológica. Las dos están ajustadas al mismo dato del A320, $\MDD=0{,}82$, así que coinciden para el ala actual. La diferencia está en la pendiente (\cref{fig:leyes}): de $22^\circ$ a $28^\circ$, Torenbeek pasa de \num{\ValTorenbeekLow} a \num{\ValTorenbeekHigh} y Korn, de \num{\ValKornLow} a \num{\ValKornHigh}.
+con $t/c$ el espesor relativo medio y $\kappa=\num{\ValKappa}$ la constante tecnológica. Las dos están ajustadas al mismo dato del A320, $\MDD=0{,}82$, así que coinciden para el ala actual. La diferencia está en la pendiente (\cref{fig:leyes}): de $22^\circ$ a $28^\circ$, la ley de Torenbeek de los apuntes pasa de \num{\ValTorenbeekLow} a \num{\ValTorenbeekHigh} y Korn, de \num{\ValKornLow} a \num{\ValKornHigh}.
 
 \begin{figure}[h]
 \centering
 \includegraphics{fig_laws}
-\caption{$\MDD$ del ala del A320 frente a la flecha ($t/c=0{,}119$, $C_L=0{,}46$). Las dos leyes comparten el punto real y dan tendencias opuestas.}\label{fig:leyes}
+\caption{$\MDD$ del ala del A320 frente a la flecha ($t/c=0{,}119$, $C_L=0{,}46$). Las dos leyes comparten el punto real y dan tendencias opuestas. La de Torenbeek es la versión de los apuntes.}\label{fig:leyes}
 \end{figure}
 
-Si el ala no cambia, basta con acertar en un punto y las dos valen: con Korn, la ganancia de la P1 en JFK--DEN pasaría de $-15{,}65$ a $-15{,}62$\,\% y el BPR óptimo de la P2, de 10,93 a 10,99. Si la flecha es libre, la ley tiene que acertar también en la tendencia, y eso lo deciden los datos. Con las dos leyes ajustadas a los 29 aviones reales de Ciornei (cálculo de la sesión de diseño, \texttt{2.11-question3.md}):
+Si el ala no cambia, basta con acertar en un punto y las dos valen: el estudio \texttt{x\_drag\_law} repite las P1 y P2 con Korn, y la ganancia en JFK--DEN pasa de \num{\ValLawGainTorenbeek} a \num{\ValLawGainKorn}\,\%, el BPR óptimo, de \num{\ValLawBprTorenbeek} a \num{\ValLawBprKorn}, y ninguna conclusión cambia. Si la flecha es libre, la ley tiene que acertar también en la tendencia, y eso lo deciden los datos. El mismo estudio ajusta las dos leyes a los \num{\ValLawAircraft} aviones reales de Ciornei:
 \begin{itemize}
-  \item el error cuadrático medio en $\MDD$ es 0,038 con Korn y 0,054 con Torenbeek;
-  \item por cada $10^\circ$ de flecha, el error de Torenbeek se desplaza $-0{,}054\pm0{,}014$; el de Korn, $-0{,}006\pm0{,}013$, compatible con cero.
+  \item el error cuadrático medio en $\MDD$ es \num{\ValLawRmsKorn} con Korn y \num{\ValLawRmsTorenbeek} con Torenbeek;
+  \item por cada $10^\circ$ de flecha, el error de Torenbeek se desplaza $\num{\ValLawSlopeTorenbeek}\pm\num{\ValLawSeTorenbeek}$; el de Korn, $\num{\ValLawSlopeKorn}\pm\num{\ValLawSeKorn}$, compatible con cero.
 \end{itemize}
-Una cautela: Ciornei toma como $\MDD$ el Mach máximo de operación en los aviones en que lo conoce, así que la comparación respalda la tendencia, no la precisión. Con Torenbeek, la P3 habría enderezado el ala hasta $\ang{\ValSweepTorenbeek}$ y habría dado una mejora del \pct{\ValGainTorenbeekAbs}, casi el doble, apoyada en una tendencia que los datos contradicen.
+La tendencia a la baja es de la \emph{versión de los apuntes}, no de toda ley de Torenbeek. En la que evalúa Ciornei la flecha sí sube $\MDD$, de \num{\ValLawOtherLow} a \num{\ValLawOtherHigh}, aunque menos que con Korn; su error se desplaza $\num{\ValLawSlopeOther}\pm\num{\ValLawSeOther}$ y su error cuadrático medio es \num{\ValLawRmsOther}. Queda entre las dos, así que Korn sigue siendo la mejor. Conviene decir siempre de qué versión se habla.
+
+Una cautela: Ciornei toma como $\MDD$ el Mach máximo de operación en los aviones en que lo conoce, así que la comparación respalda la tendencia, no la precisión. Con la versión de los apuntes, la P3 habría enderezado el ala hasta $\ang{\ValSweepTorenbeek}$ y habría dado una mejora del \pct{\ValGainTorenbeekAbs}, casi el doble, apoyada en una tendencia que los datos contradicen.
 
 \idea{Un modelo calibrado en un punto sirve para evaluar cerca de ese punto. Para optimizar hace falta que además sean correctas sus derivadas, porque el optimizador se guía por ellas.}
 
@@ -416,10 +418,5 @@ Combustible medio [kg] & \num{\ValRefFuel} & \num{\ValBestFuel} & $-$\pct{\ValGa
 \end{itemize}
 
 \idea{\textbf{El mecanismo completo en una frase.} Se calibra un modelo físico con el avión conocido, se cierran sus lazos en cada diseño, un optimizador lo mueve siguiendo los gradientes hasta que los límites compensan la bajada, y esos límites explican el avión que sale.}
-
-%======================================================================
-\section{Qué falta}\label{sec:falta}
-
-Solo \#145, el estudio que deja en el repositorio, repetible y con tests, la comparación de las dos leyes de $\MDD$. Sus cifras de la \cref{sec:aero} son por ahora las de la sesión de diseño.
 
 \end{document}

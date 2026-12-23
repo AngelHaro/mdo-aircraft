@@ -13,8 +13,10 @@ import shutil
 import zlib
 from pathlib import Path
 
+import numpy
 import pytest
 import yaml
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 REPO_DIR = Path(__file__).resolve().parents[1]
 REPORT_DIR = REPO_DIR / "docs" / "report"
@@ -397,7 +399,7 @@ def test_table_margin_cases_against_json():
 
 
 def test_table_provenance_against_json():
-    """One row per study with results, with the 7 characters of its commit and of its hash."""
+    """A row per study (two for question 1) with 7 characters of its commit and of its hash."""
     text = (GENERATED_DIR / "tab_provenance.tex").read_text(encoding="utf-8")
     files = [Path(file) for file in text.splitlines()[0].split(" from ")[1].split(", ")]
     studies = {folder.name for folder in (REPO_DIR / "results").iterdir() if folder.is_dir()}
@@ -406,7 +408,9 @@ def test_table_provenance_against_json():
     for row, file in zip(rows, files, strict=True):
         tree = json.loads((REPO_DIR / file).read_text(encoding="utf-8"))
         cells = [re.sub(r"\\texttt\{(.*)\}", r"\1", cell).replace("\\_", "_") for cell in row]
-        assert cells == [file.parts[1], tree["commit"][:7], tree["config_hash"][:7]]
+        stage = {"prediction": ", first stage", "prediction_stage2": ", second stage"}
+        name = file.parts[1] + stage.get(file.stem, "")
+        assert cells == [name, tree["commit"][:7], tree["config_hash"][:7]]
 
 
 def test_tables_read_the_root(script, root_copy):
@@ -427,7 +431,7 @@ WIDTHS_IN = {
     "fig_payload_range": 6.3,
     "fig_gain_source": 3.05,
     "fig_bpr": 3.05,
-    "fig_planform": 3.05,
+    "fig_planform": 6.3,
     "fig_margin": 3.05,
     "fig_gain_split": 3.05,
     "fig_front": 3.05,
@@ -448,7 +452,7 @@ DIMENSIONLESS = {  # axis labels that need no unit
     "Combination, sorted by gain",
 }
 NAMED_CATEGORIES = {("fig_gain_split", "y"), ("fig_a321", "y")}
-PICTURES = {"fig_aircraft": "aircraft", "fig_wing_change": "wing_change"}
+PICTURES = {"fig_aircraft": "aircraft"}
 
 
 @pytest.fixture(scope="module")
@@ -525,7 +529,7 @@ def test_figures(drawn, fresh):
 
 
 def test_pictures(fresh):
-    """The two 3D views are copies of those of the study."""
+    """The 3D view is a copy of that of the study."""
     for name, source in PICTURES.items():
         original = (REPO_DIR / f"results/x_openvsp/{source}.png").read_bytes()
         assert (fresh / f"{name}.png").read_bytes() == original
@@ -594,18 +598,53 @@ def test_plotted_data(drawn):
     assert marks["worst"] == (47, pytest.approx(max(free), rel=1e-12))
 
 
-def test_equal_axes(drawn):
-    """The planform is drawn to scale, with the outline of the JSON."""
-    (axes,) = drawn["fig_planform"].axes
-    assert axes.get_aspect() == 1.0
+def test_planform_panels(drawn):
+    """The wing to scale is the outline of the JSON; the other panel moves it five times as much."""
+    figure = drawn["fig_planform"]
     aircraft = _tree("x_geometry/geometry.json")["aircraft"]
-    for name, label in (("neo", "A320neo"), ("remodelled", "Remodelled")):
-        wing = aircraft[name]["wing"]
-        y, x = _points(_line(axes, label))
-        n = len(wing["y_m"])
-        assert y[:n] == wing["y_m"] and x[:n] == wing["leading_edge_x_m"]
-        chord = [back - front for front, back in zip(x[:n], x[n : 2 * n][::-1], strict=True)]
-        assert chord == pytest.approx(wing["chord_m"], rel=1e-12)
+    neo, new = (aircraft[name]["wing"] for name in ("neo", "remodelled"))
+    scale, change = figure.axes
+    assert [axes.get_title() for axes in (scale, change)] == [
+        "To scale",
+        "Change magnified 5 times",
+    ]
+    for axes, factor in ((scale, 1), (change, 5)):
+        assert axes.get_aspect() == 1.0
+        for label, times in (("A320neo", 0), ("Remodelled", factor)):
+            y, x = _points(_line(axes, label))
+            n = len(neo["y_m"])
+            chord = [back - front for front, back in zip(x[:n], x[n : 2 * n][::-1], strict=True)]
+            for drawn_m, key in ((y[:n], "y_m"), (x[:n], "leading_edge_x_m"), (chord, "chord_m")):
+                expected = [a + times * (b - a) for a, b in zip(neo[key], new[key], strict=True)]
+                assert drawn_m == pytest.approx(expected, rel=1e-12)
+
+
+def test_planform_colours(drawn):
+    """Every strip has the colour that the legend gives it, on the rendered figure."""
+    figure = drawn["fig_planform"]
+    (legend,) = figure.legends
+    texts = [text.get_text() for text in legend.get_texts()]
+    assert texts == ["Only A320neo", "Only remodelled A320", "Both", "Side of the fuselage"]
+    key = {
+        text: [round(255 * c) for c in patch.get_facecolor()[:3]]
+        for text, patch in zip(texts, legend.get_patches(), strict=False)
+    }
+    canvas = FigureCanvasAgg(figure)
+    canvas.draw()
+    image = numpy.asarray(canvas.buffer_rgba())
+    change = figure.axes[1]
+    # Magnified by 5 (geometry.json): at 16 m the leading edge moves aft and so does the trailing
+    # edge; at 3 m both move forward.
+    for y_m, x_m, text in (
+        (16.0, 20.4, "Only A320neo"),
+        (16.0, 22.4, "Only remodelled A320"),
+        (11.0, 18.5, "Both"),
+        (3.0, 12.95, "Only remodelled A320"),
+        (3.0, 18.72, "Only A320neo"),
+    ):
+        column, row = change.transData.transform((y_m, x_m))
+        pixel = image[image.shape[0] - 1 - int(row), int(column), :3].tolist()
+        assert pixel == pytest.approx(key[text], abs=1), (y_m, x_m)  # 8-bit rounding
 
 
 def test_drag_laws_of_other_length(script, root_copy):

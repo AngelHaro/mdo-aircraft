@@ -91,9 +91,7 @@ from the flap and slat areas, with one factor per configuration that recovers th
 Questions 1 and 2 use the law of Torenbeek and question 3 that of Korn. The reason fits in one sentence: \emph{when the wing does not change,
 a law only has to be right at one point; when it does, its slope has to be right too.}
 
-\draftnote{The red numbers wait for issue 145. The statements about them come from a design session and must be read again when it runs.}
-
-Torenbeek's equation \cite{upm_aaf,torenbeek1982} relates the mean thickness ratio $t/c$, the quarter-chord sweep $\Lambda$ and the lift
+Torenbeek's equation, in the form of the course notes \cite{upm_aaf,torenbeek1982}, relates the mean thickness ratio $t/c$, the quarter-chord sweep $\Lambda$ and the lift
 coefficient at $M=\MDD$ through one technology constant, $M^*$; Korn's, with simple sweep theory \cite{malone1995,mason}, uses another one,
 $\kappa$:
 \begin{equation}
@@ -108,29 +106,33 @@ $\kappa$:
 \end{equation}
 
 \paragraph{Where they differ.} Sweep has two opposite effects. The sections see only the normal component of the stream, $M\cos\Lambda$, which
-delays the shock, but need a higher lift coefficient, $\CL/\cos^2\Lambda$, which brings it forward. The two laws weigh the second effect
-differently. Both pass through the A320 datum, $\MDD=0.82$ at $\CL=0.46$ \cite{ciornei2005}, which fixes $M^*=\val{\ValKnobMStar}$ and
+delays the shock, but need a higher lift coefficient, $\CL/\cos^2\Lambda$, which brings it forward. The two laws, in these
+forms, weigh the second effect differently. Both pass through the A320 datum, $\MDD=0.82$ at $\CL=0.46$ \cite{ciornei2005}, which fixes $M^*=\val{\ValKnobMStar}$ and
 $\kappa=\val{\ValKappa}$; away from it their slopes have opposite signs. From \ang{22} to \ang{28} of sweep, $\MDD$ goes from
-\val{\ValTorenbeekMddLow} to \val{\ValTorenbeekMddHigh} with Torenbeek and from \val{\ValKornMddLow} to \val{\ValKornMddHigh} with Korn
-(\cref{fig:laws}, left).
+\val{\ValTorenbeekMddLow} to \val{\ValTorenbeekMddHigh} with \cref{eq:torenbeek} and from \val{\ValKornMddLow} to \val{\ValKornMddHigh} with Korn
+(\cref{fig:laws}, left). The falling trend belongs to this form and not to every version of Torenbeek's law: in the one that Ciornei evaluates
+\cite{ciornei2005}, $\MDD$ rises from \val{\ValTorenbeekOtherMddLow} to \val{\ValTorenbeekOtherMddHigh}, still less than with Korn.
 
 \paragraph{What decides.} Both laws were fitted to the 29 transport aircraft of Ciornei \cite{ciornei2005}, with one constant per class of
-airfoil (\cref{fig:laws}, right). The error of Torenbeek's law changes with sweep by \val{\ValTorenbeekSlope} per \ang{10}, nearly four
+airfoil (\cref{fig:laws}, right). The error of \cref{eq:torenbeek} changes with sweep by \val{\ValTorenbeekSlope} per \ang{10}, nearly four
 times its standard error (\val{\ValTorenbeekSlopeSe}); that of Korn's by \val{\ValKornSlope}, less than its own (\val{\ValKornSlopeSe}). The
-root mean square error is also smaller, \val{\ValKornRms} against \val{\ValTorenbeekRms}. One caution: where $\MDD$ is not known, Ciornei
+root mean square error is also smaller, \val{\ValKornRms} against \val{\ValTorenbeekRms}. Ciornei's form of
+Torenbeek's law falls in between, with a slope of \val{\ValTorenbeekOtherSlope} (standard error \val{\ValTorenbeekOtherSlopeSe}) and an error of
+\val{\ValTorenbeekOtherRms}, so Korn's law remains the better one. One caution: where $\MDD$ is not known, Ciornei
 takes the maximum operating Mach number, so the data support the trend and not the accuracy of either law.
 
 \begin{figure}[tb]
 \centering
 \reportfigure{fig_drag_laws}{study x\_drag\_law, issue 145}
-\caption{Left: drag-divergence Mach number of the A320 wing against sweep ($t/c=0.119$, $\CL=0.46$). Right: error of each law on the 29
+\caption{Left: drag-divergence Mach number of the A320 wing against sweep ($t/c=0.119$, $\CL=0.46$), with Torenbeek's law in the form of
+\cref{eq:torenbeek}. Right: error of each law on the 29
 aircraft of \cite{ciornei2005}.}
 \label{fig:laws}
 \end{figure}
 
-\paragraph{What the wrong law would do.} With Torenbeek's law in question 3, sweep is only a penalty: the optimiser removes it down to
+\paragraph{What the wrong law would do.} With \cref{eq:torenbeek} in question 3, sweep is only a penalty: the optimiser removes it down to
 \ang{\ValTorenbeekSweep}, next to the bound of \ang{22}, and claims \pct{\ValGainTorenbeek} instead of \pct{\ValGainNominal}. The gain would be
-almost twice as large, and supported by a trend that real aircraft contradict.
+almost twice as large, and supported by the trend of one form of the law, which real aircraft contradict.
 
 \paragraph{Why not Korn everywhere.} Torenbeek's law is that of the course notes, the first source of this work, and the calibration was closed
 with it before question 3 was formulated. With a fixed wing the choice hardly matters: solving questions 1 and 2 again with Korn's law changes

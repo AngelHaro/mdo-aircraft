@@ -202,6 +202,7 @@ Ninguna tiene un modelo propio. Cada una configura el mismo avión y hace algo d
   \item \textbf{P2}, dos variables. \cod{mix\_problem} (\LocMixProblem) deja libres BPR y empuje, con el resto fijo.
   \item \textbf{P3}, ocho variables. Alrededor de \cod{question3\_problem} hay tres módulos que lo repiten cambiando algo: \cod{solve\_case} (\LocMargin) perturba el modelo, \cod{split\_gain} (\LocSplit) fija grupos de variables y \cod{pareto\_front} (\LocFront) mueve el límite de tiempo. \cod{nsga2\_front} (\LocNsga) busca el mismo frente sin gradientes.
   \item \textbf{A321.} \cod{cross\_check} (\LocCrossCheck) cambia los datos y no toca el modelo.
+  \item \textbf{Las dos leyes de $M_{DD}$.} \cod{fit\_law} (\LocFitLaw) ajusta cada ley a los 29 aviones reales de Ciornei, y \cod{question2\_optimum} (\LocLawQTwo) repite la P2 con la ley que se le pida. El estudio, \cod{studies/x\_drag\_law}, no cambia ningún factor calibrado: responde a si las P1 y P2 dependen de esa elección.
 \end{itemize}
 
 \subsection{El dibujo y el modelo 3D}\label{sec:dibujo}
@@ -218,6 +219,7 @@ Los pasos 3 y 4 son \cod{studies/x\_openvsp}. Necesitan OpenVSP instalado y la v
 \begin{itemize}
   \item \textbf{Calibración.} \cod{calibrate} (\LocCalibrate) ajusta los factores del ceo uno a uno y \cod{load\_knobs} (\LocLoadKnobs) los lee de \cod{config/calibration/}. Están congelados: ejecutarla solo compara, y para escribir hay que pedirlo con \cod{-{}-write}.
   \item \textbf{Estudios.} Cada \cod{run.py} lee su configuración, llama a la librería, dibuja y guarda. No contiene física. Cada JSON lleva el \emph{commit} (la versión exacta del código) y una huella de los datos (\LocProvenance).
+  \item \textbf{Informe.} \cod{docs/report/scripts/make\_artifacts.py} lee los JSON guardados y escribe todas las cifras, tablas y figuras del informe, sin ejecutar el modelo. Si un resultado cambia y no se regenera, falla un test.
   \item \textbf{OpenMDAO.} \cod{omdao/} envuelve cualquier \cod{Problem} para resolverlo con otro programa, sin tocar las disciplinas.
   \item \textbf{Tests.} Más de mil comprobaciones automáticas. Unas comparan cada fórmula con un valor publicado o hecho a mano; otras repiten estudios enteros y exigen el mismo resultado que el guardado. GitHub las ejecuta en cada cambio (\emph{integración continua}, CI).
 \end{itemize}
