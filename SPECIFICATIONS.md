@@ -165,7 +165,7 @@ in the primer and their design task (chapter 8) details the contract before the 
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); questions 1 and 2 on the stage-length mix (#106, #105); question 3: margin check (#118), optimum (#40), MDF against IDF (#41), fuel–time front (#42); A321 cross-check (#46) |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); questions 1 and 2 on the stage-length mix (#106, #105); question 3: margin check (#118), optimum (#40), MDF against IDF (#41), fuel–time front (#42); A321 cross-check (#46); the two drag-divergence laws compared (#145) |
 | 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | built (#44) |
 | 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.9 built |
 
@@ -425,7 +425,7 @@ $K_{neo}$ = 15 017 NM, +21 %).
 **Purpose.** One folder per question; each produces its numbers and figures with one command.
 
 **Contract.** `studies/q1_validation/`, `studies/q1_mission_mix/`, `studies/q2_bpr/`,
-`studies/q2_mission_mix/`, `studies/q3_remodelled/`, `studies/x_a321/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
+`studies/q2_mission_mix/`, `studies/q3_remodelled/`, `studies/x_a321/`, `studies/x_drag_law/`: a `run.py` and a `study.yaml`; outputs in `results/<study>/` (CSV/JSON with the
 git commit and configuration hash, and figures). Small results are committed; large sweeps are not.
 `q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}] [--stage {1,2,both}]`
 calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `prediction.json`,
@@ -461,6 +461,12 @@ A321 cross-check (`x_a321/`): `x_a321/run.py [--out DIR]` calls `mdo.aircraft.a3
 A320 knobs, at the A320 wing area and at 128 m², and writes `cross_check.json` and
 `payload_range.png` (#46); method, results and limits in `docs/knowledge/spec/2.11-a321.md`.
 
+Drag-divergence laws (`x_drag_law/`): `x_drag_law/run.py [--out DIR] [--only {fit,questions,all}]` calls
+`mdo.aircraft.drag_law`: it fits the laws of Torenbeek and Korn to the 29 aircraft of
+`config/drag_law/ciornei_2005.yaml`, solves questions 1 and 2 with each law and the frozen knobs, and writes
+`drag_law.json` (#145). It also fits `torenbeek_1988`, the form that Ciornei evaluates (fit and trend only).
+`--only fit` and `--only questions` need an `--out` other than the results folder. Results in `docs/knowledge/spec/2.11-question3.md`, *Drag-divergence law*.
+
 Drawings (`x_geometry/`): `x_geometry/run.py [--out DIR]` draws the A320ceo, the A320neo and the `best` of
 `results/q3_remodelled/optimum.json` with `mdo.aircraft.planform` and writes `geometry.json`, `planform.png`,
 `sections.png` and `nacelles.png` (#142); contract in `docs/knowledge/spec/2.4-geometry.md`.
@@ -475,7 +481,7 @@ STEP files in `raw/` (#143). Without OpenVSP it ends with exit code 2. Contract 
 
 **Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
 exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
-(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46), drawings (`x_geometry`, #142)
+(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46), drag-divergence laws (`x_drag_law`, #145), drawings (`x_geometry`, #142)
 and 3D model (`x_openvsp`, #143) built. Formulation in
 primer Table 11.
 
@@ -631,7 +637,7 @@ mdo-aircraft/
 |   |-- core/           2.2
 |   |-- aircraft/       2.4–2.10 (propulsion/ is a sub-package)
 |   `-- omdao/          2.12
-|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321, x_geometry, x_openvsp; 2.12: x_openmdao
+|-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321, x_drag_law, x_geometry, x_openvsp; 2.12: x_openmdao
 |-- tests/              mirrors src/mdo
 `-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
 ```
