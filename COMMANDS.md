@@ -56,6 +56,7 @@ STEP files are in `results/x_openvsp/raw/`. Without the variable, the tests that
 | Build the blueprint PDF | `python3 <daily plugin>/skills/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | pandoc and XeLaTeX |
 | Regenerate the numbers and code references of the code walkthrough (about 15 s) | `PY docs/walkthrough/scripts/make_artifacts.py` | the package installed |
 | Build the code walkthrough | `latexmk -interaction=nonstopmode walkthrough.tex` (in `docs/walkthrough/`) | a TeX distribution with latexmk |
+| Regenerate the numbers, tables and figures of the report from the committed results (a few seconds) | `PY docs/report/scripts/make_artifacts.py` | matplotlib, PyYAML |
 
 ## Definition of done
 

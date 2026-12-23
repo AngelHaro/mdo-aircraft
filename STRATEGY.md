@@ -135,6 +135,7 @@ Done when: gate G6. Depends on: S8, S9. Touches: `docs/`, `studies/x_a321/`, `st
 | #137 | design | OpenVSP geometry of the A320 and the remodelled A320, before the report | none | G6 | — | done |
 | #142 | step | Geometry of the A320ceo, A320neo and remodelled A320: cranked wing, figures and page 2.4 | #141 | G6 | [plans/142-geometry-figures.md](plans/142-geometry-figures.md) | done |
 | #143 | step | OpenVSP model of the A320ceo, A320neo and remodelled A320: STEP files and 3D views | #142, #141 | G6 | [plans/143-openvsp-model.md](plans/143-openvsp-model.md) | done |
-| #145 | step | Why two drag-divergence laws: Torenbeek and Korn on 29 aircraft and on questions 1 and 2 | none | G6 | [plans/145-drag-law-study.md](plans/145-drag-law-study.md) | in progress |
-| #49 | step | Technical report with figures from the studies | #48, #46, #143 | G6 | — | open |
+| #145 | step | Why two drag-divergence laws: Torenbeek and Korn on 29 aircraft and on questions 1 and 2 | #48 | G6 | [plans/145-drag-law-study.md](plans/145-drag-law-study.md) | in review (PR #154) |
+| #146 | step | Numbers, tables and figures of the report, generated from the committed results | #145, #143, #141 | G6 | [plans/146-report-artifacts.md](plans/146-report-artifacts.md) | in progress |
+| #49 | step | Technical report with figures from the studies | #48, #46, #143, #146 | G6 | — | open |
 | #50 | task | Publication: licence, copyright review of data and primer, consent of the Starship authors, make public | #49 | G6 | — | open |
