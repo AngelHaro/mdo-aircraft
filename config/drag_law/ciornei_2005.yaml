@@ -1,0 +1,31 @@
+source:
+  document: "Ciornei, S., Mach number, relative thickness, sweep and lift coefficient of the wing, HAW Hamburg, 2005"
+  read_on: 2026-12-22
+  locator: "appendix C, tables C.1 to C.4; M_DD taken there as M_MO where it is known"
+  url: https://www.fzt.haw-hamburg.de/pers/Scholz/arbeiten/TextCiornei.pdf
+status: verified
+# One entry per aircraft in the five lists, in the order of the tables.
+aircraft: ["IAI 1124A Westwind", "Sud Caravelle", "VFW 614", "HFB 320", "Learjet 23",
+  "Lockheed C-141", "Lockheed JetStar II", "Dassault Falcon 20", "BAC One-Eleven 500",
+  "DC-9-30", "Vickers Super VC10", "DC-8-63", "DC-10-10", "Lockheed C-5A",
+  "Mitsubishi Diamond I", "Airbus A300-600", "Boeing 767-200", "Cessna Citation VI",
+  "Airbus A310-300", "Hawker 800XP", "Beechjet 400A", "Beriev Be-40",
+  "Bombardier Global Express", "Bombardier CRJ200 LR", "Tupolev Tu-204-300", "Avro RJ85",
+  "Embraer EMB-145", "Airbus A321-200", "Airbus A340-300"]
+airfoil_class: [conventional, conventional, conventional, conventional, conventional,
+  conventional, conventional, conventional, peaky, peaky, peaky, peaky, peaky, peaky,
+  older_supercritical, older_supercritical, older_supercritical, older_supercritical,
+  older_supercritical, older_supercritical, older_supercritical, older_supercritical,
+  modern_supercritical, modern_supercritical, modern_supercritical, modern_supercritical,
+  modern_supercritical, modern_supercritical, modern_supercritical]
+thickness_mean_nd: [0.120, 0.120, 0.128, 0.115, 0.090, 0.115, 0.115, 0.099, 0.114, 0.106,
+  0.104, 0.106, 0.110, 0.115, 0.118, 0.105, 0.115, 0.134, 0.119, 0.126, 0.118, 0.121, 0.110,
+  0.108, 0.110, 0.130, 0.110, 0.119, 0.118]
+sweep_c4_deg: [4.5, 20, 15, 15, 13, 25, 30, 30, 20, 24, 32.5, 30.5, 35, 25, 20, 28, 31.3, 23,
+  28, 20, 20, 23, 35, 24.5, 28, 15, 22.7, 25, 29.7]
+cl_cruise_nd: [0.19, 0.20, 0.23, 0.33, 0.16, 0.34, 0.29, 0.20, 0.26, 0.31, 0.37, 0.35, 0.43,
+  0.33, 0.42, 0.46, 0.47, 0.30, 0.47, 0.37, 0.22, 0.26, 0.51, 0.46, 0.73, 0.48, 0.43, 0.46,
+  0.54]
+mach_dd_nd: [0.76, 0.72, 0.65, 0.78, 0.77, 0.74, 0.81, 0.77, 0.78, 0.84, 0.86, 0.88, 0.88,
+  0.83, 0.71, 0.82, 0.85, 0.82, 0.82, 0.80, 0.78, 0.70, 0.89, 0.79, 0.78, 0.73, 0.75, 0.82,
+  0.86]

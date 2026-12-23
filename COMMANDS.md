@@ -34,6 +34,7 @@ Re-run the install after a dependency bump (dependabot), so that the `.venv` mat
 |---|---|
 | Question 1 (same pattern for `q2_bpr`, `q2_mission_mix`, `q3_remodelled`) | `PY studies/q1_validation/run.py` (#32) |
 | A321ceo/neo cross-check with the A320 calibration (a few seconds) | `PY studies/x_a321/run.py` (#46) |
+| The two drag-divergence laws: fit to 29 aircraft, and questions 1 and 2 with each (under 1 min) | `PY studies/x_drag_law/run.py` (#145) |
 | Drawings of the A320ceo, A320neo and remodelled A320 (a few seconds) | `PY studies/x_geometry/run.py` (#142) |
 | 3D model of the three aircraft: STEP files for CATIA and two figures (needs OpenVSP 3.57.1, under 1 min) | `PY studies/x_openvsp/run.py` (#143) |
 | Check of our optima against OpenMDAO (needs the extra `[omdao]`, about 1 min) | `PY studies/x_openmdao/run.py` (#44) |
@@ -55,6 +56,7 @@ STEP files are in `results/x_openvsp/raw/`. Without the variable, the tests that
 | Build the blueprint PDF | `python3 <daily plugin>/skills/blueprint/scripts/build_pdf.py docs/blueprint/blueprint.md` | pandoc and XeLaTeX |
 | Regenerate the numbers and code references of the code walkthrough (about 15 s) | `PY docs/walkthrough/scripts/make_artifacts.py` | the package installed |
 | Build the code walkthrough | `latexmk -interaction=nonstopmode walkthrough.tex` (in `docs/walkthrough/`) | a TeX distribution with latexmk |
+| Regenerate the numbers, tables and figures of the report from the committed results (a few seconds) | `PY docs/report/scripts/make_artifacts.py` | matplotlib, PyYAML |
 
 ## Definition of done
 
