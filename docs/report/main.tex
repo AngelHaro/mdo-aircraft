@@ -53,9 +53,6 @@
   {\includegraphics[width=#1]{#2.pdf}}{\pendingframe{5.6cm}{#3}}}
 \newcommand{\reportpicture}[3][\linewidth]{\IfFileExists{generated/#2.png}%
   {\includegraphics[width=#1]{#2.png}}{\pendingframe{4.6cm}{#3}}}
-\newcommand{\reportfigurepair}[4]{%
-  \reportfigure[0.485\linewidth]{#1}{#2}\par\medskip
-  \reportpicture[0.85\linewidth]{#3}{#4}}
 \newcommand{\reporttable}[2]{\IfFileExists{generated/#1.tex}{\input{generated/#1.tex}}%
   {\pendingframe{2.9cm}{#2}}}
 

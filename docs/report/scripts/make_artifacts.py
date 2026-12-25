@@ -20,12 +20,15 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import yaml  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 REPORT = ROOT / "docs" / "report"
 PENDING = "?"
 WIDTH_IN = 6.3  # text width of the page
 HALF_IN = 3.05  # a figure that shares the row with another
+SHARED = "#C9C9C9"  # what two aircraft have in common
 CEO, NEO, NEW, GREY = "#4C72B0", "#DD8452", "#2A9D6F", "#7A7A7A"  # one colour per aircraft
 PURPLE, RED, SKY = "#8172B3", "#C44E52", "#3A9FBF"  # laws, methods and causes: not an aircraft
 STYLE = {
@@ -304,17 +307,26 @@ def table_margin_cases(margin: Any) -> str:
     )
 
 
+STAGES = {
+    "q1_validation/prediction.json": ", first stage",
+    "q1_validation/prediction_stage2.json": ", second stage",
+}
+
+
 def table_provenance(*studies: Any) -> str:
     """Commit and configuration hash of the main file of each study."""
     rows = []
     for file, tree in zip(PROVENANCE, studies, strict=True):
         name = file.split("/")[0].replace("_", "\\_")
         code, data = tree["commit"][:7], tree["config_hash"][:7]
-        rows.append(f"\\texttt{{{name}}} & \\texttt{{{code}}} & \\texttt{{{data}}}")
+        rows.append(
+            f"\\texttt{{{name}}}{STAGES.get(file, '')} & \\texttt{{{code}}} & \\texttt{{{data}}}"
+        )
     return _tabular("@{}lll@{}", "Study & Code & Data", rows)
 
 
-PROVENANCE = (  # main file of each study
+PROVENANCE = (  # main file of each study; both stages of question 1, whose input data differ
+    "q1_validation/prediction.json",
     "q1_validation/prediction_stage2.json",
     "q1_mission_mix/decomposition_mix.json",
     "q2_bpr/optimum.json",
@@ -473,20 +485,50 @@ def fig_bpr(root: Path) -> Figure:
     return figure
 
 
+MAGNIFICATION = 5  # of the change of the wing, right panel of fig_planform
+
+
 def fig_planform(root: Path) -> Figure:
-    """Half wing of the neo and of the remodelled aircraft, equal axes."""
+    """Right wing of the neo and of the redesign: to scale and with the change magnified."""
     aircraft = read("x_geometry/geometry.json", root)["aircraft"]
-    figure, axes = _figure(2.0, width_in=HALF_IN)
-    for name, colour, label in (("neo", NEO, "A320neo"), ("remodelled", NEW, "Remodelled")):
-        wing = aircraft[name]["wing"]
-        lead, chord, y = wing["leading_edge_x_m"], wing["chord_m"], wing["y_m"]
-        trail = [a + b for a, b in zip(lead, chord, strict=True)]
-        x = [*lead, *reversed(trail), lead[0]]
-        axes.plot([*y, *reversed(y), y[0]], x, color=colour, label=label)
-    axes.set(xlabel="Spanwise station (m)", ylabel="Station from the nose (m)")
-    axes.set_aspect("equal")
-    axes.invert_yaxis()
-    axes.legend()
+    neo, new = (aircraft[name]["wing"] for name in ("neo", "remodelled"))
+    figure, panels = _figure(2.9, 2, sharey=True)
+    titles = ("To scale", f"Change magnified {MAGNIFICATION} times")
+    for axes, factor, title in zip(panels, (1, MAGNIFICATION), titles, strict=True):
+        moved = {
+            key: [a + factor * (b - a) for a, b in zip(neo[key], new[key], strict=True)]
+            for key in ("y_m", "leading_edge_x_m", "chord_m")
+        }
+        (lead, trail), (lead_new, trail_new) = (
+            (wing["leading_edge_x_m"],
+             [x + c for x, c in zip(wing["leading_edge_x_m"], wing["chord_m"], strict=True)])
+            for wing in (neo, moved)
+        )  # fmt: skip
+        outlines = (
+            ([*neo["y_m"], *reversed(neo["y_m"])], [*lead, *reversed(trail)]),
+            ([*moved["y_m"], *reversed(moved["y_m"])], [*lead_new, *reversed(trail_new)]),
+        )
+        # Each wing in its colour; the common part, the second wing clipped by the first, on top.
+        for (y, x), colour in zip(outlines, (NEO, NEW), strict=True):
+            axes.fill(y, x, facecolor=colour, lw=0)
+        (common,) = axes.fill(*outlines[1], facecolor=SHARED, lw=0)
+        (clip,) = axes.fill(*outlines[0], facecolor="none", lw=0)
+        common.set_clip_path(clip)
+        for (y, x), colour, label in zip(
+            outlines, (NEO, NEW), ("A320neo", "Remodelled"), strict=True
+        ):
+            axes.plot([*y, y[0]], [*x, x[0]], color=colour, lw=0.7, label=label)
+        axes.axvline(neo["y_m"][1], color="black", ls=":", lw=0.8)
+        axes.set(title=title, xlabel="Spanwise station (m)", aspect="equal", xlim=(0.0, 18.0))
+    panels[0].set_ylabel("Station from the nose (m)")
+    panels[0].invert_yaxis()
+    handles = [
+        Patch(facecolor=NEO, label="Only A320neo"),
+        Patch(facecolor=NEW, label="Only remodelled A320"),
+        Patch(facecolor=SHARED, label="Both"),
+        Line2D([], [], color="black", ls=":", lw=0.8, label="Side of the fuselage"),
+    ]
+    figure.legend(handles=handles, loc="outside lower center", ncols=4, frameon=False)
     return figure
 
 
@@ -638,14 +680,13 @@ def figures(root: Path = ROOT) -> dict[str, Figure]:
     return drawn
 
 
-COPIES = {  # 3D views, drawn by their study
+COPIES = {  # 3D view, drawn by its study
     "fig_aircraft.png": "x_openvsp/aircraft.png",
-    "fig_wing_change.png": "x_openvsp/wing_change.png",
 }
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    """Write ``values.tex``, the tables and the figures, and copy the 3D views."""
+    """Write ``values.tex``, the tables and the figures, and copy the 3D view."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=REPORT / "generated")
     out = parser.parse_args(argv).out

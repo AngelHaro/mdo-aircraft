@@ -34,7 +34,8 @@ The argument of the section, in this order:
    question 3 sweep and t/c are design variables, so what counts is the *slope* of the law.
 2. **Where they differ.** A swept section sees less Mach (M cos Λ), which delays the wave, but needs
    more lift (C_L/cos² Λ), which brings it forward. Both laws have the two effects and weigh the second
-   one differently. At the A320 lift, sweep lowers M_DD with Torenbeek and raises it with Korn.
+   one differently. At the A320 lift, sweep lowers M_DD with Torenbeek (form of the course
+   notes; the form of Ciornei raises it) and raises it with Korn.
 3. **What decides.** The 29 aircraft of Ciornei (2005): the error of Torenbeek grows with sweep, that of
    Korn does not. Limit: M_DD is taken there as M_MO where it is known, so the data support the trend,
    not the accuracy.
@@ -69,7 +70,7 @@ Redrawn as vector PDF from the JSON, one style and one colour per aircraft (AH, 
 | 3 | 5 | Payload–range of ceo and neo, both stages against Airbus | `q1_validation/prediction.json`, `prediction_stage2.json#chart_ranges_nm` |
 | 4 | 5 | Gain of the neo by source and by stage length | `q1_mission_mix/decomposition_mix.json#by_mission` |
 | 5 | 6 | Fuel and thrust against bypass ratio, by sizing limit | `q2_mission_mix/bpr_sweep.json#rubber`, `optimum.json#best` |
-| 6 | 7 | Planform, neo against remodelled; change of the wing in 3D | `x_geometry/geometry.json#aircraft` (#142), `x_openvsp/wing_change.png` (#143) |
+| 6 | 7 | Wing of the neo against the remodelled one, to scale and with the change magnified five times | `x_geometry/geometry.json#aircraft` (#142) |
 | 7 | 7 | Gain in the 47 cases of the margin rule, sorted, against the 1 % line | `q3_margin/margin.json#cases` |
 | 8 | 7 | What each group of variables brings | `q3_remodelled/gain_split.json#first`, `#shapley`, `#last` |
 | 9 | 7 | Fuel–time front, reference aircraft and NSGA-II | `q3_pareto/front.json#front`, `#reference`, `nsga2.json` |
