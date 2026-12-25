@@ -1,12 +1,11 @@
 """Drag of the aircraft in cruise (SPECIFICATIONS §2.6).
 
 Zero-lift drag by the Roskam component build-up of the course notes (UPM *Aeronaves de Ala Fija*,
-AAF, tema 5, slides 13-16), with the DATCOM lifting-surface and wing-body factors R_LS and R_WB
-fitted by least squares to their digitised charts (``config/reference/datcom_drag_factors.yaml``).
+AAF, tema 5, slides 13-16), with least-squares fits of the DATCOM lifting-surface and wing-body
+factors R_LS and R_WB (coefficients in ``config/reference/datcom_drag_factors.yaml``).
 Every function is pure and works in SI units.
 """
 
-import dataclasses
 import math
 from dataclasses import dataclass
 from typing import Any
@@ -24,16 +23,16 @@ from mdo.aircraft.geometry import (
 from mdo.common.atmosphere import dynamic_viscosity_pa_s, isa
 
 L_SUPERCRITICAL: float = 1.2  # AAF tema 5 slide 13: L in 1.2-2.0; 1.2 for t/c_max at >= 0.3 c
-X_TMAX_CHORD: float = 0.35  # chord fraction of the maximum-thickness line (step spec #22)
+X_TMAX_CHORD: float = 0.35  # chord fraction of the maximum-thickness line
 K_E_D0_JET: float = 0.873  # Nita-Scholz 2012, k_e,D0 of jet transports
 WAVE_DRAG_AT_MDD: float = 0.002  # AAF tema 5 slide 19
-WAVE_DELTA_MACH: float = 0.1  # Lock: Delta M of the AAF form (step spec #22)
+WAVE_DELTA_MACH: float = 0.1  # Lock: Delta M of the AAF form
 WAVE_EXPONENT: float = 4.0  # Lock: n of the AAF form
 
 _MACH_FIT_RANGE: tuple[float, float] = (0.25, 0.90)  # Mach range of the DATCOM curves
 _COS_RANGE: tuple[float, float] = (0.5, 1.0)  # range of cos L_tmax of the R_LS chart
-_R_LS_DEGREE = 3  # total degree in (M, cos L_tmax) (step spec #22, Decisions)
-_R_WB_DEGREES = (3, 6)  # Chebyshev degrees in M and log10 Re (step spec #22, Decisions)
+_R_LS_DEGREE = 3  # total degree in (M, cos L_tmax)
+_R_WB_DEGREES = (3, 6)  # Chebyshev degrees in M and log10 Re
 _RE_MIN = 1.0e3  # lower limit of the turbulent skin-friction formula accepted
 _THICKNESS_MAX = 0.3
 
@@ -110,15 +109,6 @@ def form_factor_body(fineness_ratio: float) -> float:
     return 1.0 + 60.0 / fineness_ratio**3 + 0.0025 * fineness_ratio
 
 
-def _curves(block: Any) -> list[Any]:
-    """Return the Mach curves of one block of the loaded DATCOM file (all fields but source)."""
-    return [
-        getattr(block, field.name)
-        for field in dataclasses.fields(block)
-        if field.name != "source" and dataclasses.is_dataclass(getattr(block, field.name))
-    ]
-
-
 def _r_ls_basis(mach: np.ndarray, cos_sweep: np.ndarray) -> np.ndarray:
     """Columns M**i cos**j, i + j <= 3, i outer and j inner."""
     return np.column_stack(
@@ -136,7 +126,7 @@ def _clamp(value: float, bounds: tuple[float, float]) -> float:
 
 @dataclass(frozen=True)
 class DragFactorFits:
-    """Least-squares fits of the DATCOM R_LS and R_WB charts (step spec #22, Decisions).
+    """Least-squares fits of the DATCOM R_LS and R_WB charts.
 
     R_LS: polynomial of total degree 3 in (M, cos L_tmax), coefficients of the terms
     ``M**i cos**j`` with ``i + j <= 3``, ``i`` outer and ``j`` inner. R_WB: Chebyshev tensor
@@ -152,7 +142,7 @@ class DragFactorFits:
 
     @classmethod
     def from_reference(cls, datcom: Any) -> "DragFactorFits":
-        """Fit every point of the loaded ``datcom_drag_factors.yaml`` (all Mach curves together).
+        """Read the coefficients of the loaded ``datcom_drag_factors.yaml``.
 
         Parameters
         ----------
@@ -162,40 +152,24 @@ class DragFactorFits:
         Returns
         -------
         DragFactorFits
-        """
-        mach_ls, cos_ls, r_ls = [], [], []
-        for curve in _curves(datcom.r_ls):
-            n = len(curve.r_ls_nd)
-            mach_ls += [curve.mach_nd] * n
-            cos_ls += list(curve.cos_sweep_tmax_nd)
-            r_ls += list(curve.r_ls_nd)
-        basis_ls = _r_ls_basis(np.asarray(mach_ls), np.asarray(cos_ls))
-        coeffs_ls = np.linalg.lstsq(basis_ls, np.asarray(r_ls), rcond=None)[0]
-        residual_ls = float(np.max(np.abs(basis_ls @ coeffs_ls - np.asarray(r_ls))))
 
-        mach_wb, re_wb, r_wb = [], [], []
-        minima, maxima = [], []
-        for curve in _curves(datcom.r_wb):
-            reynolds = list(curve.reynolds_fuselage_nd)
-            mach_wb += [curve.mach_nd] * len(reynolds)
-            re_wb += reynolds
-            r_wb += list(curve.r_wb_nd)
-            minima.append(min(reynolds))
-            maxima.append(max(reynolds))
-        log_re = np.log10(np.asarray(re_wb))
-        bounds = (float(log_re.min()), float(log_re.max()))
-        u = _mach_to_u(np.asarray(mach_wb))
-        v = 2.0 * (log_re - bounds[0]) / (bounds[1] - bounds[0]) - 1.0
-        basis_wb = chebyshev.chebvander2d(u, v, list(_R_WB_DEGREES))
-        coeffs_wb = np.linalg.lstsq(basis_wb, np.asarray(r_wb), rcond=None)[0]
-        residual_wb = float(np.max(np.abs(basis_wb @ coeffs_wb - np.asarray(r_wb))))
+        Raises
+        ------
+        ValueError
+            A number of coefficients that does not match the degrees of the fits.
+        """
+        r_ls, r_wb = datcom.r_ls, datcom.r_wb
+        n_ls = (_R_LS_DEGREE + 1) * (_R_LS_DEGREE + 2) // 2
+        n_wb = (_R_WB_DEGREES[0] + 1) * (_R_WB_DEGREES[1] + 1)
+        if (len(r_ls.coefficients_nd), len(r_wb.coefficients_nd)) != (n_ls, n_wb):
+            raise ValueError(f"the fits need {n_ls} (R_LS) and {n_wb} (R_WB) coefficients")
         return cls(
-            r_ls_coeffs=tuple(float(c) for c in coeffs_ls),
-            r_wb_coeffs=tuple(float(c) for c in coeffs_wb),
-            log10_re_bounds=bounds,
-            re_clamp=(float(max(minima)), float(min(maxima))),
-            r_ls_max_residual=residual_ls,
-            r_wb_max_residual=residual_wb,
+            r_ls_coeffs=tuple(r_ls.coefficients_nd),
+            r_wb_coeffs=tuple(r_wb.coefficients_nd),
+            log10_re_bounds=tuple(r_wb.log10_reynolds_bounds_nd),
+            re_clamp=tuple(r_wb.reynolds_clamp_nd),
+            r_ls_max_residual=r_ls.max_residual_nd,
+            r_wb_max_residual=r_wb.max_residual_nd,
         )
 
     def r_ls(self, mach: float, cos_sweep_tmax: float) -> float:
@@ -257,7 +231,7 @@ class AirframeAero:
         Tails from ``design_data.jenkinson``; t/c = ``tail_thickness_statistics`` ratios times
         the A320 identity mean t/c (class A); HT MAC ``trapezoid_mac_m(S, b, l)`` with its
         tabulated AR; VT MAC ``trapezoid_mac_m(2 S, 2 h, l)`` with ``AR = 2 h**2 / S``; sweep at
-        :data:`X_TMAX_CHORD`; wetted areas from ``wetted`` (Sforza, #16).
+        :data:`X_TMAX_CHORD`; wetted areas from ``wetted`` (Sforza).
 
         Parameters
         ----------
@@ -340,7 +314,7 @@ def zero_lift_drag(
     ``C_D0 = k_cd0 {[c_fW FF_W R_LS S_wet,W/S + c_fB FF_B S_wet,B/S] R_WB + tails + nacelles}``;
     tails use the wing expression with their own R_LS; nacelles use the body expression with
     ``l/d = L_nac / t_lip``, ``t_lip = (D_nac - r_hl D_fan)/2``, no R factor (slide 16). Fuselage
-    base drag is zero (step spec #22, Decisions). Reynolds numbers ``rho M a l / mu`` with
+    base drag is zero. Reynolds numbers ``rho M a l / mu`` with
     Sutherland's viscosity.
 
     Parameters
@@ -356,7 +330,7 @@ def zero_lift_drag(
     altitude_m : float
         ISA geopotential altitude.
     k_cd0 : float
-        Calibration factor on the total (#28), > 0.
+        Calibration factor on the total, > 0.
 
     Returns
     -------
@@ -451,7 +425,7 @@ def oswald_factor(wing: WingGeometry, fuselage_width_m: float) -> float:
     return k_fuselage * K_E_D0_JET / (1.0 + f * wing.aspect_ratio)
 
 
-_MDD_LOWER: float = 0.40  # lower end of the M_DD bracket (step spec #22, Interfaces)
+_MDD_LOWER: float = 0.40  # lower end of the M_DD bracket
 _MDD_XTOL: float = 1e-12  # bracket width at which the M_DD bisection stops
 
 

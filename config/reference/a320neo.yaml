@@ -1,9 +1,9 @@
-# A320neo reference aircraft: A320-251N with LEAP-1A26 (primer Table 10).
+# A320neo reference aircraft: A320-251N with LEAP-1A26.
 # Units in the key suffix: _kg kilograms, _l litres, _nd dimensionless, _kt knots, _ft feet,
 # _nm nautical miles. Common A320 geometry is in a320_identity.yaml and a320_airbus_ac.yaml.
 
 source:
-  document: EASA TCDS A.064; Airbus A320neo web page (primer Table 10)
+  document: EASA TCDS A.064; Airbus A320neo web page
   read_on: 2026-12-14
 
 designation: A320-251N

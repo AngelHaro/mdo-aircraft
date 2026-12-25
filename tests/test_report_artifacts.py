@@ -1,4 +1,4 @@
-"""Numbers, tables and figures of the report against the committed results (step spec #146).
+"""Numbers, tables and figures of the report against the committed results.
 
 The expected numbers are read here from the JSON and YAML files, never through the script.
 """
@@ -175,7 +175,7 @@ def test_rounding_check_rejects():
 
 
 def test_known_values(script):
-    """Values the step spec #146 (*Validation*) gives, unchanged by #141."""
+    """Values fixed in the design."""
     numbers = script.values(REPO_DIR)
     expected = {
         "QTwoBpr": "10.93",

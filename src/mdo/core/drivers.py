@@ -4,9 +4,9 @@ The optimiser sees the scaled problem of contract 2.2 §Problem: design vector `
 objective and rows. Gradients are forward (or central) finite differences of every row together,
 with a step given as a fraction of each variable range. At the final point the driver recomputes
 the gradients and reports the active set, the Lagrange multipliers (non-negative least squares on
-the KKT stationarity condition, primer §8 "Condiciones de optimalidad y multiplicadores") and the
+the KKT stationarity condition, Martins and Ning, ch. 5) and the
 KKT residual. MDF solves the MDA at every point; IDF adds a copy of every coupling to the vector
-and closes the loop with consistency equality rows (primer §8, MDF and IDF).
+and closes the loop with consistency equality rows (Martins and Ning, ch. 13, MDF and IDF).
 """
 
 from __future__ import annotations
@@ -250,7 +250,7 @@ class _Evaluator:
         the range divided by ``ref``; for an IDF copy without two finite bounds the range is
         ``ref`` (``h_i = step``). Forward: ``u + h e_i``, or ``u - h e_i`` when the forward point
         leaves the box (the disciplines may be undefined outside it). Central: both sides, or the
-        inward one-sided difference when one side leaves the box. Primer §8 "Derivadas":
+        inward one-sided difference when one side leaves the box. Martins and Ning, ch. 6:
         truncation error O(h) forward, O(h**2) central.
         """
         u = numpy.ascontiguousarray(u, dtype=float)
@@ -316,7 +316,7 @@ class _IDFEvaluator(_Evaluator):
     """IDF point: each discipline once, in order, reading the design, parameters and copies.
 
     Rows ``[f, g..., h..., consistency...]`` with the consistency rows ``(ŷ - y) / ref`` of every
-    coupling in ``Problem.couplings`` order (primer §8, IDF).
+    coupling in ``Problem.couplings`` order (Martins and Ning, ch. 13, IDF).
     """
 
     def __init__(self, problem: Problem, layout: _Layout) -> None:
@@ -492,7 +492,7 @@ class _Driver:
 
         ``u`` is the last iterate SLSQP accepted (or the start); the active set comes from its
         ``g`` and the bounds. No penalty is returned to SLSQP: a penalty breaks the smoothness SQP
-        needs and a partial result must never look valid (spec #11 Decisions).
+        needs and a partial result must never look valid.
         """
         error = abort.error
         failing = {name: _plain(error.result.values[name]) for name in self._layout.design_names}
@@ -540,7 +540,7 @@ class _Driver:
 
 
 class MDF(_Driver):
-    """Multidisciplinary feasible architecture on SLSQP (primer §8, MDF).
+    """Multidisciplinary feasible architecture on SLSQP (Martins and Ning, ch. 13, MDF).
 
     Every function evaluation solves the full MDA, cold-started, at the unscaled design.
 
@@ -572,7 +572,7 @@ class MDF(_Driver):
 
 
 class IDF(_Driver):
-    """Individual discipline feasible architecture on SLSQP (primer §8, IDF).
+    """Individual discipline feasible architecture on SLSQP (Martins and Ning, ch. 13, IDF).
 
     The vector is ``[u, ŷ]``: the scaled design, then a scaled copy of every coupling of
     ``Problem.couplings``. Each discipline is evaluated once per point with its coupling inputs
@@ -606,7 +606,7 @@ def fd_step_study(
     x: Mapping[str, Value],
     steps: Sequence[float] | None = None,
 ) -> StepStudy:
-    """Finite-difference step study at the design ``x`` (primer §8, Starship lesson).
+    """Finite-difference step study at the design ``x`` (Martins and Ning, ch. 6).
 
     For each step, the scaled Jacobian of every row with the driver's scheme. Between consecutive
     steps ``k`` and ``k + 1``, ``change_k = max(|D[k+1] - D[k]| / max(|D[k]|, 1))`` elementwise.
@@ -675,7 +675,7 @@ def multistart(
     n_starts: int = 10,
     seed: int = 0,
 ) -> list[OptResult]:
-    """Run ``driver`` from Latin-hypercube starts over the design box (primer §8, multistart).
+    """Run ``driver`` from Latin-hypercube starts over the design box (multistart).
 
     If the driver has no step study and its ``fd_step`` is ``None``, the study is first run at
     the problem's initial design, so the step never depends on the seed. The starts are
@@ -770,7 +770,7 @@ def _active_labels(
 def _optimality(
     evaluator: _Evaluator, u: numpy.ndarray, step: float, scheme: str, active_tol: float
 ) -> _Report:
-    """Active set, multipliers and KKT residual at ``u`` (primer §8, KKT conditions).
+    """Active set, multipliers and KKT residual at ``u`` (Martins and Ning, ch. 5, KKT conditions).
 
     Stationarity ``∇f + Σ λ_a ∇g_a − Σ ν_lb e_i + Σ ν_ub e_i + Σ (μ⁺ − μ⁻) ∇h = 0`` solved for
     non-negative unknowns by ``scipy.optimize.nnls``; equality multiplier ``μ = μ⁺ − μ⁻``; the

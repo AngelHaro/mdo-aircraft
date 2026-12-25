@@ -1,4 +1,4 @@
-"""MDF against IDF on question 3 (SPECIFICATIONS §2.11, #41).
+"""MDF against IDF on question 3 (SPECIFICATIONS §2.11).
 
 :class:`~mdo.aircraft.mission_set.MissionSet` closes the loop of every mission inside a discipline,
 so question 3 has nothing to decouple outside. :func:`open_mission_problem` opens one mission: the
@@ -6,7 +6,7 @@ so question 3 has nothing to decouple outside. :func:`open_mission_problem` open
 with MDF on Gauss-Seidel, MDF on Newton and IDF, from the same starts, and counts the discipline
 calls of each. :func:`coupled_pair_problem` is a pair of affine disciplines with a known optimum
 whose coupling strength can be chosen. Contract: ``docs/knowledge/spec/2.11-question3.md``,
-*MDF against IDF (#41)*.
+*MDF against IDF*.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ _MDA_OF_ARCHITECTURE: Mapping[str, type[MDA]] = {
     "mdf_gauss_seidel": GaussSeidel,
     "mdf_newton": Newton,
 }
-_Y1_CONSTANT = 0.5  # of the analytical pair, step spec #41
+_Y1_CONSTANT = 0.5  # of the analytical pair, the design
 _Y2_CONSTANT = 0.3
 _MDA_TOL = 1e-8  # relative, SPECIFICATIONS §6
 _ALTITUDE = "altitude_cruise_m"
@@ -308,7 +308,7 @@ def _judge_both_sides(
 ) -> OptResult | None:
     """Judge a run stopped at the tropopause by solving each side of it with its own driver.
 
-    The rule of :func:`~mdo.aircraft.question3.tropopause_optimum` (D-AH-20261221-1500-1), which
+    The rule of :func:`~mdo.aircraft.question3.tropopause_optimum`, which
     is fixed to MDF with Gauss-Seidel: both sides must converge; an optimum away from 11 000 m is
     kept (the better one); two held at 11 000 m with one objective are one optimum, with the
     larger KKT residual. IDF starts its copies at the outputs where the run stopped. None when the
@@ -420,7 +420,7 @@ def compare(
     whose run raises (``MDANotConverged``, ``DisciplineEvaluationError``, ``ValueError``) stays at
     its index, unconverged, with objective NaN, KKT residual inf and the calls made so far. A start
     that stops unconverged within ``NEAR_TROPOPAUSE_M`` of the tropopause is judged from both sides
-    of it with the same architecture (D-AH-20261221-1500-1), and pays for the side runs.
+    of it with the same architecture, and pays for the side runs.
 
     Parameters
     ----------

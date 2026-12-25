@@ -1,6 +1,6 @@
 """Korn's drag-divergence law (Mason, Configuration Aerodynamics ch. 7, eq. 7-4).
 
-Oracles: the hand form of kappa on the A320 datum (step spec #116, *Validation*) and the sweep
+Oracles: the hand form of kappa on the A320 datum and the sweep
 trend of the prototype of ``2.11-question3.md``.
 """
 
@@ -17,7 +17,7 @@ SWEEP_A320_RAD = math.radians(24.9667)
 
 
 def test_a320_datum():
-    """The factor kappa puts M_DD 0.82 at C_L 0.46 on the A320 wing; hand form of step spec #116."""
+    """The factor kappa puts M_DD 0.82 at C_L 0.46 on the A320 wing; hand form of the design."""
     datum = load(REFERENCE_DIR / "a320_design_data.yaml").drag_divergence
     w = load(REFERENCE_DIR / "a320_identity.yaml").wing
     assert w.sweep_c4_rad == pytest.approx(SWEEP_A320_RAD, abs=1e-9)

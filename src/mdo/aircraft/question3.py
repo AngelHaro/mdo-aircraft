@@ -378,8 +378,8 @@ def question3_problem(
         *(
             Constraint(f"{name}_missions", source=source, **{side: [1.0] * n})
             for name, side, source in (
-                ("buffet_margin_ratio", "lower", "1.3 g margin, primer Table tab:crucero"),
-                ("fuel_volume_ratio", "upper", "primer §7 fuel volume"),
+                ("buffet_margin_ratio", "lower", "1.3 g margin"),
+                ("fuel_volume_ratio", "upper", "project requirement"),
                 ("landing_weight_ratio", "upper", "MLW, AAF tema 8 (MLW >= LW)"),
             )
         ),
@@ -522,7 +522,7 @@ def solve_starts(
     :func:`~mdo.core.drivers.multistart` with ``seed``. If the first run does not converge, at
     least ``retry_starts`` starts are run. The first unconverged run that stops within
     :data:`NEAR_TROPOPAUSE_M` of the tropopause, where the model has a kink, is judged by
-    :func:`tropopause_optimum` (D-AH-20261221-1500-1); its result, if any, is appended as one
+    :func:`tropopause_optimum`; its result, if any, is appended as one
     more point.
 
     Parameters

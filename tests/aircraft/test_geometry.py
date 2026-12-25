@@ -1,7 +1,7 @@
 """Geometry against the A320 point (SPECIFICATIONS §2.4).
 
-Expected values: step spec #16 *Validation*, recomputed by hand in the design session (15 Dec
-2026); real-aircraft values from the reference files (#15). Tolerance 1e-3 relative unless stated:
+Expected values: hand calculations in the design session (15 Dec
+2026); real-aircraft values from the reference files. Tolerance 1e-3 relative unless stated:
 the *Validation* values are printed to 4-5 significant digits.
 """
 
@@ -257,7 +257,7 @@ def test_tails_and_fuselage_fixed(airbus_ac, engines, calibration, identity, a32
 
 
 def test_sweep_at_chord_matches_wing(a320_wing):
-    """Public sweep conversion equals the wing's LE, c/4 and c/2 sweeps; 0.35 c of spec #22."""
+    """Public sweep conversion equals the wing's LE, c/4 and c/2 sweeps; 0.35 c of the design."""
     w = a320_wing
     args = (w.sweep_c4_rad, w.aspect_ratio, w.taper_ratio)
     assert sweep_at_chord(0.0, *args) == w.sweep_le_rad
@@ -271,7 +271,7 @@ def test_trapezoid_mac_matches_wing(a320_wing):
     w = a320_wing
     assert trapezoid_mac_m(w.area_m2, w.span_m, w.taper_ratio) == pytest.approx(w.mac_m, rel=1e-14)
     assert trapezoid_mac_m(20.0, 10.0, 1.0) == pytest.approx(2.0, rel=1e-14)
-    # A320 horizontal tail of spec #22 Validation (Jenkinson S 31, b 12.45, taper 0.256)
+    # A320 horizontal tail of the design (Jenkinson S 31, b 12.45, taper 0.256)
     assert trapezoid_mac_m(31.0, 12.45, 0.256) == pytest.approx(2.78119, rel=REL)
     for args in ((0.0, 10.0, 0.5), (20.0, -1.0, 0.5), (20.0, 10.0, 0.0), (20.0, 10.0, 1.1)):
         with pytest.raises(ValueError):
@@ -294,7 +294,7 @@ def test_strip_area_full_span_equals_area(a320_wing):
             wing_strip_area_m2(w, y_in, y_out)
 
 
-# Fuel capacity (step spec #26, P2). Hand values of *Validation*: usable x 785 kg/m**3.
+# Fuel capacity. Hand values of *Validation*: usable x 785 kg/m**3.
 
 
 def _tanks(identity_tree, usable_fuel_m3: float) -> FuelTanks:

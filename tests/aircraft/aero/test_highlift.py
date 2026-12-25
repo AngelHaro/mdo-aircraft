@@ -1,6 +1,6 @@
-"""Maximum lift and approach speed (step spec #22, P3).
+"""Maximum lift and approach speed.
 
-Expected values: step spec #22 *Validation* (design session of 16 Dec 2026); tolerance 2e-3
+Expected values: hand calculations of the design (design session of 16 Dec 2026); tolerance 2e-3
 relative unless stated. The calibration reproduces the VS1g lift coefficients by construction.
 """
 
@@ -128,7 +128,7 @@ def test_neo_approach_speed_reported(trees, model, a320_wing):
 
 
 def test_inside_aaf_table(model, a320_wing):
-    """C_L,max / cos L inside the AAF rows (primer Table 7): FULL 2.953, 1+F 2.299."""
+    """C_L,max / cos L inside the AAF rows: FULL 2.953, 1+F 2.299."""
     cos_sweep = math.cos(a320_wing.sweep_c4_rad)
     full = cl_max(model, a320_wing, "FULL") / cos_sweep
     takeoff = cl_max(model, a320_wing, "1+F") / cos_sweep

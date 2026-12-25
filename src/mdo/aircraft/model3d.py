@@ -3,7 +3,7 @@
 Turns one aircraft of ``results/x_geometry/geometry.json`` and the shapes of
 ``config/model3d/a320_3d.yaml`` into lifting surfaces and bodies, without OpenVSP. Nothing here
 feeds the model. Axes: x from the nose aft, y to the right, z up from the fuselage centre line;
-lengths in m, angles in rad. The definition of each part is the table of the step spec #143,
+lengths in m, angles in rad. The definition of each part is the table of the design,
 *Interfaces*.
 """
 
@@ -19,7 +19,7 @@ from scipy.interpolate import PchipInterpolator
 from mdo.aircraft.planform import section
 
 # NACA four-digit thickness law, y/(5 t) = a0 sqrt(x) + a1 x + a2 x^2 + a3 x^3 + a4 x^4, with the
-# finite trailing edge (a4 = -0.1015). Coefficients: step spec #143, checked against class ``Naca4``
+# finite trailing edge (a4 = -0.1015). Coefficients: the design, checked against class ``Naca4``
 # (``finite_TE``) of ``vsp_airfoils``, distributed with OpenVSP 3.57.1.
 _NACA_SCALE = 5.0
 _NACA_SQRT = 0.2969

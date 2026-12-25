@@ -1,4 +1,4 @@
-"""Study of the two drag-divergence laws (step spec #145): file, reproducibility, documents."""
+"""Study of the two drag-divergence laws: file, reproducibility, documents."""
 
 import copy
 import importlib.util
@@ -11,8 +11,8 @@ import pytest
 REPO_DIR = Path(__file__).resolve().parents[2]
 PAGE = REPO_DIR / "docs" / "knowledge" / "spec" / "2.11-question3.md"
 COMMITTED = REPO_DIR / "results" / "x_drag_law" / "drag_law.json"
-# Step spec #145, Decisions: Windows and Linux differ in the last digits, more in the position
-# of an optimum (D-AH-20261220-2135-1).
+# design value: Windows and Linux differ in the last digits, more in the position
+# of an optimum.
 ABS_ERROR = 1e-6
 REL_POSITION = 1e-5
 REL_VALUE = 1e-6

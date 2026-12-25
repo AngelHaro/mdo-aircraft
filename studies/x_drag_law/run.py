@@ -2,7 +2,7 @@
 
 Usage: ``python studies/x_drag_law/run.py [--out DIR] [--only {fit,questions,all}]``; a partial
 run needs ``--out``, so that it never replaces the committed file. Contract and results:
-``docs/knowledge/spec/2.11-question3.md``, *Drag-divergence law* (#145). Inputs and file names:
+``docs/knowledge/spec/2.11-question3.md``, *Drag-divergence law*. Inputs and file names:
 ``study.yaml``.
 """
 

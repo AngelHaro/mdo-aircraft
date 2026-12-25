@@ -3,7 +3,7 @@
 The total air flow ``m_dot_0 = F / (F_N/m_dot_0)`` passes the fan face at a fixed axial Mach number
 and hub-to-tip ratio; the inlet is isentropic apart from its total-pressure recovery, so
 ``Tt2 = Tt0`` and ``pt2 = recovery pt0`` (TUM Flight Propulsion, lecture 6, corrected mass flow;
-primer §3.4). Every quantity is SI.
+TUM Flight Propulsion ch. 3). Every quantity is SI.
 
 Examples
 --------
@@ -78,7 +78,7 @@ def fan_diameter_raw_m(
     """Fan diameter before the factor ``k_D`` (2.5-propulsion decision 3).
 
     ``m_dot_0 = thrust_n / specific_thrust_m_s``; ``A2 = m_dot_0 / (rho2 M2 a2)`` with the static
-    state at ``fan_face_mach``; ``D = sqrt(4 A2 / (pi (1 - nu**2)))`` (primer §3.4, continuity).
+    state at ``fan_face_mach``; ``D = sqrt(4 A2 / (pi (1 - nu**2)))`` (continuity).
 
     Parameters
     ----------

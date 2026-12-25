@@ -1,7 +1,7 @@
 """Question 1 on the stage-length mix: the A320neo's fuel gain averaged over the departures.
 
-Usage: ``python studies/q1_mission_mix/run.py [--out DIR]``. Knobs of stage 2 (#97). Contract:
-``docs/knowledge/spec/2.11-question1.md``, *Stage-length mix (#106)*. Inputs and file names:
+Usage: ``python studies/q1_mission_mix/run.py [--out DIR]``. Knobs of stage 2. Contract:
+``docs/knowledge/spec/2.11-question1.md``, *Stage-length mix*. Inputs and file names:
 ``study.yaml``.
 """
 

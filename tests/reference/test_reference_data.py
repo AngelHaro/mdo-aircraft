@@ -1,4 +1,4 @@
-"""Reference data of config/reference/: loading, values, statuses and the primer K values."""
+"""Reference data of config/reference/: loading, values, statuses and the apparent K values."""
 
 import dataclasses
 import math
@@ -20,7 +20,7 @@ from mdo.common.units import (
 
 REFERENCE = Path(__file__).resolve().parents[2] / "config" / "reference"
 
-# Primer values.tex (\ValKceo, \ValKneo, \ValOEWceo, \ValOEWneo), printed rounded to 1 NM and
+# First hand calculation of K and OEW from the charts, printed rounded to 1 NM and
 # 0.01 t: the tolerances are that rounding.
 K_CEO_NM = 12391.0
 K_NEO_NM = 15017.0
@@ -28,7 +28,7 @@ OEW_CEO_T = 42.46
 OEW_NEO_T = 45.08
 K_TOL_NM = 1.0
 OEW_TOL_T = 0.01
-# MZFW of the basic weight variants WV000 (ceo) and WV050 (neo), Airbus AC 2-1-1 (primer Table 10).
+# MZFW of the basic weight variants WV000 (ceo) and WV050 (neo), Airbus AC 2-1-1.
 MZFW_CEO_T = 60.5
 MZFW_NEO_T = 62.8
 # Hand conversions of the spec (Validation): only round-off of the factors is tolerated.
@@ -50,7 +50,7 @@ def _ac():
 def k_from_ab(curve, mzfw_t: float) -> tuple[float, float]:
     """Implied OEW (t) and range parameter K (NM) from points A and B of a loaded curve.
 
-    Primer eq. 38: OEW = MZFW - PL_A (point A MZFW-limited) and
+    AAF tema 10: OEW = MZFW - PL_A (point A MZFW-limited) and
     K = (R_B - R_A) / ln((OEW + PL_A) / (OEW + PL_B)).
     """
     pl_a_t = curve.A.payload_kg / KG_PER_T
@@ -71,7 +71,7 @@ def test_airbus_ac_loads():
     point = ac.payload_range.ceo_sharklet.mtow_73500.A
     assert point.payload_kg == pytest.approx(18040.0, rel=1e-12)
     assert point.range_m == pytest.approx(1738 * 1852.0, rel=1e-12)
-    # Every curve the primer script reads exists, with points A and B.
+    # Every curve the studies read exists, with points A and B.
     for variant, mtow in [
         ("ceo_sharklet", "mtow_73500"),
         ("ceo_sharklet", "mtow_78000"),
@@ -94,7 +94,7 @@ def test_airbus_ac_is_ascii():
         ("neo", MZFW_NEO_T, OEW_NEO_T, K_NEO_NM),
     ],
 )
-def test_primer_k_values_reproduced(variant, mzfw_t, oew_t, k_nm):
+def test_apparent_k_values_reproduced(variant, mzfw_t, oew_t, k_nm):
     curve = getattr(_ac().payload_range, variant).mtow_73500
     oew, k = k_from_ab(curve, mzfw_t)
     assert oew == pytest.approx(oew_t, abs=OEW_TOL_T)
@@ -140,7 +140,7 @@ def test_aircraft_weights():
     assert neo.range_m == pytest.approx(3400 * M_PER_NM, rel=REL_SI)
     assert (ceo.seats_max_nd, ceo.seats_two_class_nd) == (180.0, (140.0, 170.0))
     assert (neo.seats_max_nd, neo.seats_two_class_nd) == (194.0, (150.0, 180.0))
-    # The basic MZFW is the one the primer K uses.
+    # The basic MZFW is the one the apparent K uses.
     assert ceo.weights_basic.mzfw_kg / KG_PER_T == MZFW_CEO_T
     assert neo.weights_basic.mzfw_kg / KG_PER_T == MZFW_NEO_T
 
@@ -157,9 +157,7 @@ def test_engine_data_and_status():
     assert cfm.dry_weight_kg == 2454.8
     assert leap.certificate_weight.weight_kg == 2990.0
     # Documented states.
-    assert (
-        leap.certificate_weight.source.status == "verified"
-    )  # EASA TCDS E.110 Iss. 14 (preflight #20)
+    assert leap.certificate_weight.source.status == "verified"  # EASA TCDS E.110 Iss. 14
     # Verified against the FAA TCDS in the review of queue A (was 26000 lbf, secondary source).
     assert leap.takeoff.source.status == "verified"
     assert leap.takeoff.source.document.startswith("FAA TCDS E00089EN")

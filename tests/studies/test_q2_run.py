@@ -1,4 +1,4 @@
-"""Study of question 2 (step spec #36)."""
+"""Study of question 2."""
 
 import dataclasses
 import importlib.util
@@ -21,7 +21,7 @@ JSON_FILES = ("optimum.json", "clearance_sweep.json", "bpr_sweep.json", "sensiti
 # the best one), second-segment gradient 6.2e-7, nacelle clearance 5.9e-7, bypass ratio 5.1e-7.
 # The best start of the committed run (6) agrees at ~3e-8. The fresh run picks start 3, and the two
 # `best` blocks agree at 1.4e-8 (multiplier) and 1.1e-8 (bypass ratio).
-# See decisions/D-AH-20261219-1406-1-q2-rel-position.md.
+#
 REL_VALUE = 1e-6
 REL_POSITION = 1e-5
 POSITION_KEYS = {"bpr", "thrust_toc_n", "outputs", "sensitivities", "clearance_at_best_m"}

@@ -1,8 +1,9 @@
 # Specifications
 
-Copied from the blueprint (`docs/blueprint/blueprint.md`, v1.3.1, chapters 1–7). The blueprint is
-the record of how the plan was decided; this file is the specification code follows. Change
-both together. Primer = `docs/primer/primer.tex`.
+What the project builds and the rules the code follows. The detail of each part is in
+`docs/knowledge/spec/`. Numbers such as `#105` are issues of the development repository, kept only
+to tell the steps apart; AAF stands for the course notes of *Aeronaves de Ala Fija*
+(UPM) and ADB for the list of equations of the Chair of Aircraft Design (TUM).
 
 ## 1. Objective
 
@@ -10,8 +11,8 @@ both together. Primer = `docs/primer/primer.tex`.
 A personal learning project of Ángel Haro Solís (MSc Aerospace, TUM), secondary to the
 coursework but held to the standard of a technical study. The repository `AngelHaro/mdo-aircraft`
 contains a Python package `mdo` with a generic MDO core and an aircraft model of the A320ceo/neo,
-the studies that answer three questions, and the documents that explain them (primer, Sphinx
-documentation, technical report).
+the studies that answer three questions, and the documents that explain them (technical report,
+guides, Sphinx documentation).
 
 ### How it works in general
 - **Before:** reference data (Airbus Aircraft Characteristics, EASA type certificates) live in
@@ -29,31 +30,30 @@ documentation, technical report).
   stage-length distribution of the A320 class (Hornung, slide 35) are found under the CS-25 climb,
   take-off, thrust-ceiling and nacelle ground-clearance constraints, with the ceiling required on
   every flight up to 1 500 NM and the neo's design range kept; the clearance multiplier says how
-  much fuel each centimetre of landing gear is worth. JFK–DEN (#36) is a sensitivity
-  (`docs/knowledge/spec/2.11-question2.md`, #35, #105).
+  much fuel each centimetre of landing gear is worth. JFK–DEN is a sensitivity
+  (`docs/knowledge/spec/2.11-question2.md`).
 - **Question 3, remodelled A320:** engine, wing and cruise point are optimised together inside
   the A320 identity of §1.5 (same fuselage, tail, gear and airports), under the requirements the neo
   meets and with its balance kept, with MDF and IDF architectures and a fuel–time Pareto front. The
   gain is measured against the neo with only its engine optimised, and is stated as **the distance
   of the neo to its constrained optimum**: −1.22 % of weighted trip fuel at the nominal model,
   −0.97 to −2.20 % within its uncertainty (margin check #118, tail arm of #141;
-  `docs/knowledge/spec/2.11-question3.md`, #39).
+  `docs/knowledge/spec/2.11-question3.md`).
 - **After:** once our own results exist, the same problem is rebuilt in OpenMDAO only to check
   them, and the results go into a LaTeX
-  report and the Sphinx documentation, for Ángel's own record: nothing is published (decision 27).
+  report and the Sphinx documentation.
 
 ### Final goal and milestones
-Final goal: **by 17 January 2027, a private repository whose one-command studies answer the
+Final goal: **by 17 January 2027, a repository whose one-command studies answer the
 three questions, with a technical report and its documentation; the A320neo payload–range
-points predicted within $\pm 5$ % without retuning the airframe.** Milestones are the gates of
-chapter 8:
+points predicted within $\pm 5$ % without retuning the airframe.** Milestones:
 
 | Gate | Date | Condition |
 |----|------------------|------------------------------------------------------------|
-| G0 | Wed 16 Dec 2026 | Repository on GitHub, CI green, Sphinx and Jaro installed, blueprint approved, issues created |
+| G0 | Wed 16 Dec 2026 | Repository, tests and documentation set up; plan approved |
 | G1 | Sun 20 Dec 2026 | MDO core solves the Sellar problem with MDF and IDF; ISA, geometry, reference data and propulsion pass their standalone tests |
 | G2 | Wed 23 Dec 2026 | Aircraft MDA converges over the whole design box; A320ceo calibrated: payload–range points within $\pm 3$ % of Airbus |
-| G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning (stage 1 reported; stage 2 with the LEAP cruise TSFC fitted on Lido, #97); gain decomposed |
+| G3 | Sun 27 Dec 2026 | Question 1: A320neo predicted without airframe retuning (stage 1 reported; stage 2 with the LEAP cruise TSFC fitted on Lido); gain decomposed |
 | G4 | Thu 31 Dec 2026 | Question 2: optimum BPR with active constraints and multipliers. **MVP** |
 | G5 | Sun 10 Jan 2027 | Question 3 (remodelled A320): MDF vs IDF, fuel–time Pareto front; OpenMDAO check |
 | G6 | Sun 17 Jan 2027 | Technical report, Sphinx documentation built in CI, 3D geometry, A321 cross-check |
@@ -64,19 +64,18 @@ OpenMDAO comparison and the report are not conditions for it.
 
 ### Out of scope (for now)
 - Generic MDO application with a public API: the core is internal until the MVP; its contracts are
-  kept clean so that it can be generalised afterwards (decision 9).
+  kept clean so that it can be generalised afterwards.
 - Component-level engine design (compressor and turbine maps, off-design matching): the engine is
-  a design-point cycle plus a thrust-lapse law (primer §3.4).
+  a design-point cycle plus a thrust-lapse law (TUM Flight Propulsion ch. 3).
 - Higher-fidelity aerodynamics (VLM, panel, CFD) and structures (FEM). The interfaces leave room for
   a VLM aerodynamic discipline later (Ángel's TFG code).
 - Tail sizing, trim drag, dynamic stability; one-engine-inoperative control (VMC); noise and
-  emissions; costs other than the time–fuel trade-off. Listed as checks in the primer §7.7, not
-  modelled. The static balance is a constraint of question 3 with the tail fixed (#39).
+  emissions; costs other than the time–fuel trade-off. Not modelled. The static balance is a constraint of question 3 with the tail fixed.
 - Other aircraft than the A320 family. The A321 is used only as a cross-check (G6).
 - Any change to the A320 identity of §1.5 (fuselage, tail, gear, airfoil family, configuration,
   airport class).
 - Reverse engineering: no model parameter is fitted to the neo, and no external code is reused to
-  build ours (decisions 13–14).
+  build ours.
 
 ### What stays A320
 The project improves the A320 through the three factors of Breguet (TSFC, L/D, weight) and nothing
@@ -96,11 +95,11 @@ else. Every quantity of the problem is in exactly one of three classes; class A 
 | Weight class | MTOW within the type-certificate range (73.5–79 t) | same certification basis |
 
 **B. Design variables: what moves, in narrow bounds around the real aircraft.** A320 values closed
-on 15 Dec 2026 (decision 18; wing data in the table below).
+on 15 Dec 2026 (wing data in the table below).
 
 | Breguet factor | Variable | A320ceo / neo | Bounds | Q. |
 |------------|------------------------|---------------|------------------|---|
-| TSFC | engine BPR (FPR follows, primer §3.4) | 5.7 / 11 | 5.7–12 (#36); 5.7–15 on the mix and in Q3 | 2, 3 |
+| TSFC | engine BPR (FPR follows) | 5.7 / 11 | 5.7–12; 5.7–15 on the mix and in Q3 | 2, 3 |
 | L/D | wing aspect ratio (on the wing without tip devices) | 9.40 | $AR\le b_{max}^2/S$, $b_{max}$ = 34.11 m | 3 |
 | L/D and weight | wing reference area | 122.4 m² | 110–135 m² ($\pm$ 10 %) | 3 |
 | L/D and weight | quarter-chord sweep | 24.97° (24° 58 min) | 22–28° | 3 |
@@ -115,7 +114,7 @@ A320 values.
 | Quantity | Value | Source |
 |----------------|--------------------------------|------------------------------------|
 | Reference area | 122.40 m² (1318 ft²) | Airbus ATA 57 training data [w1, w2]; Jenkinson [w3]. Airbus specification sheet: 122.6 m² [w4] |
-| Span | 33.91 m wing; 34.10 m with fences; 35.80 m with sharklets | [w3]; Airbus AC (primer Table 10) |
+| Span | 33.91 m wing; 34.10 m with fences; 35.80 m with sharklets | [w3]; Airbus AC |
 | Aspect ratio | 9.40 (on 33.91 m; 9.39 in [w3]) | [w1], [w3] |
 | Chords | root 6.07 m, kink 3.76 m, tip 1.50 m; MAC 4.19 m | [w1] ([w3] gives MAC 4.29 m) |
 | Taper ratio | 0.25 (tip/root; 0.24 in [w3]) | [w1], [w3] |
@@ -130,17 +129,17 @@ the real 9.40: the span constraint is active from the start, and a higher aspect
 possible with a smaller area (at 110 m², $AR\le10.6$). That is a result in itself.
 
 Sources: [w1] Airbus, *A318/A319/A320/A321 (CFM56) ATA 57 Wings*, training manual, issue 1,
-17 Jul 2013 (copy on Scribd); [w2] Lufthansa Technical Training, *A319/A320/A321 ATA 51–57
-Structures*, 57-00 Wings general (copy on pdfcoffee); [w3] Jenkinson, Simpkin and Rhodes, *Civil
+17 Jul 2013; [w2] Lufthansa Technical Training, *A319/A320/A321 ATA 51–57
+Structures*, 57-00 Wings general; [w3] Jenkinson, Simpkin and Rhodes, *Civil
 Jet Aircraft Design*, Data A, Table 1 (Elsevier companion site); [w4] Airbus, *A320 aircraft family
-specifications* (copy hosted by Aviation Broker); [w5] Scholz, *Aircraft Design*, ch. 7 Wing Design,
+specifications*; [w5] Scholz, *Aircraft Design*, ch. 7 Wing Design,
 HAW Hamburg (Jenkinson 1999 average). Question 1 moves
-nothing (analysis); question 2 moves the BPR and the engine size (TOC thrust at fixed technology, #35). The cruise bounds are narrower than the outer
-limits of primer §7.3 (0.70–0.80, FL290–FL390): those say where a jet airliner can fly, these say
-where an A320 flies (decision 15).
+nothing (analysis); question 2 moves the BPR and the engine size (TOC thrust at fixed technology). The cruise bounds are narrower than the outer
+limits of a jet airliner (0.70–0.80, FL290–FL390): those say where a jet airliner can fly, these say
+where an A320 flies.
 
-**C. Behavioural constraints: what the result must satisfy.** Certification and operation, primer
-Tables 6 and 9: second segment, approach and landing climb, take-off and landing field lengths,
+**C. Behavioural constraints: what the result must satisfy.** Certification and operation:
+second segment, approach and landing climb, take-off and landing field lengths,
 approach speed, buffet margin 1.3 g, thrust ceiling, fuel volume, nacelle ground clearance,
 $M\le M_{MO}-0.02$, block time $\le t_{ref}$ (part 2.9).
 
@@ -150,24 +149,24 @@ identity, not the physics, is what limits the improvement.
 
 ## 2. Scope
 
-Every part the software builds, one line each, detailed below. All parts are new; their physics is
-in the primer and their design task (chapter 8) details the contract before the first step.
+Every part the software builds, one line each, detailed below. The contract of each one is
+in `docs/knowledge/spec/`.
 
 | § | Part | Summary | Status |
 |---|---|---|---|
-| 2.1 | Common utilities | Units, ISA atmosphere, constants, sourced YAML loading | new (ISA prototype in `make_artifacts.py`) |
+| 2.1 | Common utilities | Units, ISA atmosphere, constants, sourced YAML loading | built |
 | 2.2 | MDO core | Variables, disciplines, MDA solvers, MDF/IDF drivers, derivatives, optimality report | new |
-| 2.3 | Reference data | A320ceo/neo, engines and mission assumptions with sources | built (#15); reserves and field curves (#24) |
+| 2.3 | Reference data | A320ceo/neo, engines and mission assumptions with sources | built; reserves and field curves |
 | 2.4 | Geometry | Wing planform, fuselage, nacelle, ground-clearance geometry | new |
-| 2.5 | Propulsion | Turbofan cycle, fan sizing, engine and nacelle weight, thrust lapse | prototype in primer §3.4 |
+| 2.5 | Propulsion | Turbofan cycle, fan sizing, engine and nacelle weight, thrust lapse | prototype in TUM Flight Propulsion ch. 3 |
 | 2.6 | Aerodynamics | Drag build-up, Oswald factor, wave drag, polar | new |
 | 2.7 | Weights | Empty-weight split, wing weight, fixed and remodelled modes | new |
 | 2.8 | Mission and performance | Breguet mission, reserves, payload–range, block time, field and climb performance | new |
 | 2.9 | Constraint set | CS-25 and geometric constraints as scaled $g_j(x)\le0$ | new |
 | 2.10 | Aircraft model and calibration | Assembly into the MDA, ceo/neo variants, calibration routine | new |
-| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction (#32), decomposition (#33), stage 2 with the LEAP knob fitted on Lido (#97); question 2 formulation (#35) and study (#36); questions 1 and 2 on the stage-length mix (#106, #105); question 3: margin check (#118), optimum (#40), MDF against IDF (#41), fuel–time front (#42); A321 cross-check (#46); the two drag-divergence laws compared (#145) |
-| 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | built (#44) |
-| 2.13 | Documents | Primer, Sphinx documentation, technical report | primer v0.9 built |
+| 2.11 | Studies | Questions 1–3 and the A321 cross-check: scripts, results, figures | question 1: neo prediction, decomposition, stage 2 with the LEAP knob fitted on Lido; question 2 formulation and study; questions 1 and 2 on the stage-length mix; question 3: margin check, optimum, MDF against IDF, fuel–time front; A321 cross-check; the two drag-divergence laws compared |
+| 2.12 | OpenMDAO check | Sellar and the aircraft MDF rebuilt in OpenMDAO, only to check our results | built |
+| 2.13 | Documents | Technical report, theory guide, code walkthrough, Sphinx documentation | built |
 
 ### Common utilities
 **Purpose.** One place for what every discipline needs and must not reinvent: units, atmosphere,
@@ -184,8 +183,7 @@ renamed to its SI suffix (`vapp_kt` becomes `vapp_mps`), so that no name lies (#
 
 **Rules.** Imports nothing from `mdo`. Pure functions, no state, no network.
 
-**Source and status.** ISA as in the TUM formulary and primer; prototype in
-`docs/primer/scripts/make_artifacts.py`, moved here by #14.
+**Source and status.** ISA as in the TUM formulary.
 
 ### MDO core
 **Purpose.** The generic engine of the project: it knows nothing about aircraft. It is the
@@ -203,7 +201,7 @@ learning objective of the project and the part that may later become a reusable 
   iteration limit and an N² report (feedback count before and after reordering). A non-converged
   MDA raises `MDANotConverged`; it never returns a partial state silently.
 - Drivers: `MDF` and `IDF` formulations on `scipy.optimize.minimize(method="SLSQP")`; finite
-  differences with a step study (the derivative must sit on a plateau, primer §8.10); multistart.
+  differences with a step study (the derivative must sit on a plateau); multistart.
 - `OptResult`: design, objective, constraint values, active set, Lagrange multipliers, KKT
   residual, number of discipline evaluations, MDA iterations and wall time.
 
@@ -211,8 +209,8 @@ learning objective of the project and the part that may later become a reusable 
 input. Every optimisation reports convergence and the KKT residual; a result without them is not
 a result.
 
-**Source and status.** New. Theory: primer §8 (Martins & Ning; UPM optimisation course;
-Starship lessons). Validated with the Sellar problem.
+**Source and status.** New. Theory: Martins and Ning, *Engineering Design Optimization*, and the UPM
+optimisation course. Validated with the Sellar problem.
 
 ### Reference data
 **Purpose.** The public facts about the two aircraft and engines, in one place, each with its
@@ -223,17 +221,16 @@ approach speeds, payload–range points, take-off and landing field curves), `a3
 MMO, ceiling, fuel), `engines.yaml` (EASA TCDS E.003 for the CFM56-5B4 and FAA TCDS E00089EN for the LEAP-1A26:
 weights, take-off thrust, fan diameters, BPR; see `docs/knowledge/spec/2.5-propulsion.md`),
 `mission.yaml` (Roskam segment fractions, the reference cruise point and the reserves policy:
-EASA basic fuel scheme with a 200 nm alternate, because the Airbus AC states none; #24),
+EASA basic fuel scheme with a 200 nm alternate, because the Airbus AC states none),
 `a320_identity.yaml` (class A of §1.5 and the bounds of class B, each with its reason). The A321
-data of the cross-check live in `config/a321/a321.yaml` (#46), not here: a new file in this folder
+data of the cross-check live in `config/a321/a321.yaml`, not here: a new file in this folder
 would change the configuration hash of every committed result. Units in the key name (`_m`, `_kg`, `_nm`); converted to SI at load. Fuel mass from
-volume with the Airbus AC density 0.785 kg/l (`a320_airbus_ac.yaml` `fuel`, #25).
+volume with the Airbus AC density 0.785 kg/l (`a320_airbus_ac.yaml` `fuel`).
 
-**Rules.** No value without `source` and `read_on`. Values marked "(a verificar)" in the primer
+**Rules.** No value without `source` and `read_on`. Values still to be verified
 carry `status: to_check`. No Airbus or course PDF is committed, only the numbers and the citation.
 
-**Source and status.** `a320_airbus_ac.yaml` built (primer Table 5, Table 10). The rest is copied
-from primer Table 10 by #15.
+**Source and status.** Built.
 
 ### Geometry
 **Purpose.** Turns design variables into the lengths, areas and positions that aerodynamics,
@@ -244,14 +241,14 @@ value of §1.5. The planform is the **reference trapezoid** defined by $S$, $AR$
 $\Lambda_{1/4}$ (design session 15 Dec 2026): the Airbus reference area belongs to a reference
 wing, the real cranked chords (6.07 / 3.76 / 1.50 m, MAC 4.19 m) are kept as data and the
 trapezoid's MAC (4.04 m at the A320 point) is reported against them; no kink is modelled.
-The **drawn wing** (`planform.py`, #142) is only for the figures: the cranked wing with the same area, span and
+The **drawn wing** (`planform.py`) is only for the figures: the cranked wing with the same area, span and
 sweep, the kink and chord ratios of the A320 and its MAC quarter chord fixed. It feeds nothing back into the
 model. Equations, hypotheses and the check against Airbus: `docs/knowledge/spec/2.4-geometry.md`; its data:
 `config/geometry/a320_drawing.yaml`.
 Outputs: wing span and total span with sharklets (+1.89 m), root and tip chords, MAC, wetted areas
 of wing, fuselage and tails (Sforza 2025 correlations; fuselage and tails fixed at the A320
 values), nacelle diameter, length and wetted area, and the nacelle low-point height
-$h_{clear}=h_{axis}-D_{nac}/2$ (primer eq. 44). The nacelle width ratio $D_{nac}/D_{fan}$ and the
+$h_{clear}=h_{axis}-D_{nac}/2$ (2.4-geometry.md). The nacelle width ratio $D_{nac}/D_{fan}$ and the
 engine-axis height at MRW are measured data of each engine, from the Airbus AC (sections 2-12 and
 2-3), not the 1.22 rule: CFM56-5B 2.1 m (1.21 $D_{fan}$), LEAP-1A 2.60 m (1.31 $D_{fan}$). With the
 airframe heights unchanged from ceo to neo, the neo raised the engine axis by 0.135 m (design
@@ -259,7 +256,7 @@ session 15 Dec 2026). How the axis may move with BPR is decided in #35.
 
 **Rules.** Pure geometry: no aerodynamic or weight correlations.
 
-**Source and status.** Built (#16; drawn wing #142). Primer §4, §7.6, Table 10; Sforza, *Wetted and projected area
+**Source and status.** Built (#16; drawn wing #142). Sforza, *Wetted and projected area
 relationships in commercial airplane design*, Aerospace 12(6) 462, 2025.
 
 ### Propulsion
@@ -267,13 +264,13 @@ relationships in commercial airplane design*, Aerospace 12(6) 462, 2025.
 $T_{t4}$, component efficiencies) and the outputs that couple with the airframe.
 
 **Contract.** Design point: `cycle(M0, h, BPR, OPR, Tt4, tech) -> TSFC, F_N/m, eta_0, eta_p, FPR*`
-with FPR chosen for minimum TSFC (primer §3.4). Sizing: fan diameter at top of climb (FL350,
+with FPR chosen for minimum TSFC (TUM Flight Propulsion ch. 3). Sizing: fan diameter at top of climb (FL350,
 M 0.80, ISA, maximum climb thrust) through the mass flow and the fan-face continuity relation, one
 diameter factor calibrated on the CFM56-5B4 (68.3 in); the LEAP-1A26 diameter is a prediction.
 Weight: Drela's historical law on corrected core flow, OPR and BPR (TASOPT 2016, eq. 1, Table 2)
 plus 10 % accessories, times one technology factor per engine from its certificate weight (no
 homogenisation of the LEAP fluids, about 1 %). Decided by #19: `docs/knowledge/spec/2.5-propulsion.md`.
-Off-design (#20): every maximum rating keeps the corrected fan flow of
+Off-design: every maximum rating keeps the corrected fan flow of
 the sizing point (TUM Flight Propulsion lecture 6, Mach-number similitude) with the specific thrust
 of the cycle at each condition; take-off `T_t4` = climb `T_t4` + `Delta T_t4`, calibrated on the
 CFM56-5B4 TOC/take-off thrust pair. Nacelle and pylon weights from Drela (TASOPT 2016, eqs. 21–32).
@@ -285,8 +282,7 @@ available thrust at take-off, at $V_2$ and in climb at the cruise point.
 **Rules.** No component maps. Technology parameters are inputs from `engines.yaml`, never fitted to
 the neo payload–range data (that would make question 1 circular).
 
-**Source and status.** Prototype in `make_artifacts.py` reproducing primer Table 3
-(TSFC 15.2 → 13.0 g/(kN s)). TUM Flight Propulsion ch. 3, 4, 6.
+**Source and status.** Built (TSFC 15.2 → 13.0 g/(kN s)). TUM Flight Propulsion ch. 3, 4, 6.
 
 ### Aerodynamics
 **Purpose.** The cruise polar and the low-speed figures that the mission and the constraints need.
@@ -303,11 +299,11 @@ Mach). Methods and decisions:
 `docs/knowledge/spec/2.6-aerodynamics.md`.
 
 **Rules.** Nacelle drag enters only through the nacelle wetted area and its form factor (the lip
-thickness rule of primer §4.1); no hidden nacelle penalty elsewhere.
+thickness rule); no hidden nacelle penalty elsewhere.
 
 **Source and status.** Built in #22 (`src/mdo/aircraft/aero/`): A320 cruise $C_{D0}$ 0.01713
 inside AAF's 0.014–0.020, $e$ 0.833, approach speed within 0.2 % of the Airbus AC (ceo).
-Primer §4; order-of-magnitude checks in primer Table 4. Buffet onset built in #73: the A320
+Buffet onset built in #73: the A320
 target returns the FCOM chart (C_LB 0.832 at M 0.78).
 
 ### Weights
@@ -325,17 +321,17 @@ and propulsion weight, solved by bisection, so the A320 structural payload is ke
 **Rules.** Only wing and propulsion group vary with the design; everything else is the calibrated
 constant.
 
-**Source and status.** New. Primer §5.
+**Source and status.** Built.
 
 ### Mission and performance
 **Purpose.** Turns the coupled aircraft into the quantities the questions ask for: fuel, range,
 time, field and climb performance.
 
-**Contract.** Mission: Roskam fractions for taxi, take-off, climb, descent and landing (primer
-§5.1), Breguet cruise at constant $C_L$ or by altitude steps, reserves per `mission.yaml`; outputs
+**Contract.** Mission: Roskam fractions for taxi, take-off, climb, descent and landing,
+Breguet cruise at constant $C_L$ or by altitude steps, reserves per `mission.yaml`; outputs
 mission fuel, block time, range for a given payload and take-off weight. Payload–range points A,
-B, C (primer eq. 36–37) and the parameter $K$ (eq. 38). Performance: second-segment and approach
-climb gradients, take-off and landing field lengths with $K_{to}$, $K_l$ (primer eq. 41),
+B, C (AAF tema 10–37) and the parameter $K$. Performance: second-segment and approach
+climb gradients, take-off and landing field lengths with $K_{to}$, $K_l$,
 approach speed, thrust and buffet ceilings.
 
 Mission as built in #25 (`src/mdo/aircraft/mission.py`, details in
@@ -365,10 +361,10 @@ landing-weight ratios. The aerodynamic discipline adds `cl_max_approach` and `cd
 wing fuel capacity (Torenbeek eq. 7.35 on the wing tanks, fixed centre tank) is in
 `geometry.py`. Field quantities at ISA sea level; thrusts per engine.
 
-**Source and status.** Mission built in #25; performance built in #26. Primer §5, §6, §7.1, §7.3.
+**Source and status.** Mission built in #25; performance built in #26.
 
 ### Constraint set
-**Purpose.** All constraints of primer Table 6 and Table 9 in one place, each as a scaled
+**Purpose.** All constraints in one place, each as a scaled
 $g_j(x)\le0$ with its source, so that every study switches them on by name.
 
 **Contract.** `constraints(names, limits=None) -> list[Constraint]` (`src/mdo/aircraft/constraints.py`,
@@ -381,13 +377,13 @@ discipline of #29. $M\le M_{MO}-0.02$ is the class-B upper bound of `mach_cruise
 constraint, since core constraints apply only to outputs. Includes: second segment $\ge$ 2.4 %, approach climb $\ge$ 2.1 %, landing climb
 $\ge$ 3.2 %, take-off and landing field lengths, approach speed $\le$ 141 kt (ICAO category C),
 thrust ceiling, buffet margin 1.3 g, fuel volume, landing weight $\le$ MLW, span $\le$ 36 m,
-nacelle clearance $\ge$ $h_{min}$, MTOW within 73.5–79 t, block time $\le$ $t_{ref}$. No KS aggregation (#26): with the constant-$C_L$ cruise of #25 the top of climb is the
-critical point and no maximum along the mission remains to aggregate; KS (primer §8.10) comes
+nacelle clearance $\ge$ $h_{min}$, MTOW within 73.5–79 t, block time $\le$ $t_{ref}$. No KS aggregation: with the constant-$C_L$ cruise of #25 the top of climb is the
+critical point and no maximum along the mission remains to aggregate; KS (Martins and Ning, ch. 5) comes
 back with a step-altitude cruise.
 
 **Rules.** A constraint never clips or saturates silently; infeasibility is reported.
 
-**Source and status.** Built in #26 (`docs/knowledge/spec/2.9-performance-constraints.md`). Primer §7.
+**Source and status.** Built in #26 (`docs/knowledge/spec/2.9-performance-constraints.md`).
 
 ### Aircraft model and calibration
 **Purpose.** The coupled A320 model and the procedure that fixes its unknown parameters on the ceo
@@ -397,7 +393,7 @@ only.
 design_variables, design_payload_kg, design_range_m, constraint_names, constraint_limits,
 weights) -> Problem` (`src/mdo/aircraft/model.py`, #29; details in
 `docs/knowledge/spec/2.10-model.md`; `weights` replaces the certificate weights, fixed mode):
-`variant` `ceo` or `neo` (the A321 runs through `mdo.aircraft.a321`, #46); `mode` `fixed` (certificate weights, questions
+`variant` `ceo` or `neo` (the A321 runs through `mdo.aircraft.a321`); `mode` `fixed` (certificate weights, questions
 1–2), `anchored` (wing weight, MZFW and MLW follow the wing from the neo's certificate, MTOW fixed;
 question 3) or `remodelled` (the same from the ceo, MTOW from the design mission; needs
 `point="design"`; no published study uses it); `point` A, B, C or `design`. Disciplines in order: propulsion,
@@ -408,7 +404,7 @@ $C_{L,max}$ terms, the engine weights and thrusts, `oew_kg`, `mzfw_kg`, `mlw_kg`
 `fuel_capacity_kg` and the mission fuels and weights; the TOC thrust per engine is a parameter
 (published for the CFM56, the #20 prediction for the LEAP) or, with `thrust_toc_bounds_n`, a design
 variable (questions 2 and 3). `calibrate() -> CalibrationResult`
-(#30, `src/mdo/aircraft/calibration.py`; contract `docs/knowledge/spec/2.10-calibration.md`, #28)
+(#30, `src/mdo/aircraft/calibration.py`; contract `docs/knowledge/spec/2.10-calibration.md`)
 fixes one knob per datum, in order: $M^*$ (Ciornei's A320 $M_{DD}$), $k_{C_{D0}}$ (thrust-limited
 edges of the FCOM cruise table), installed-TSFC factor $k_{TSFC}$ (its fuel flows),
 `k_short_segments` (ceo 78 t payload–range chart), $K_{TO}$, `v2_factor`, $K_L$ (AC field curves);
@@ -422,7 +418,7 @@ only data that Airbus or EASA publish for the neo (weights, engine) change.
 **Source and status.** Built: assembly in #29, calibration in #30 ($M^*$ 1.2450, $k_{C_{D0}}$
 1.1032, $k_{TSFC}$ 1.1449, `k_short_segments` 0.1387, $K_{TO}$ 0.2060 m³/N, `v2_factor` 1.2130,
 $K_L$ 0.7567 m³/N, $w_{rest}$ 29 685 kg; ceo chart points within 1.9 %), read with
-`mdo.aircraft.calibration.load_knobs()`. Primer §6 (first calibration: $K_{ceo}$ = 12 391 NM,
+`mdo.aircraft.calibration.load_knobs()` (first hand calculation: $K_{ceo}$ = 12 391 NM,
 $K_{neo}$ = 15 017 NM, +21 %).
 
 ### Studies
@@ -434,60 +430,59 @@ git commit and configuration hash, and figures). Small results are committed; la
 `q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}] [--stage {1,2,both}]`
 calls `mdo.aircraft.question1.predict_neo` and `decompose_gain` and writes `prediction.json`,
 `payload_range.png`, `decomposition.json` and `decomposition.png` (stage 1, #32/#33) and the same
-files with `_stage2` (stage 2, knobs of `config/calibration/neo.yaml`, #97); contract and results
+files with `_stage2` (stage 2, knobs of `config/calibration/neo.yaml`); contract and results
 in `docs/knowledge/spec/2.11-question1.md`. `q1_mission_mix/run.py [--out DIR]` calls
 `mdo.aircraft.question1.weighted_gain` on `load_mission_mix()` and writes
-`decomposition_mix.json` and `decomposition_mix.png` (#106). `python -m mdo.aircraft.question1 --fit-leap-tsfc`
+`decomposition_mix.json` and `decomposition_mix.png`. `python -m mdo.aircraft.question1 --fit-leap-tsfc`
 writes `neo.yaml`. Question 2 (`q2_bpr/`): formulation, constraints and gate G4 in
-`docs/knowledge/spec/2.11-question2.md` (#35);
+`docs/knowledge/spec/2.11-question2.md`;
 `q2_bpr/run.py [--out DIR] [--only {optimum,bpr,sensitivities,all}]` calls
 `mdo.aircraft.question2` and writes `optimum.json` (with the G4 verdict),
 `clearance_sweep.json`, `clearance_value.png`, `bpr_sweep.json`, `bpr_trade.png` and
-`sensitivities.json` (#36).
+`sensitivities.json`.
 `q2_mission_mix/run.py [--out DIR] [--only {optimum,bpr,sensitivities,all}] [--n-starts N]` calls
 `mdo.aircraft.question2_mix` on the mix of `stage_length_distribution.yaml` and writes
 `optimum.json` (with the G4 verdict), `clearance_sweep.json`, `bpr_sweep.json`,
-`sensitivities.json` and `bpr_trade.png` (#105).
+`sensitivities.json` and `bpr_trade.png`.
 
 Question 3 (`q3_remodelled/`): formulation, constraints, reference and margin check in
-`docs/knowledge/spec/2.11-question3.md` (#39). `q3_margin/run.py [--out DIR] [--cases NAME ...]` calls
-`mdo.aircraft.question3_margin` and writes `margin.json` and `margin.png` (#118).
+`docs/knowledge/spec/2.11-question3.md`. `q3_margin/run.py [--out DIR] [--cases NAME ...]` calls
+`mdo.aircraft.question3_margin` and writes `margin.json` and `margin.png`.
 `q3_remodelled/run.py [--out DIR] [--only {exploration,optimum,split,all}] [--n-starts N]` calls
 `mdo.aircraft.question3_study` and writes `exploration.csv`, `exploration.json`, `ranking.png`,
-`optimum.json`, `gain_split.json` and `gain_split.png` (#40).
+`optimum.json`, `gain_split.json` and `gain_split.png`.
 `q3_mdf_idf/run.py [--out DIR] [--only {aircraft,pair,all}] [--n-starts N]` calls
-`mdo.aircraft.question3_architectures` and writes `comparison.json` and `coupling.png` (#41).
+`mdo.aircraft.question3_architectures` and writes `comparison.json` and `coupling.png`.
 `q3_pareto/run.py [--out DIR] [--only {front,reference,nsga2,all}]` calls
 `mdo.aircraft.question3_pareto` and writes `front.json`, `nsga2.json`, `front.png` and
-`cost_index.png` (#42).
+`cost_index.png`.
 
 A321 cross-check (`x_a321/`): `x_a321/run.py [--out DIR]` calls `mdo.aircraft.a321.cross_check` with the
 A320 knobs, at the A320 wing area and at 128 m², and writes `cross_check.json` and
-`payload_range.png` (#46); method, results and limits in `docs/knowledge/spec/2.11-a321.md`.
+`payload_range.png`; method, results and limits in `docs/knowledge/spec/2.11-a321.md`.
 
 Drag-divergence laws (`x_drag_law/`): `x_drag_law/run.py [--out DIR] [--only {fit,questions,all}]` calls
 `mdo.aircraft.drag_law`: it fits the laws of Torenbeek and Korn to the 29 aircraft of
 `config/drag_law/ciornei_2005.yaml`, solves questions 1 and 2 with each law and the frozen knobs, and writes
-`drag_law.json` (#145). It also fits `torenbeek_1988`, the form that Ciornei evaluates (fit and trend only).
+`drag_law.json`. It also fits `torenbeek_1988`, the form that Ciornei evaluates (fit and trend only).
 `--only fit` and `--only questions` need an `--out` other than the results folder. Results in `docs/knowledge/spec/2.11-question3.md`, *Drag-divergence law*.
 
 Drawings (`x_geometry/`): `x_geometry/run.py [--out DIR]` draws the A320ceo, the A320neo and the `best` of
 `results/q3_remodelled/optimum.json` with `mdo.aircraft.planform` and writes `geometry.json`, `planform.png`,
-`sections.png` and `nacelles.png` (#142); contract in `docs/knowledge/spec/2.4-geometry.md`.
+`sections.png` and `nacelles.png`; contract in `docs/knowledge/spec/2.4-geometry.md`.
 
 3D model (`x_openvsp/`): `x_openvsp/run.py [--openvsp DIR] [--out DIR]` builds the three aircraft of
 `results/x_geometry/geometry.json` in OpenVSP with `mdo.aircraft.model3d` and `mdo.aircraft.openvsp_export`, draws them
 with `mdo.aircraft.render3d`, and writes `models.json`, `aircraft.png`, `wing_change.png` and, out of git, the `.vsp3` and
-STEP files in `raw/` (#143). Without OpenVSP it ends with exit code 2. Contract in
+STEP files in `raw/`. Without OpenVSP it ends with exit code 2. Contract in
 `docs/knowledge/spec/2.4-geometry.md`.
 
 **Rules.** Studies use only the public API of `mdo`; no physics in a study script.
 
-**Source and status.** Question 1 (#32, #33, #97, #106) and question 2 (#36, #105): built; question 3: margin check (#118),
-exploration and optimum (#40), MDF against IDF (`q3_mdf_idf`, #41) and the fuel–time front
-(`q3_pareto`, #42) built; A321 cross-check (`x_a321`, #46), drag-divergence laws (`x_drag_law`, #145), drawings (`x_geometry`, #142)
-and 3D model (`x_openvsp`, #143) built. Formulation in
-primer Table 11.
+**Source and status.** Question 1 and question 2: built; question 3: margin check,
+exploration and optimum, MDF against IDF (`q3_mdf_idf`) and the fuel–time front
+(`q3_pareto`) built; A321 cross-check (`x_a321`), drag-divergence laws (`x_drag_law`), drawings (`x_geometry`)
+and 3D model (`x_openvsp`) built.
 
 ### OpenMDAO check
 **Purpose.** A final check, not a source: once our core has produced its results, the same
@@ -506,18 +501,18 @@ multipliers, evaluations, time). `x_openmdao/run.py [--out DIR]
 after S5 and never changes code outside `mdo.omdao`. Files outside the package: `conftest.py` (skips it
 when the extra is missing), the mock in `docs/sphinx/conf.py` and the study `studies/x_openmdao/`.
 
-**Source and status.** Built (#44), gate G5 met. OpenMDAO 3.45.2 (PyPI, checked 14 Dec 2026).
+**Source and status.** Built, gate G5 met. OpenMDAO 3.45.2 (PyPI, checked 14 Dec 2026).
 
 ### Documents
 **Purpose.** The written evidence: what was learned, what was found, and how to run it.
 
-**Contract.** `docs/primer/` (knowledge, Spanish, LaTeX; already v0.9), `docs/sphinx/` (API and
-theory pages, English, built in CI and read locally), `docs/report/` (technical
-report, LaTeX, English), `docs/blueprint/` (this document).
+**Contract.** `docs/report/` (technical report, LaTeX, English), `docs/theory/` and
+`docs/walkthrough/` (guides to the theory and to the code, LaTeX, Spanish), `docs/sphinx/` (API and
+specification pages, English).
 
 **Rules.** Every figure in the report is produced by a study script; no hand-edited numbers.
 
-**Source and status.** Primer built; the rest new.
+**Source and status.** Built.
 
 ## 3. Architecture
 
@@ -525,8 +520,8 @@ report, LaTeX, English), `docs/blueprint/` (this document).
 Everything runs on Ángel's Windows laptop (Python 3.13, `.venv`, VS Code) and on GitHub Actions
 (Ubuntu) for CI. Single process, no concurrency. Studies are batch scripts; the heaviest (DoE and
 NSGA-II of question 3) are a few thousand MDA evaluations of an algebraic model, minutes on a
-laptop. Development steps are built by Jaro (Claude Code) from GitHub issues and reviewed by
-Ángel in pull requests.
+laptop. Most of the code was written by AI agents (Claude Code) from specifications approved by Ángel, who
+reviewed it in pull requests.
 
 ### Components
 
@@ -613,7 +608,7 @@ design x --> MissionSet, one aircraft per mission --> weighted trip fuel --> f(x
   active set and multipliers.
 - Design variables, objective and constraints are always scaled to order one.
 - Finite-difference steps are chosen on the plateau of a step study, recorded in the result.
-- No `max()` inside an optimisation. Maxima along a mission are not aggregated (no KS, #26): the
+- No `max()` inside an optimisation. Maxima along a mission are not aggregated (no KS): the
   constant-$C_L$ cruise of #25 makes the top of climb the critical point; a smooth aggregate (KS)
   comes back with a step-altitude cruise.
 
@@ -632,16 +627,16 @@ design x --> MissionSet, one aircraft per mission --> weighted trip fuel --> f(x
 
 | Area | Choice | Licence / note |
 |---|---|---|
-| Language | Python 3.13 exactly, `.venv` from `py -3.13` (Windows) | decision 4 |
+| Language | Python 3.13 exactly, `.venv` from `py -3.13` (Windows) | – |
 | Numerics | numpy 2.x, scipy $\ge$ 1.15 (SLSQP, Broyden, `qmc` Latin hypercube) | BSD |
-| Configuration | PyYAML; frozen dataclasses (no pydantic) | MIT; decision 17 |
+| Configuration | PyYAML; frozen dataclasses (no pydantic) | MIT |
 | Figures | matplotlib | PSF-based |
 | Multi-objective | pymoo (NSGA-II), question 3 only, optional extra `[moo]` | Apache-2.0 |
 | Reference framework | OpenMDAO 3.45.x, optional extra `[omdao]` | Apache-2.0; in CI, only in the job of the studies |
 | 3D geometry | OpenVSP 3.57.1, only for `x_openvsp`; a program found by `OPENVSP_DIR` | NASA Open Source Agreement; not a Python dependency, not in CI |
 | Tests and lint | pytest, ruff 0.17.6 (pinned) | MIT |
 | Documentation | Sphinx (theme and extensions from `/daily:sphinx-docs`), LaTeX with latexmk | – |
-| Agents | Jaro (Claude Code) for steps; GitHub Actions CI | – |
+| Agents | Claude Code; GitHub Actions CI | – |
 
 A new dependency inside this stack is approved by Ángel in the pull request; one outside it needs a
 decision issue first.
@@ -654,14 +649,13 @@ mdo-aircraft/
 |-- .github/            issue forms, PR template, CI, dependabot
 |-- config/
 |   |-- reference/      sourced data (2.3)
-|   |-- geometry/       data of the drawings (2.4, #142)
-|   |-- model3d/        shapes of the 3D model (2.4, #143)
-|   `-- calibration/    ceo calibration result (new, #30)
+|   |-- geometry/       data of the drawings (2.4)
+|   |-- model3d/        shapes of the 3D model (2.4)
+|   `-- calibration/    ceo calibration result (new)
 |-- docs/
-|   |-- blueprint/      this document
-|   |-- primer/         knowledge primer (Spanish, LaTeX)
-|   |-- sphinx/         documentation (new, #5)
-|   `-- report/         technical report (new, #49)
+|   |-- knowledge/spec/ specification of each part
+|   |-- sphinx/         documentation (new)
+|   `-- report/         technical report (new)
 |-- results/            study outputs (new; large sweeps git-ignored)
 |-- src/mdo/
 |   |-- common/         2.1
@@ -670,29 +664,8 @@ mdo-aircraft/
 |   `-- omdao/          2.12
 |-- studies/            2.11: q1_validation, q2_bpr, q3_remodelled, x_a321, x_drag_law, x_geometry, x_openvsp; 2.12: x_openmdao
 |-- tests/              mirrors src/mdo
-`-- AGENTS.md, SPECIFICATIONS.md, STRATEGY.md, COMMANDS.md (from Jaro, #5)
+`-- AGENTS.md, SPECIFICATIONS.md, COMMANDS.md
 ```
-
-### Ownership
-Solo project: Ángel owns everything. The table maps folders to parts for Jaro and for review.
-
-| Folder | Part | Notes |
-|---|---|---|
-| `src/mdo/core/` | 2.2 | `risk:core`: any change runs the Sellar tests |
-| `src/mdo/aircraft/propulsion/` | 2.5 | |
-| `src/mdo/aircraft/model.py`, `calibration.py` | 2.10 | `risk:calibration`: re-run Q1 |
-| `config/reference/` | 2.3 | `risk:data`: source required |
-| `studies/` | 2.11 | |
-
-### Project labels
-| Label | Kind | Meaning | Adds |
-|---|---|---|---|
-| `area:core` | area | MDO core | Sellar MDF and IDF tests must pass |
-| `area:aircraft` | area | Disciplines and model | standalone discipline tests |
-| `area:study` | area | Study scripts | the study runs end to end |
-| `area:docs` | area | Primer, Sphinx, report | docs build |
-| `risk:calibration` | risk | Changes the calibrated model | re-run calibration and Q1; compare with the last result |
-| `risk:data` | risk | Changes reference data | source and date in the diff |
 
 ### Large data
 None. Results of large sweeps (DoE, NSGA-II populations) are git-ignored under `results/*/raw/`;
@@ -700,24 +673,22 @@ summaries (CSV/JSON under 1 MB) and figures are committed.
 
 ### Platform
 Windows 11 laptop, VS Code with its integrated terminal (PowerShell; WSL only if a tool needs it),
-Python 3.13 in `.venv`; GitHub private repository on the free plan (Actions with a
-monthly limit of minutes). The repository stays private and GitHub Pages is not used (decision 27).
+Python 3.13 in `.venv`; GitHub Actions for CI.
 
 ### Project parameters
 | Parameter | Value | Note |
 |---|---|---|
 | MDA tolerance | 1e-8 relative on coupling variables | confirmed in #29 (282-point grid, ≤ 18 Gauss–Seidel iterations); tightened if derivatives are noisy |
-| FD step | from the step study, default 1e-6 of the variable range | primer §8.10 |
-| Calibration tolerance | $\pm 3$ % on ceo payload–range points: 78 t A, B, C (fit) and 73.5 t A, B (hold-out), at the chart weights | gate G2, decision 16, #28 |
-| Validation tolerance | $\pm 5$ % on neo points (chart weights), $K_{neo}/K_{ceo}$ within 3 points of the Airbus ratio (+20.2 % by eq. 38 at the chart weights; 21 % with the primer's OEW) | gate G3, decision 16, #28 |
-| Multistart | 10 starts (Latin hypercube) **(?)** | as in the Starship study |
+| FD step | from the step study, default 1e-6 of the variable range | Martins and Ning, ch. 5 |
+| Calibration tolerance | $\pm 3$ % on ceo payload–range points: 78 t A, B, C (fit) and 73.5 t A, B (hold-out), at the chart weights | gate G2, #28 |
+| Validation tolerance | $\pm 5$ % on neo points (chart weights), $K_{neo}/K_{ceo}$ within 3 points of the Airbus ratio (+20.2 % at the chart weights; 21 % with the OEW implied by the charts) | gate G3, #28 |
+| Multistart | 10 starts (Latin hypercube) | |
 
 ### Conventions
-- Code, comments, docstrings, Sphinx and report in English; primer and conversation in Spanish.
+- Code, comments, docstrings, Sphinx and report in English; the two guides in Spanish.
 - numpy docstrings, type hints, ruff format and lint, pytest with doctests.
 - Definition of done: CI green; standalone test for any new physics; numbers in tests cite their
   source; the study touched still runs.
-- Branches `step/<issue>-<slug>`, one pull request per step, squash merge.
 
 ## 7. Validation
 
@@ -726,9 +697,9 @@ monthly limit of minutes). The repository stays private and GitHub Pages is not 
 | Every change | ruff format, ruff check, pytest (with doctests), strict Sphinx build: CI green | `ci.yml` |
 | Core change | Sellar MDF and IDF optimum $f^*=3.18339$ at $z=(1.9776, 0)$, $x=0$; finite differences vs analytic partials | `tests/core/test_sellar.py` |
 | Each discipline | standalone test against a hand calculation or published value | `tests/aircraft/` |
-| Propulsion | cycle reproduces primer Table 3 within 0.1 g/(kN s) | #18 |
+| Propulsion | cycle reproduces the values of the prototype within 0.1 g/(kN s) | #18 |
 | Gate G2 | ceo payload–range at the chart weights within $\pm 3$ %: 78 t A, B, C (fit) and 73.5 t A, B (hold-out); MDA converges on the 282-point grid of the design box with the calibrated knobs | #29, #30 |
-| Gate G3 | Stage 1 (pure prediction, no knob fitted on the neo): reported against the limits below, not met (diagnosed, `D-AH-20261218-1400-1`). Stage 2 (one LEAP cruise-TSFC knob fitted on the Lido neo / ceo ratios only, charts out of the fit): neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33, #97 |
+| Gate G3 | Stage 1 (pure prediction, no knob fitted on the neo): reported against the limits below, not met (diagnosed in `docs/knowledge/spec/2.11-question1.md`). Stage 2 (one LEAP cruise-TSFC knob fitted on the Lido neo / ceo ratios only, charts out of the fit): neo payload–range (73.5 t and 79 t, chart weights) within $\pm 5$ % without airframe retuning; $K$ ratio within 3 points of Airbus; decomposition sums to the total | #32, #33, #97 |
 | Gate G4 | Q2 base optimum ($h_{min}$ 0.457 m, JFK–DEN): 10 starts converged (KKT residual $\le$ 1e-6, feasible), multipliers agree with SLSQP's, objectives within 0.5 % and BPR within 0.01; clearance multiplier equal to the central difference of the $h_{min}$ sweep within 1 %; FPR at the optimum in [1.45, 1.65] (Guynn et al. 2013) | #36 |
 | Gate G5 | MDF and IDF reach the same optimum within 0.5 %; OpenMDAO within 0.1 % on Sellar and 0.5 % on the aircraft | #41, #44 |
 | Gate G6 | A321ceo/neo payload–range with the A320 calibration, error reported (no target) | #46 |

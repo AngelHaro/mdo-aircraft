@@ -1,9 +1,9 @@
-# A320ceo reference aircraft: A320-214 with CFM56-5B4 (primer Table 10).
+# A320ceo reference aircraft: A320-214 with CFM56-5B4.
 # Units in the key suffix: _kg kilograms, _l litres, _nd dimensionless, _kt knots, _ft feet,
 # _nm nautical miles. Common A320 geometry is in a320_identity.yaml and a320_airbus_ac.yaml.
 
 source:
-  document: EASA TCDS A.064; Airbus A320ceo web page (primer Table 10)
+  document: EASA TCDS A.064; Airbus A320ceo web page
   read_on: 2026-12-14
 
 designation: A320-214

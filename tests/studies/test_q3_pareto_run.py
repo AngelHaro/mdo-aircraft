@@ -1,7 +1,7 @@
-"""Study of the fuel-time front of question 3 (step spec #42).
+"""Study of the fuel-time front of question 3.
 
-The committed ``results/q3_pareto/`` against its own gate, the optimum of #40, its keys, and three
-points of the front and three polished individuals solved again.
+The committed ``results/q3_pareto/`` against its own gate, the optimum of question 3, its keys, and
+three points of the front and three polished individuals solved again.
 """
 
 import importlib.util
@@ -20,7 +20,7 @@ from mdo.aircraft.question3 import Q3Point, default_settings, question3_problem
 REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
 RESULTS_DIR = REPO_DIR / "results"
-REL_FUEL = 1e-5  # step spec #42, Measurement: across platforms
+REL_FUEL = 1e-5  # design value: across platforms
 REL_COST_INDEX = 1e-3
 FRESH_FACTORS = (0.970, 1.000, 1.030)  # both ends (Mach at a bound at the first) and the neo's time
 FRESH_POLISHED = (0, 4, 9)
@@ -105,7 +105,7 @@ def test_committed_reproducible(problem, mix, factor):
 def test_polished_reproducible(problem, index):
     """A committed individual polished again gives the committed polished point.
 
-    NSGA-II is not run: its population is not reproduced across platforms (step spec #42).
+    NSGA-II is not run: its population is not reproduced across platforms.
     """
     tree = _tree("q3_pareto/nsga2.json")
     entry = tree["polished"][index]
@@ -119,7 +119,7 @@ def test_polished_reproducible(problem, index):
 
 
 def test_gate():
-    """The gate of *Run* on the committed files, and the optimum of #40 at the neo's time."""
+    """The gate of *Run* on the committed files, and the optimum of question 3 at the neo's time."""
     tree, nsga2 = _tree("q3_pareto/front.json"), _tree("q3_pareto/nsga2.json")
     front, reference = _front(tree["front"]), _front(tree["reference"])
     polished = [(Q3Point(**p["polished"]), Q3Point(**p["from_neo"])) for p in nsga2["polished"]]

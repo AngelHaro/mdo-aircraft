@@ -1,7 +1,7 @@
-"""Question 2 on the stage-length mix against step spec #105 *Validation*.
+"""Question 2 on the stage-length mix against the reference values of its design.
 
-The oracle is the committed optimum of #36 (``results/q2_bpr/optimum.json``): a mix of the single
-mission JFK-DEN is the same problem, built and solved along another path.
+The oracle is the committed optimum of JFK-DEN (``results/q2_bpr/optimum.json``): a mix of the
+single mission JFK-DEN is the same problem, built and solved along another path.
 """
 
 import json
@@ -35,7 +35,7 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
 REFERENCE_DIR = CONFIG_DIR / "reference"
 LEAP_TOC_N = toc_thrust_n("leap_1a26", REFERENCE_DIR)
-FD_STEP = 1e-5  # the step the study of #36 chose
+FD_STEP = 1e-5  # the step the step study chose
 
 
 @pytest.fixture(scope="module")
@@ -63,7 +63,7 @@ def single(mix):
 
 
 def test_single_mission_reproduces_q2(knobs, single):
-    """Independent oracle: the committed optimum of #36, 7 380.35192 kg at BPR 10.790117."""
+    """Independent oracle: the committed optimum of JFK-DEN, 7 380.35192 kg at BPR 10.790117."""
     path = REPO_DIR / "results" / "q2_bpr" / "optimum.json"
     best = json.loads(path.read_text(encoding="utf-8"))["best"]
     assert best["bpr"] == pytest.approx(10.790117081998423, abs=1e-6)

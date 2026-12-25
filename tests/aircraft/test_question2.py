@@ -1,4 +1,4 @@
-"""Question 2 against step spec #36 *Validation*.
+"""Question 2 against the reference values of its design.
 
 Reference numbers are those of the design-session prototype (18 Dec 2026, throw-away scripts on
 ``main`` at f33953d, ``docs/knowledge/spec/2.11-question2.md``), each with the tolerance the spec
@@ -103,7 +103,7 @@ def test_base_point_prototype(knobs):
     # Prototype multiplier 0.0831 x 1.5e4 kg / 1.0: kg of trip fuel per unit of ceiling ratio.
     assert point.sensitivities == {CEILING: pytest.approx(1247.0, rel=0.01)}
     assert set(point.outputs) == set(REPORTED_OUTPUTS)
-    # Primer eq. 44 by hand: axis 0.465 + 2.60 / 2 m (Airbus AC), nacelle 2.60 m on a 78-in fan.
+    # 2.4-geometry.md by hand: axis 0.465 + 2.60 / 2 m (Airbus AC), nacelle 2.60 m on a 78-in fan.
     nacelle_m = 2.60 / (78.0 * 0.0254) * point.outputs["fan_diameter_m"]
     clearance_m = 0.465 + 2.60 / 2.0 - nacelle_m / 2.0
     assert point.outputs["nacelle_clearance_m"] == pytest.approx(clearance_m, abs=5e-4)
@@ -369,7 +369,8 @@ def test_bpr_sweeps(knobs, base, monkeypatch):
     assert at_11.trip_fuel_kg == pytest.approx(neo.trip_fuel_kg, rel=1e-6)
     low, high = fixed_thrust_sweep(knobs, bprs=(8.0, 12.0), reference_dir=REFERENCE_DIR)
     assert low.thrust_toc_n == high.thrust_toc_n == LEAP_TOC_N
-    # Cycle physics (primer §3): more bypass, larger fan and lower TSFC at the same thrust.
+    # Cycle physics (TUM Flight Propulsion): more bypass, larger fan and lower TSFC at the same
+    # thrust.
     assert high.outputs["fan_diameter_m"] > low.outputs["fan_diameter_m"]
     assert high.outputs["tsfc_cruise_kg_ns"] < low.outputs["tsfc_cruise_kg_ns"]
 

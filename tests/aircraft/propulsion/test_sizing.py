@@ -1,4 +1,4 @@
-"""Fan sizing by continuity (2.5-propulsion decisions 3 and 6; step spec #20 *Validation*).
+"""Fan sizing by continuity (2.5-propulsion decisions 3 and 6).
 
 The oracle of the hand calculation is the compressible mass-flow function
 ``m = A pt sqrt(gamma/(R Tt)) M (1 + (gamma-1)/2 M**2)**(-(gamma+1)/(2(gamma-1)))``

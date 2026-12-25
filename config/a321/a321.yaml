@@ -1,4 +1,4 @@
-# A321ceo / A321neo data of the cross-check (#46). Kept out of config/reference/ on purpose: a file
+# A321ceo / A321neo data of the cross-check. Kept out of config/reference/ on purpose: a file
 # there would change the configuration hash of every committed result. Only `fuselage` changes the
 # model; everything else is the operating condition or the published value it is compared with.
 # Units in the key suffix (loader of mdo.common.data): _m, _m2, _l, _t, _nm, _lb, _kg_m3, _nd.

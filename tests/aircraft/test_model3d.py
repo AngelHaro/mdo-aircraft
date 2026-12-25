@@ -1,4 +1,4 @@
-"""Parts of the 3D model (step spec #143): pure Python, no OpenVSP."""
+"""Parts of the 3D model: pure Python, no OpenVSP."""
 
 import copy
 import json
@@ -26,7 +26,7 @@ def _parts(aircraft):
     return aircraft_parts(aircraft, SHAPES, DRAWING, TAIL, tip_x_m)
 
 
-# y, leading edge, chord (m), t/c: table of the three aircraft of step #142, rounded to 1e-6.
+# y, leading edge, chord (m), t/c: table of the three aircraft of the drawings, rounded to 1e-6.
 A320_WING = (
     (0.0, 12.804230, 6.07, 0.1515),
     (1.975, 12.804230, 6.07, 0.1515),
@@ -46,7 +46,7 @@ REMODELLED_WING = (
     [("ceo", A320_WING), ("neo", A320_WING), ("remodelled", REMODELLED_WING)],
 )
 def test_wing_stations(name, expected):
-    """Premise of the step: geometry.json holds the wings of #142; dihedral only outside."""
+    """Premise of the step: geometry.json holds the drawn wings; dihedral only outside."""
     wing = _parts(GEOMETRY[name])["wing"]
     x0, y0, z0 = wing.position
     assert (y0, z0) == (0.0, -0.78)

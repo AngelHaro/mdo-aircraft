@@ -36,7 +36,7 @@ from mdo.common.provenance import config_hash, git_commit
 REPO_DIR = Path(__file__).resolve().parents[2]
 STUDY_FILE = Path(__file__).with_name("study.yaml")
 FIGURE_DPI = 150
-KKT_LIMIT = 1e-6  # gate of step spec #118, Run
+KKT_LIMIT = 1e-6  # gate of the study
 PROBLEMS = ("engine_only", "full", "fixed_thickness")
 
 

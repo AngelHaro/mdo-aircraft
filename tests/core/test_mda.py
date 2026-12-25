@@ -27,7 +27,7 @@ from mdo.core.examples.sellar import SellarDis1, SellarDis2, SellarObjective
 from mdo.core.examples.toys import Affine
 from mdo.core.mda import N2_EXHAUSTIVE_MAX
 
-# Stiff pair of spec #9 Validation: a = 1 + k b, b = 2 + k a.
+# Stiff pair of the design: a = 1 + k b, b = 2 + k a.
 K = 0.975
 A_EXACT = (1.0 + 2.0 * K) / (1.0 - K**2)  # 59.74683544
 B_EXACT = (2.0 + K) / (1.0 - K**2)  # 60.25316456
@@ -129,7 +129,7 @@ def test_discipline_evaluate_types() -> None:
 
 
 def test_feed_forward_evaluated_once() -> None:
-    # Reversed chain of spec #9 Validation: no cycle, every discipline once, in block order.
+    # Reversed chain of the design: no cycle, every discipline once, in block order.
     problem = Problem(
         [
             Affine("c", {"b": 1.0}, name="dc"),
@@ -517,7 +517,7 @@ def test_broyden_stiff_pair() -> None:
 
 def test_gauss_seidel_rate_diagnostic() -> None:
     result = GaussSeidel(stiff_pair(), max_iter=1000).solve({})
-    # Spec #10 Validation: 306 +- 3 iterations.
+    # Design value: 306 +- 3 iterations.
     assert abs(result.iterations - 306) <= 3
     # The tail ratio of the residuals is the spectral radius of GS on the linear 2-cycle, k**2.
     ratio = result.residual_history[-1] / result.residual_history[-2]

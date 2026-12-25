@@ -1,4 +1,4 @@
-"""Study of the 3D model (step spec #143). CI has no OpenVSP: it reads the committed file."""
+"""Study of the 3D model. CI has no OpenVSP: it reads the committed file."""
 
 import copy
 import importlib.util

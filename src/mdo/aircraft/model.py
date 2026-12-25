@@ -1,10 +1,10 @@
 """Coupled A320 model: the seven disciplines in one core ``Problem`` (SPECIFICATIONS §2.10).
 
-:func:`build_aircraft` wires propulsion (#20), geometry (this module), aerodynamics (#22, #26),
-weights (#23), mission (#25), speeds and performance (#26) into one
+:func:`build_aircraft` wires propulsion, geometry (this module), aerodynamics,
+weights, mission, speeds and performance into one
 :class:`~mdo.core.problem.Problem` for the ceo and the neo in the **fixed** mode (certificate
 weights; questions 1-2), for the **remodelled** A320 (wing weight and MZFW follow the wing,
-MTOW from the design mission; #23) and in the **anchored** mode of question 3 (wing weight and
+MTOW from the design mission) and in the **anchored** mode of question 3 (wing weight and
 MZFW follow the wing from the neo certificate, MTOW fixed; :class:`RemodelSettings`).
 :func:`solve_aircraft` runs its MDA.
 :class:`DesignBox` and :func:`grid_levels` give the 5-level grid of gate G2.
@@ -76,10 +76,10 @@ DESIGN_VARIABLES: tuple[str, ...] = (
 )
 """The class-B design variables, in the order of :meth:`DesignBox.point`."""
 
-AR_LOWER: float = 8.4  # A320 9.4 - 1 (AH, design session 17 Dec 2026); upper = b_max**2 / S
+AR_LOWER: float = 8.4  # A320 9.4 - 1 (design session 17 Dec 2026); upper = b_max**2 / S
 
 # Any valid cruise point and V2 Mach for the engine-only helpers: the static take-off thrust, the
-# TOC / take-off ratio and the weights of size_engine do not depend on them (step spec #29,
+# TOC / take-off ratio and the weights of size_engine do not depend on them (the design,
 # Measurement; the same point as tests/aircraft/propulsion/test_engine.py).
 _HELPER_MACH_CRUISE = 0.78
 _HELPER_ALTITUDE_M = 10668.0
@@ -88,7 +88,7 @@ _HELPER_MACH_V2 = 0.22
 
 @dataclass(frozen=True)
 class ModelKnobs:
-    """Calibration knobs. The defaults are the PROVISIONAL values of #29.
+    """Calibration knobs. The defaults are the PROVISIONAL values used before the calibration.
 
     The calibrated values are in ``config/calibration/ceo.yaml``, read by
     :func:`mdo.aircraft.calibration.load_knobs`.
@@ -96,19 +96,19 @@ class ModelKnobs:
     Parameters
     ----------
     k_cd0 : float
-        Factor on C_D0 (#22).
+        Factor on C_D0.
     m_star : float
         Technology factor M* of Torenbeek eq. 7-38; 1.219 gives M_DD 0.80 at C_L 0.5 with the
         A320 mean t/c (``2.6-aerodynamics.md`` *Findings*).
     w_rest_kg : float
-        OEW minus wing and propulsion group: 42 950 kg (chart-implied ceo OEW, #25) - 7 432.43 kg
+        OEW minus wing and propulsion group: 42 950 kg (chart-implied ceo OEW) - 7 432.43 kg
         (reference wing) - 5 818.11 kg (ceo propulsion group).
     k_reserve : float
-        Factor on the reserve fuel (#25).
+        Factor on the reserve fuel.
     k_short_segments : float
-        Factor on the fuel of the short segments (#25); default: Roskam fractions unscaled.
+        Factor on the fuel of the short segments; default: Roskam fractions unscaled.
     v2_factor : float
-        V2 / VS1g; default: the CS 25.107 minimum (#26).
+        V2 / VS1g; default: the CS 25.107 minimum.
     k_takeoff : float
         K_TO of the take-off field length, m**3/N (AAF tema 7, N_e = 2).
     k_landing : float
@@ -118,7 +118,7 @@ class ModelKnobs:
     k_tsfc_leap : float
         Extra factor on the installed cruise TSFC of the LEAP-1A26 only, on top of ``k_tsfc``:
         1.0 is the pure prediction of question 1 (stage 1); stage 2 fits it on the Lido neo / ceo
-        fuel ratios (#97, ``config/calibration/neo.yaml``).
+        fuel ratios (``config/calibration/neo.yaml``).
     """
 
     k_cd0: float = 1.0
@@ -137,7 +137,7 @@ class ModelKnobs:
 class RemodelSettings:
     """What question 3 changes in the model. The defaults are the model of questions 1 and 2.
 
-    Kept apart from :class:`ModelKnobs`, which the committed results write out (step spec #116,
+    Kept apart from :class:`ModelKnobs`, which the committed results write out (the design,
     *Decisions*). Contract: ``docs/knowledge/spec/2.11-question3.md``.
 
     Parameters
@@ -193,7 +193,7 @@ class GeometryDiscipline(Discipline):
 
     Inputs: ``wing_area_m2`` (m**2), ``aspect_ratio``, ``sweep_c4_rad`` (rad),
     ``thickness_mean``, ``fan_diameter_m`` (m). Outputs: ``span_m`` and ``span_total_m`` (m,
-    :func:`~mdo.aircraft.geometry.wing`), ``nacelle_clearance_m`` (m, primer eq. 44 in the
+    :func:`~mdo.aircraft.geometry.wing`), ``nacelle_clearance_m`` (m, 2.4-geometry.md in the
     installation of the variant's engine) and ``fuel_capacity_kg`` (kg,
     :func:`~mdo.aircraft.geometry.fuel_capacity_kg`, Torenbeek eq. 7.35 on the wing tanks).
     ``ValueError`` of the geometry functions propagates unchanged.
@@ -294,7 +294,7 @@ def _engine_at_own_bpr(engine: EngineName, engines_file: str) -> tuple[float, fl
     if engine == "cfm56_5b4":
         toc_n = cfm_toc_n
     else:
-        # Every rated thrust is linear in the sizing flow (#20), so TOC / TO does not depend on
+        # Every rated thrust is linear in the sizing flow, so TOC / TO does not depend on
         # the thrust used here: the published take-off thrust gives the TOC thrust.
         probe = sized_at(cfm_toc_n)
         toc_n = (
@@ -314,7 +314,7 @@ def toc_thrust_n(engine: EngineName, reference_dir: str | os.PathLike[str]) -> f
     """Installed TOC thrust per engine at the sizing condition (FL350, M 0.80, ISA).
 
     cfm56_5b4: ``engines.yaml`` ``max_climb.thrust_n`` (5 630 lbf). leap_1a26: take-off thrust x
-    ``thrust_toc_n / thrust_takeoff_static_n`` of :func:`size_engine` at its BPR (the #20
+    ``thrust_toc_n / thrust_takeoff_static_n`` of :func:`size_engine` at its BPR (the
     prediction).
 
     Parameters

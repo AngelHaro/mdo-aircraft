@@ -1,4 +1,4 @@
-"""MDF against IDF on question 3, against step spec #41 *Validation*.
+"""MDF against IDF on question 3, against the reference values of its design.
 
 Oracles: the prototype of the design session for the aircraft, hand-worked toy problems for the
 starts that raise and for the optimum at the tropopause, and ``multistart`` for the starts.
@@ -283,7 +283,7 @@ def _judge(sides, driver_class=q3a.MDF):
 
 
 def test_rule_of_the_two_sides():
-    """Each branch of D-AH-20261221-1500-1, with the results of the sides chosen."""
+    """Each branch of the two-sided rule, with the results of the sides chosen."""
     held = _judge([(1.0, 2e-8, True, True), (1.0, 5e-8, True, True)])[0]
     assert (held.objective, held.kkt_residual) == (1.0, 5e-8)  # the larger residual
     assert held.active == (TROPOPAUSE_LABEL,)

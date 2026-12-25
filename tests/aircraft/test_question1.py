@@ -1,4 +1,4 @@
-"""Question 1 against step specs #32 (neo prediction) and #33 (gain decomposition) *Validation*.
+"""Question 1 against the reference values of its design.
 
 Expected values are hand values of the design session (17 Dec 2026) from the Airbus AC charts and
 the Lido table, or definitions recomputed here from independent model runs. The predicted residuals
@@ -221,7 +221,7 @@ def test_gate_g3_negative_controls(prediction):
     )
 
 
-# --- Decomposition of the gain (#33) ---
+# --- Decomposition of the gain ---
 
 FACTOR_NAMES = ("tsfc", "nacelle_drag", "propulsion_weight")
 # Lido JFK-DEN as the A320-214 flies it (Aircraft Commerce 123, p. 34): 35 343 lb over 1 608 NM.
@@ -285,7 +285,7 @@ def test_overridden_outputs(den_values):
 
 
 def test_tsfc_only(den_values):
-    """Only the TSFC moves: same empty weight, less fuel; trip fuel by Breguet (primer eq. 2)."""
+    """Only the TSFC moves: same empty weight, less fuel; trip fuel by Breguet (AAF tema 6)."""
     ceo, hybrid = (
         q1.hybrid_state(factors, load_knobs(CEO_YAML), REFERENCE_DIR) for factors in ((), ("tsfc",))
     )
@@ -455,7 +455,7 @@ def test_breguet_sum_reported(decomposition, den_values):
         assert set(state) == names
         for name in names:
             assert state[name] == pytest.approx(float(den_values[variant][name]), rel=REL_MDA)
-    # K = V (L/D) / (g0 TSFC) at equal V (primer eq. 2).
+    # K = V (L/D) / (g0 TSFC) at equal V (Breguet, AAF tema 6).
     ceo, neo = decomposition.states["ceo"], decomposition.states["neo"]
     k_ratio = (neo["lift_to_drag"] / ceo["lift_to_drag"]) * (
         ceo["tsfc_cruise_kg_ns"] / neo["tsfc_cruise_kg_ns"]
@@ -488,9 +488,9 @@ def test_breguet_negative_control(decomposition, trip_fraction):
 
 
 NEO_YAML = REFERENCE_DIR.parent / "calibration" / "neo.yaml"
-# Diagnosis of decisions/D-AH-20261218-1400-1-g3-gap-location.md: f = 0.9599 from the Lido ratios.
+# Diagnosis of 2.11-question1.md: f = 0.9599 from the Lido ratios.
 DIAGNOSED_K_TSFC_LEAP = 0.9599
-DIAGNOSIS_TOL = 5e-4  # the diagnosis was printed to 4 decimals (spec #97, Validation)
+DIAGNOSIS_TOL = 5e-4  # the diagnosis was printed to 4 decimals
 
 
 @pytest.fixture(scope="module")
@@ -500,7 +500,7 @@ def leap_fit():
 
 
 def test_fit_leap_tsfc(leap_fit):
-    """#97 P2: the mean Lido residual vanishes and the value agrees with the diagnosis."""
+    """The mean Lido residual vanishes and the value agrees with the diagnosis."""
     residuals = leap_fit.lido_ratio_residuals
     assert sorted(residuals) == sorted(f"lido_ratio_{route}" for route in q1.LIDO_ROUTES)
     assert abs(leap_fit.mean_residual) < 1e-8
@@ -511,14 +511,14 @@ def test_fit_leap_tsfc(leap_fit):
 
 
 def test_fit_leap_tsfc_not_bracketed(monkeypatch):
-    """#97 P2: a bracket that does not hold the root raises before any bisection."""
+    """A bracket that does not hold the root raises before any bisection."""
     monkeypatch.setattr(q1, "LEAP_FIT_BRACKET", (0.98, 1.02))
     with pytest.raises(ValueError, match="not bracketed"):
         q1.fit_leap_tsfc(load_knobs(CEO_YAML), REFERENCE_DIR)
 
 
 def test_neo_calibration_matches(leap_fit, tmp_path):
-    """#97 P2: the committed neo.yaml is what a fresh fit writes, and load_knobs reads it."""
+    """The committed neo.yaml is what a fresh fit writes, and load_knobs reads it."""
     committed = yaml.safe_load(NEO_YAML.read_text(encoding="utf-8"))
     assert list(committed) == [
         "source",
@@ -542,7 +542,7 @@ def test_neo_calibration_matches(leap_fit, tmp_path):
 
 
 def test_fit_cli_any_directory(tmp_path, monkeypatch, capsys):
-    """#97 review R5: the fit command resolves its paths from the repository, not the cwd."""
+    """The fit command resolves its paths from the repository, not the cwd."""
     stub = q1.LeapTsfcFit(
         k_tsfc_leap=0.97,
         lido_ratio_residuals={f"lido_ratio_{route}": 0.0 for route in q1.LIDO_ROUTES},
@@ -565,7 +565,7 @@ def test_fit_cli_any_directory(tmp_path, monkeypatch, capsys):
     assert "k_tsfc_leap 0.9700000000" in capsys.readouterr().out
 
 
-# --- Gain on a mission mix (#106) ---
+# --- Gain on a mission mix ---
 
 STAGE2_JSON = REFERENCE_DIR.parents[1] / "results" / "q1_validation" / "decomposition_stage2.json"
 ABS_POINTS = 1e-5  # two runs on two platforms, trip fuels converged to 1e-8 (tests/studies)
@@ -604,7 +604,7 @@ def two_missions(stage2_knobs):
 
 
 def test_decompose_gain_mission_default(stage2_knobs, stage2_decomposition, two_missions):
-    """#106 P1: None is JFK-DEN, equal to the committed result of #97; another mission is used."""
+    """None is JFK-DEN, equal to the committed result; another mission is used."""
     committed = json.loads(STAGE2_JSON.read_text(encoding="utf-8"))
     explicit = q1.decompose_gain(
         stage2_knobs, REFERENCE_DIR, mission=q1.decomposition_mission(REFERENCE_DIR)
@@ -625,7 +625,7 @@ def test_decompose_gain_mission_default(stage2_knobs, stage2_decomposition, two_
 
 
 def test_weighted_gain_single_mission(stage2_knobs, stage2_decomposition):
-    """#106 P1: one mission of weight 1 gives its own decomposition (same run: round-off only)."""
+    """One mission of weight 1 gives its own decomposition (same run: round-off only)."""
     weighted = q1.weighted_gain(_mix((DEN_RANGE_M, 1.0)), stage2_knobs, REFERENCE_DIR)
     expected = stage2_decomposition
     assert weighted.total_points == pytest.approx(expected.total_points, abs=1e-12)
@@ -637,7 +637,7 @@ def test_weighted_gain_single_mission(stage2_knobs, stage2_decomposition):
 
 
 def test_weighted_gain_closure(two_missions):
-    """#106 P1: the split closes, and is the mean of the splits by share of the ceo fuel."""
+    """The split closes, and is the mean of the splits by share of the ceo fuel."""
     assert abs(two_missions.closure_error_points) <= 1e-9
     terms = sum(two_missions.shapley_points.values()) + two_missions.nacelle_proportions_points
     assert terms == pytest.approx(two_missions.total_points, abs=1e-9)
@@ -658,7 +658,7 @@ def test_weighted_gain_closure(two_missions):
 
 
 def test_weighted_gain_keys(two_missions):
-    """#106 P1: every table has the ceo, the neo, the full hybrid and the 8 subsets."""
+    """Every table has the ceo, the neo, the full hybrid and the 8 subsets."""
     subsets = {
         "+".join(sorted(subset))
         for size in range(4)

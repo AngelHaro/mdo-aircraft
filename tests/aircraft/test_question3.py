@@ -1,4 +1,4 @@
-"""Question 3 problem against step spec #116 *Validation*.
+"""Question 3 problem against the reference values of its design.
 
 Oracles: the committed neo of question 2 (``results/q2_mission_mix/optimum.json``) and question 2's
 own code run here; the A320 drag-divergence datum and the Airbus AC approach speed and landing
@@ -41,7 +41,7 @@ from mdo.core.mda import GaussSeidel
 REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
 REFERENCE_DIR = CONFIG_DIR / "reference"
-FD_STEP = 1e-5  # the step the study of #36 chose
+FD_STEP = 1e-5  # the step the step study chose
 NEO_AS_BUILT_KG = 3305.3260553414743  # results/q2_mission_mix/optimum.json#neo_as_built
 
 
@@ -80,7 +80,7 @@ def test_neo_reproduces_question2(knobs, mix, neo_design):
 
 
 def test_neo_values_public(knobs, mix):
-    """The neo of question 3 is public: fan and clearance of step spec #142, limits."""
+    """The neo of question 3 is public: fan and clearance of the design, limits."""
     settings = question3.default_settings(knobs, REFERENCE_DIR)
     values = question3.neo_values(knobs, mix, settings, REFERENCE_DIR)
     assert float(values["fan_diameter_m"]) == pytest.approx(1.932794, abs=1e-5)
@@ -492,7 +492,7 @@ def _fuels(points):
 
 
 def test_solve_starts(monkeypatch):
-    """Retry, tropopause, away from it and none converged, with a fake driver (spec #126 P2)."""
+    """Retry, tropopause, away from it and none converged, with a fake driver."""
     with pytest.raises(ValueError, match="n_starts"):
         question3.solve_starts("problem", n_starts=0)
     # Retry: a converged first run is kept alone; an unconverged one gets retry_starts starts.
@@ -561,11 +561,11 @@ def test_optimise_q3_at_the_tropopause(knobs, mix, settings, lhs_01):
         f"\nlhs_01: {best.weighted_trip_fuel_kg!r} kg, altitude "
         f"{best.design['altitude_cruise_m']!r} m, kkt {best.kkt_residual}, active {best.active}"
     )
-    # Converged within 1 m of 11 000 m, by the two-sided rule or by an ordinary start (AH, #126).
+    # Converged within 1 m of 11 000 m, by the two-sided rule or by an ordinary start.
     assert best.converged and best.kkt_residual <= 1e-6
     distance_m = abs(best.design["altitude_cruise_m"] - H_TROPOPAUSE_M)
     assert distance_m <= question3.NEAR_TROPOPAUSE_M
-    # n_starts = 1 is the plain driver run from the neo, as before #126.
+    # n_starts = 1 is the plain driver run from the neo.
     points = question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR)
     problem = question3.question3_problem(knobs, mix, settings, reference_dir=REFERENCE_DIR)
     direct = MDF(

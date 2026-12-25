@@ -1,4 +1,4 @@
-"""Question 2 on the stage-length mix (SPECIFICATIONS §2.11, *Mission mix (#105)*).
+"""Question 2 on the stage-length mix (SPECIFICATIONS §2.11, *Mission mix*).
 
 The rubber engine of :mod:`mdo.aircraft.question2` (bypass ratio and TOC thrust free, LEAP-1A26
 technology) minimises the trip fuel averaged over the departures of the A320 class instead of the
@@ -93,8 +93,8 @@ def _problem(
         *(
             Constraint(f"{name}_missions", source=source, **{side: [1.0] * len(mix.missions)})
             for name, side, source in (
-                ("buffet_margin_ratio", "lower", "1.3 g margin, primer Table tab:crucero"),
-                ("fuel_volume_ratio", "upper", "primer §7 fuel volume"),
+                ("buffet_margin_ratio", "lower", "1.3 g margin"),
+                ("fuel_volume_ratio", "upper", "project requirement"),
                 ("landing_weight_ratio", "upper", "MLW, AAF tema 8 (MLW >= LW)"),
             )
         ),
@@ -169,8 +169,8 @@ def mix_problem(
 def _sensitivity(label: str, multiplier: float, problem: Problem) -> float:
     """Return d(objective*)/d(limit) of an active row or bound, unscaled.
 
-    As ``question2``: df*/dc = -lambda for ``g <= c`` (primer §8, *Condiciones de optimalidad y
-    multiplicadores*). An element label ``"<name>[<i>]:<side>"`` has the ``ref`` of ``<name>``.
+    As ``question2``: df*/dc = -lambda for ``g <= c`` (Martins and Ning, ch. 5).
+    An element label ``"<name>[<i>]:<side>"`` has the ``ref`` of ``<name>``.
     """
     element, side = label.rsplit(":", 1)
     name = element.split("[", 1)[0]

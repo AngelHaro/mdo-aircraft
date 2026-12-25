@@ -4,7 +4,7 @@
 # read on 14 Dec 2026. Payload-range points were extracted from the vector paths of the
 # figures (ISA conditions); accuracy is that of the figure (about +/-0.1 t and +/-10 nm).
 # Airbus note on those curves: "given for information only".
-# Units are in the key suffix (step #14 loader): _m metres, _kg kilograms, _kt knots,
+# Units are in the key suffix (converted by the loader): _m metres, _kg kilograms, _kt knots,
 # _t tonnes, _nm nautical miles.
 
 source:
@@ -15,9 +15,6 @@ nacelle_ground_clearance:     # section 2-3-0, nacelle low point (N1)
   ceo_cfm56_5b:
     light_oew_41244kg_mid_cg_m: 0.672
     mrw_range_m: [0.568, 0.592]  # MRW 73 900 kg and 78 400 kg, FWD/AFT CG
-  ceo_v2500:
-    light_oew_41244kg_mid_cg_m: 0.854
-    mrw_range_m: [0.750, 0.769]
   neo_leap_1a:                 # same values for PW1100G
     light_41000kg_mid_cg_m: 0.56
     mrw_fwd_cg_m: 0.46
@@ -54,10 +51,6 @@ payload_range:
       A: {payload_t: 19.55, range_nm: 2201}
       B: {payload_t: 16.06, range_nm: 2920}
       C: {payload_t: 0.0, range_nm: 3774}
-    mtow_78000_1act:
-      A: {payload_t: 18.97, range_nm: 2206}
-      B: {payload_t: 13.13, range_nm: 3433}
-      C: {payload_t: 0.0, range_nm: 4217}
   ceo_wingtip_fence:           # FIGURE-3-2-1-991-016
     mtow_73500:
       A: {payload_t: 18.20, range_nm: 1668}
@@ -74,10 +67,6 @@ payload_range:
       A: {payload_t: 19.28, range_nm: 2450}
       B: {payload_t: 15.13, range_nm: 3416}
       C: {payload_t: 0.0, range_nm: 4292}
-    mtow_79000_1act:
-      A: {payload_t: 18.61, range_nm: 2450}
-      B: {payload_t: 12.18, range_nm: 4001}
-      C: {payload_t: 0.0, range_nm: 4771}
 
 # Ground clearances in the light condition, same CG, read from the side-view figures: D1 door
 # sill, CP1 cargo door, W1/W2 wing points, VT fin tip, N1 nacelle low point.
@@ -122,50 +111,6 @@ field_performance:
     alt_0kft:
       runway_length_ft: [5000, 6000, 7000, 8000, 9000]
       takeoff_weight_t: [69.8, 76.4, 81.6, 85.2, 87.6]
-    alt_2kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000]
-      takeoff_weight_t: [68.2, 74.5, 79.8, 82.9, 85.6]
-    alt_4kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000]
-      takeoff_weight_t: [65.8, 72.0, 77.2, 80.9, 83.7]
-    alt_6kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000]
-      takeoff_weight_t: [62.9, 69.2, 74.6, 78.7, 81.6]
-    alt_8kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000]
-      takeoff_weight_t: [59.6, 66.0, 71.5, 75.7, 78.3]
-  takeoff_isa15_ceo_cfm56:    # FIGURE-3-3-2-991-005-A01, ISA +15 C
-    alt_0kft:
-      runway_length_ft: [4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000]
-      takeoff_weight_t: [59.9, 66.7, 72.2, 76.5, 79.5, 81.6, 82.8, 83.3, 83.8, 84.4, 84.9]
-    alt_2kft:
-      runway_length_ft: [4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000]
-      takeoff_weight_t: [57.8, 64.2, 69.8, 74.2, 77.3, 79.4, 80.5, 81.1, 81.6, 82.1, 82.6]
-    alt_4kft:
-      runway_length_ft: [4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000]
-      takeoff_weight_t: [54.6, 62.6, 68.0, 72.8, 76.5, 78.6, 79.9, 80.4, 81.0, 81.5, 82.1]
-    alt_6kft:
-      runway_length_ft: [4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000]
-      takeoff_weight_t: [48.5, 60.8, 66.3, 70.8, 74.4, 77.0, 78.3, 78.8, 79.3, 79.8, 80.4]
-    alt_8kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000]
-      takeoff_weight_t: [57.2, 62.5, 67.0, 70.7, 73.2, 74.5, 75.1, 75.7, 76.2, 76.8]
-  takeoff_isa15_neo_leap1a:   # FIGURE-3-3-2-991-009-A01, ISA +15 C
-    alt_0kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000, 10000]
-      takeoff_weight_t: [70.0, 76.3, 81.5, 84.8, 87.4, 88.8]
-    alt_2kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000, 10000]
-      takeoff_weight_t: [65.8, 72.3, 78.2, 81.9, 85.1, 86.9]
-    alt_4kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000, 10000]
-      takeoff_weight_t: [63.9, 70.3, 75.7, 79.8, 82.8, 84.7]
-    alt_6kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000, 10000]
-      takeoff_weight_t: [62.2, 67.9, 73.0, 77.3, 79.7, 82.1]
-    alt_8kft:
-      runway_length_ft: [5000, 6000, 7000, 8000, 9000, 10000]
-      takeoff_weight_t: [59.1, 64.8, 69.8, 74.0, 76.4, 78.8]
   landing_isa_ceo_cfm56:      # FIGURE-3-4-1-991-005-A01
     alt_0kft:
       landing_weight_t: [40, 45, 50, 55, 60, 62.5, 65, 67.4, 70]
@@ -182,25 +127,7 @@ field_performance:
     alt_8kft:
       landing_weight_t: [40, 45, 50, 55, 60, 62.5, 65]
       field_length_ft: [3778, 4143, 4512, 5034, 5615, 5932, 6271]
-    alt_10kft:
-      landing_weight_t: [40, 45, 50, 55, 60]
-      field_length_ft: [4031, 4448, 4937, 5510, 6178]
   landing_isa_neo_leap1a:     # FIGURE-3-4-1-991-011-A01
     alt_0kft:
       landing_weight_t: [62.5, 65, 67.4]
       field_length_ft: [4278, 4429, 4578]
-    alt_2kft:
-      landing_weight_t: [60, 62.5, 65, 67.4]
-      field_length_ft: [4308, 4467, 4627, 4819]
-    alt_4kft:
-      landing_weight_t: [60, 62.5, 65, 67.4]
-      field_length_ft: [4501, 4670, 4857, 5083]
-    alt_6kft:
-      landing_weight_t: [60, 62.5, 65, 67.4]
-      field_length_ft: [4711, 4890, 5121, 5380]
-    alt_8kft:
-      landing_weight_t: [60, 62.5, 65, 67.4]
-      field_length_ft: [4929, 5146, 5407, 5698]
-    alt_10kft:
-      landing_weight_t: [60, 62.5, 65, 67.4]
-      field_length_ft: [5173, 5427, 5720, 6032]

@@ -1,7 +1,7 @@
-"""Balance of question 3 against step spec #117 *Validation*.
+"""Balance of question 3 against the reference values of its design.
 
 Oracles: Polhamus' formula at its unswept incompressible limit, the elliptic downwash 2a/(pi A),
-the neutral point written out by hand, and the prototype values of the design session of #39
+the neutral point written out by hand, and the prototype values of the design session of question 3
 (``2.11-question3.md``, *Balance*).
 """
 
@@ -92,7 +92,7 @@ def test_lift_slopes(ref):
 
 
 def test_tail_arm(ref):
-    """Tail arm from the tip trailing edge of the Airbus drawing (spec #141, *Interfaces*)."""
+    """Tail arm from the tip trailing edge of the Airbus drawing."""
     station = balance.tail_quarter_chord_station_m
     assert ref.tail.arm_m == pytest.approx(17.562915, abs=1e-6)
     # Trapezoid by hand: S 30, b 10, taper 0.5 -> c_r 4, c_t 2, y_mac 10/6 x 2/1.5 = 20/9 m;
@@ -224,7 +224,7 @@ def test_forward_tolerance(ref, settings):
 
 
 def _a320_flap():
-    """Return (dc_l, c'/c) of the A320 landing flap, from the high-lift calibration (spec #126)."""
+    """Return (dc_l, c'/c) of the A320 landing flap, from the high-lift calibration."""
     identity = load(REFERENCE_DIR / "a320_identity.yaml")
     design_data = load(REFERENCE_DIR / "a320_design_data.yaml")
     model = calibrate_high_lift(identity, design_data)
@@ -289,7 +289,7 @@ def test_wing_zero_lift_moment(ref):
 
 
 def test_flap_moment_of_the_a320(ref):
-    """The A320 section and wing moments; each wing gets its own (spec #126 *Validation*)."""
+    """The A320 section and wing moments; each wing gets its own."""
     assert ref.flapped_section_moment == pytest.approx(-0.612035, abs=1e-5)
     neo_moment = balance.wing_zero_lift_moment(ref.flapped_section_moment, ref.neo_wing)
     assert neo_moment == pytest.approx(-0.42166, abs=1e-4)
@@ -506,7 +506,7 @@ def _violations(problem, outputs):
 
 @pytest.mark.slow
 def test_optimum_with_balance(knobs, mix, settings, ref):
-    """Full optimum, one start at the neo: the balance costs < 0.02 % of fuel (spec #117 P2)."""
+    """Full optimum, one start at the neo: the balance costs < 0.02 % of fuel."""
     plain = question3.best_q3(
         question3.optimise_q3(knobs, mix, settings, reference_dir=REFERENCE_DIR, balance=False)
     )
@@ -591,10 +591,10 @@ def _variant_config(tmp_path, edits):
     ids=["aft-36.1", "aft-43", "arm-2", "arm-4", "xcp-0.40", "xcp-0.50"],
 )
 def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, plain, edits):
-    """The optimum does not move with the aft limit, the engine arm or the flap x_cp (#117).
+    """The optimum does not move with the aft limit, the engine arm or the flap x_cp.
 
     With the engine arm at -4 m the static margin at Mach 0.2 reaches its limit and the fuel moves
-    6e-7 relative (spec #141).
+    6e-7 relative.
     """
     reference = _variant_config(tmp_path, edits)
     variant = question3.best_q3(
@@ -624,7 +624,7 @@ def test_optimum_independent_of_balance_data(tmp_path, knobs, mix, settings, pla
 
 @pytest.mark.slow
 def test_chord_extension_does_not_matter(monkeypatch, knobs, mix, settings):
-    """Nominal gain with t/c fixed -0.5445 +/- 0.002 % for c'/c 1.0 and 1.244597 (#126, #141).
+    """Nominal gain with t/c fixed -0.5445 +/- 0.002 % for c'/c 1.0 and 1.244597.
 
     Every wing, the neo's included, scales by the same section moment, so the trim row moves
     little with c'/c, which Airbus does not publish.
@@ -669,7 +669,7 @@ def _wing_cg_from_spars(design, front, rear):
 def test_wing_cg_from_spars(ref):
     """The 40 % MAC of the balance file is inside the rule's range over usual spar positions.
 
-    Hand values of step spec #129, *Validation*, to 1e-3; the A320 spars have no source. 40 % is
+    Hand values, to 1e-3; the A320 spars have no source. 40 % is
     also the value of NPTEL, *Airplane Design* (Tulapurkara), lecture 45, Table 8.1.
     """
     values = [
@@ -683,7 +683,7 @@ def test_wing_cg_from_spars(ref):
 
 @pytest.mark.slow
 def test_wing_cg_does_not_move_the_optimum(tmp_path, knobs, mix, settings):
-    """The full optimum with the wing CG at 25 or 50 % MAC burns the fuel of 40 % (#129, #141).
+    """The full optimum with the wing CG at 25 or 50 % MAC burns the fuel of 40 %.
 
     At 25 %, 1e-6 relative: the KKT limit of the driver; the margin change is the control that the
     value reaches the model: it moves by more than 2e-4. At 50 % the static margin at Mach 0.2

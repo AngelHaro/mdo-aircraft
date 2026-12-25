@@ -1,6 +1,6 @@
-# 3D model of the three aircraft (SPECIFICATIONS §2.11, #143): inputs and outputs of run.py.
+# 3D model of the three aircraft (SPECIFICATIONS §2.11): inputs and outputs of run.py.
 # Paths from the repository root. Needs OpenVSP 3.57.1, found by OPENVSP_DIR; nothing is solved.
-geometry: results/x_geometry/geometry.json  # the three aircraft of #142
+geometry: results/x_geometry/geometry.json
 drawing: config/geometry/a320_drawing.yaml
 shapes: config/model3d/a320_3d.yaml
 design_data: config/reference/a320_design_data.yaml  # horizontal tail of Jenkinson

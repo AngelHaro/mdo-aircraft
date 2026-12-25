@@ -1,4 +1,4 @@
-"""Check of our MDF against OpenMDAO: Sellar, the open mission of #41 and question 3.
+"""Check of our MDF against OpenMDAO: Sellar, the open mission and question 3.
 
 Usage: ``python studies/x_openmdao/run.py [--out DIR]
 [--only {sellar,open_mission,question3,all}]``.
@@ -56,7 +56,7 @@ def _write_json(tree: Mapping[str, Any], path: Path) -> None:
 
 
 def committed_objectives(study: Mapping[str, Any]) -> dict[str, float]:
-    """Return the committed optima (kg) of #41 (best start of MDF, Gauss-Seidel) and of #40."""
+    """Return the committed optima, kg: open mission (best MDF start, Gauss-Seidel), question 3."""
     trees = {
         name: json.loads((REPO_DIR / path).read_text(encoding="utf-8"))
         for name, path in study["committed"].items()
@@ -145,7 +145,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     def aircraft(build: Callable[..., Problem]) -> Problem:
-        """Build an aircraft problem with the knobs, mix and settings of #40 and #41."""
+        """Build an aircraft problem with the knobs, mix and settings of the committed studies."""
         knobs = load_knobs(calibration, neo_path=neo_calibration)
         settings = default_settings(knobs, reference_dir)
         return build(knobs, load_mission_mix(reference_dir), settings, reference_dir=reference_dir)

@@ -1,4 +1,4 @@
-"""Constraint registry against the table of step spec #26 *Interfaces* (SPECIFICATIONS §2.9)."""
+"""Constraint registry against the table of 2.9-performance-constraints.md (SPECIFICATIONS §2.9)."""
 
 import math
 from pathlib import Path
@@ -53,19 +53,19 @@ TABLE = {
         "lower",
         1.0,
         1.0,
-        "1.3 g margin, primer Table tab:crucero; Airbus GtG §F.3.3.2.3",
+        "1.3 g margin, Airbus GtG §F.3.3.2.3",
     ),
-    "fuel_volume": ("fuel_volume_ratio", "upper", 1.0, 1.0, "primer §7 fuel volume"),
+    "fuel_volume": ("fuel_volume_ratio", "upper", 1.0, 1.0, "project requirement"),
     "landing_weight": ("landing_weight_ratio", "upper", 1.0, 1.0, "MLW, AAF tema 8 (MLW >= LW)"),
     "span": ("span_total_m", "upper", 36.0, 36.0, "ICAO Annex 14 code C"),
-    "nacelle_clearance": ("nacelle_clearance_m", "lower", None, 0.5, "primer §7 clearance"),
+    "nacelle_clearance": ("nacelle_clearance_m", "lower", None, 0.5, "project requirement"),
     "mtow_band": ("mtow_kg", "band", (73500.0, 79000.0), 7.5e4, "SPECIFICATIONS §1.5 class A"),
     "block_time": (
         "block_time_s",
         "upper",
         None,
         2.0e4,
-        "primer §7 cruise, decision of the project",
+        "decision of the project",
     ),
 }
 CALLER_LIMITS = {
@@ -174,7 +174,7 @@ def test_errors():
 def test_problem_with_performance_constraints():
     """A Problem of the two disciplines with every constraint on their outputs evaluates its rows.
 
-    ``span``, ``nacelle_clearance``, ``mtow_band`` and ``block_time`` bound outputs of #29 or
+    ``span``, ``nacelle_clearance``, ``mtow_band`` and ``block_time`` bound outputs of the model or
     inputs here; the Problem refuses a constraint on a name that is no discipline output.
     """
     speeds = SpeedsDiscipline()

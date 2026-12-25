@@ -53,7 +53,7 @@ Law = Literal["torenbeek", "korn", "torenbeek_1988"]
 """``torenbeek_1988``: the form Ciornei (2005) evaluates; only in the fit and the trend."""
 
 CONSTANT_BOUNDS: tuple[float, float] = (0.75, 1.60)
-"""Search interval of M* and kappa (step spec #145, *Interfaces*)."""
+"""Search interval of M* and kappa."""
 
 _CONSTANT_XTOL = 1e-10  # golden-section bracket at which the fit stops
 _BOUND_MARGIN = 1e-6  # a constant this close to a bound is the bound, not a minimum

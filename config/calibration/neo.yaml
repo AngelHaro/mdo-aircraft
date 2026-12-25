@@ -1,6 +1,5 @@
 source:
-  document: 'mdo.aircraft.question1.fit_leap_tsfc() (design: plans/97-q1-stage2-leap-tsfc.md, decisions/D-AH-20261218-1400-1-g3-gap-location.md
-    option B)'
+  document: 'mdo.aircraft.question1.fit_leap_tsfc() (design: docs/knowledge/spec/2.11-question1.md)'
   commit: 49dddf9a4c3aff9f71bd51108f2e818ff17eebf2
   read_on: 2026-12-18
 knobs:

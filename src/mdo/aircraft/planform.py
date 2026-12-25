@@ -5,7 +5,7 @@ wing that belongs to it: chord constant and unswept inside the fuselage, a strai
 outside it, and a kink where the trailing edge changes direction. Nothing here feeds the model.
 
 The chords are linear in y between the stations 0, side of the fuselage, kink and tip, so the area,
-the mean aerodynamic chord and the mean leading edge are exact integrals (step spec #142,
+the mean aerodynamic chord and the mean leading edge are exact integrals (the design,
 *Interfaces*; definition of the MAC ``2/S int c**2 dy``: TUM equation list, 2.1). Lengths in m, x
 from the nose, angles in rad.
 """
@@ -51,7 +51,7 @@ def kink_station_m(
     """Spanwise station of the kink that gives the wing its area.
 
     Solves ``S/2 = c_s r + (c_s + c_k)/2 (k - r) + (c_k + c_t)/2 (h - k)`` for ``k``, with ``r``
-    the side of the fuselage and ``h`` the half span (step spec #142, *Interfaces*).
+    the side of the fuselage and ``h`` the half span.
 
     Parameters
     ----------
@@ -208,7 +208,7 @@ def cranked_wing(
 
     With ``c_s`` from the area, ``tan L_LE = tan L_c4 + (c_k - c_t)/(4 (h - k))`` and
     ``x_LE = x_side + tan L_LE max(y - r, 0)``; ``x_side`` puts a quarter of the MAC behind the mean
-    leading edge ``2/S int c x_LE dy`` at ``reference.quarter_chord_x_m`` (step spec #142,
+    leading edge ``2/S int c x_LE dy`` at ``reference.quarter_chord_x_m`` (the design,
     *Interfaces*).
 
     Parameters

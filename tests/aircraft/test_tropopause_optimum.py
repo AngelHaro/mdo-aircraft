@@ -1,4 +1,4 @@
-"""Optimum at the tropopause judged from both sides (review of #118, D-AH-20261221-1500-1).
+"""Optimum at the tropopause judged from both sides .
 
 Oracle: a two-variable problem with a kink at 11 000 m and a hand-worked solution. With
 ``z = (h - 11 000)/1000``, minimise ``f = (y - 1)**2 + s z`` (``s`` = ``below`` for z <= 0,

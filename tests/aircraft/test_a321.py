@@ -1,4 +1,4 @@
-"""A321 cross-check against step spec #46 *Validation*.
+"""A321 cross-check against the reference values of its design.
 
 Weights come from the Airbus AC (Rev. Jul 2026) by hand; the A320 oracle is the committed
 prediction of question 1. The A321 ranges and fuels are those of the design-session prototype,
@@ -23,7 +23,7 @@ STAGE2_JSON = REPO_DIR / "results" / "q1_validation" / "prediction_stage2.json"
 M_PER_NM = 1852.0
 M_PER_FL = 30.48
 A320_LENGTH_M = 37.57
-REL_PROTOTYPE = 1e-5  # step spec #46, Validation; the prototype is printed to about 3e-7
+REL_PROTOTYPE = 1e-5  # design value; the prototype is printed to about 3e-7
 ABS_ERROR = 2e-5  # +-0.002 points (same section)
 
 
@@ -140,7 +140,7 @@ def test_overlay_malformed_base(tmp_path):
 
 
 def test_chart_points(data):
-    """The nine points in file order, with the weights computed by hand in the step spec."""
+    """The nine points in file order, with the weights computed by hand in the design."""
     points = a321.chart_points(data)
     expected = {  # TOW, ZFW, payload (kg), Airbus range (NM)
         "ceo_89_A": (89000.0, 71500.75, 22720.0, 2126.0),
@@ -250,7 +250,7 @@ def test_cross_check_wing_area(baseline, extended):
     assert extended.rms_error == pytest.approx(0.020429, abs=ABS_ERROR)
 
 
-LIDO = {  # step spec #46, Validation: levels, trip fuel (kg), ratio and difference errors (%)
+LIDO = {  # design value: levels, trip fuel (kg), ratio and difference errors (%)
     "baseline": {
         "levels": {"ceo": (350, 350, 330, 330), "neo": (350, 330, 330, 330)},
         "fuel_kg": {

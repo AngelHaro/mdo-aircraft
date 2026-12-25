@@ -1,11 +1,11 @@
 """Independent check of the two cycles against the ICAO Engine Emissions Databank (issue 32B).
 
-Decision D-AH-20261218-1330-1-eedb-engine-check: the hypothesis of #33 ("the LEAP TSFC of the
+The hypothesis tested ("the LEAP TSFC of the
 model is too high") is tested against official sea-level static (SLS) data of both engines. No
 model input reads the ``icao_eedb`` blocks; these tests only fix the documented numbers of the
 check, so that a later change of the cycle (question 2) shows its effect on them.
 
-TSFC at a certification mode = fuel flow / thrust at that mode (definition of TSFC, primer §3.4;
+TSFC at a certification mode = fuel flow / thrust at that mode (definition of TSFC;
 the databank gives the fuel flow of each LTO mode and the rated thrust).
 """
 
@@ -27,7 +27,7 @@ from mdo.common.data import load
 
 ENGINES_YAML = Path(__file__).resolve().parents[3] / "config" / "reference" / "engines.yaml"
 NAMES = ("cfm56_5b4", "leap_1a26")
-# Cruise point of the check: M 0.78 at FL350, the cruise of the FCOM table used in #28/#30.
+# Cruise point of the check: M 0.78 at FL350, the cruise of the FCOM table used by the calibration.
 CRUISE_MACH = 0.78
 CRUISE_ALTITUDE_M = 10668.0
 # Values documented in docs/knowledge/spec/2.11-question1.md, *Engine check against ICAO data*.
@@ -134,7 +134,7 @@ def test_model_does_not_undercredit_leap_at_sls(engines, takeoff_increment_k):
 
 @pytest.mark.parametrize("variant", sorted(ANCHORED_CRUISE_RATIO))
 def test_anchoring_to_eedb_raises_cruise_ratio(engines, takeoff_increment_k, variant):
-    """Anchored to official data the LEAP's cruise advantage shrinks: #33 hypothesis rejected."""
+    """Anchored to official data the LEAP's cruise advantage shrinks: hypothesis rejected."""
     current, anchored = {}, {}
     for name in NAMES:
         engine = EngineData.from_reference(engines, name)
@@ -156,7 +156,7 @@ def test_anchoring_to_eedb_raises_cruise_ratio(engines, takeoff_increment_k, var
 
 # The other CFM56-5B4 standards of the databank (ICAO EEDB issue 32B, EASA xlsx, read 2026-12-18):
 # UID: (rated thrust N, take-off fuel flow kg/s, pressure ratio, bypass ratio). Only the three
-# rated at 120.1 kN match the take-off thrust of engines.yaml (12 010 daN, -5B4/P, since #20); the
+# rated at 120.1 kN match the take-off thrust of engines.yaml (12 010 daN, -5B4/P); the
 # two original standards (2CM014 -5B4, 2CM018 -5B4/2) are rated at 117.9 kN.
 CFM_STANDARDS_120KN = {
     "3CM021": (120.1e3, 1.14, 27.7, 5.9),  # CFM56-5B4/2P

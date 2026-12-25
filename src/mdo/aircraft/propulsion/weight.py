@@ -92,7 +92,7 @@ def nacelle_weight_drela_kg(fan_diameter_m: float, bpr: float) -> float:
     ``S_nace = r_S (d_fan/2)**2``; inlet, fan cowl and exit take the fractions 0.4, 0.2, 0.4 of it
     at areal densities ``2.5 + 0.0238 d_fan[in]``, ``1.9`` and ``2.5 + 0.0363 d_fan[in]`` lb/ft²;
     the core cowl ``A_core = r_core (d_LPC/2)**2`` at 1.9 lb/ft², with
-    ``d_LPC = d_fan / sqrt(1 + bpr)`` (step spec #20: LPC face sized like the fan face).
+    ``d_LPC = d_fan / sqrt(1 + bpr)`` (LPC face sized like the fan face).
 
     Parameters
     ----------

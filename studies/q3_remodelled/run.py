@@ -57,8 +57,8 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 STUDY_FILE = Path(__file__).with_name("study.yaml")
 FIGURE_DPI = 150
 FUEL = "weighted_trip_fuel_kg"
-KKT_LIMIT = 1e-6  # gate of step spec #40, Run
-SAME_FUEL_REL = 1e-6  # gate of step spec #40: every start within this of the best
+KKT_LIMIT = 1e-6  # gate of the study
+SAME_FUEL_REL = 1e-6  # gate of the study: every start within this of the best
 LABELS = {  # axis labels of the variables
     "bpr": "Bypass ratio",
     "wing_area_m2": "Wing area",

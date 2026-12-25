@@ -6,7 +6,7 @@
 # are restated here on purpose: class A lives whole in this file; a test checks each copy.
 
 source:
-  document: SPECIFICATIONS.md §1.5, blueprint decisions 15 and 18
+  document: SPECIFICATIONS.md §1.5
   read_on: 2026-12-15
 
 class_a:
@@ -60,7 +60,7 @@ class_b:
     ceo_nd: 5.7
     neo_nd: 11.0
     bounds_nd: [5.7, 12.0]
-    reason: "TSFC factor of Breguet; the FPR follows (primer §3.4)"
+    reason: "TSFC factor of Breguet; the FPR follows (TUM Flight Propulsion ch. 3)"
   wing_area:
     bounds_m2: [110.0, 135.0]
     reason: "+/- 10 % of 122.4 m2"
@@ -74,7 +74,7 @@ class_b:
     reason: "+/- 1 point; root, kink and tip scaled together"
   cruise_mach:
     bounds_nd: [0.76, 0.80]
-    reason: "where an A320 flies, narrower than the outer limits of primer §7.3 (decision 15)"
+    reason: "where an A320 flies, narrower than the range of any jet airliner"
   cruise_altitude:
     bounds_fl: [330, 390]
-    reason: "where an A320 flies, narrower than the outer limits of primer §7.3 (decision 15)"
+    reason: "where an A320 flies, narrower than the range of any jet airliner"

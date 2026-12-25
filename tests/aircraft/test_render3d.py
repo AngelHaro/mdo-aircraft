@@ -1,4 +1,4 @@
-"""Views of the 3D model (step spec #143): solids with a known image."""
+"""Views of the 3D model: solids with a known image."""
 
 import numpy
 import pytest

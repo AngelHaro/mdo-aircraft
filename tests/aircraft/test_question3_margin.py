@@ -1,4 +1,4 @@
-"""Margin check of question 3 against step spec #118 *Validation*.
+"""Margin check of question 3 against the reference values of its design.
 
 Oracles: the prototype gains of the design session (``2.11-question3.md``, *Margin check*), the
 limit case of the wing-weight factor (zero change at the A320 wing) and synthetic results for the
@@ -139,7 +139,7 @@ def test_verdict_unconverged_raises():
 
 
 def test_neo_limits_ignore_wing_weight(knobs, mix, cases):
-    """The wing-weight factor acts on a zero change at the A320 wing (#116)."""
+    """The wing-weight factor acts on a zero change at the A320 wing."""
     limits = [
         question3.neo_limits(knobs, mix, cases[name].settings, REFERENCE_DIR)
         for name in ("nominal", "wing_weight_low", "wing_weight_high")

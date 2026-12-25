@@ -112,10 +112,10 @@ def _registry() -> Mapping[str, ConstraintSpec]:
             "lower",
             1.0,
             1.0,
-            "1.3 g margin, primer Table tab:crucero; Airbus GtG §F.3.3.2.3",
+            "1.3 g margin, Airbus GtG §F.3.3.2.3",
         ),
         ConstraintSpec(
-            "fuel_volume", "fuel_volume_ratio", "upper", 1.0, 1.0, "primer §7 fuel volume"
+            "fuel_volume", "fuel_volume_ratio", "upper", 1.0, 1.0, "project requirement"
         ),
         ConstraintSpec(
             "landing_weight",
@@ -132,7 +132,7 @@ def _registry() -> Mapping[str, ConstraintSpec]:
             "lower",
             None,
             0.5,
-            "primer §7 clearance",
+            "project requirement",
         ),
         ConstraintSpec(
             "mtow_band",
@@ -148,14 +148,14 @@ def _registry() -> Mapping[str, ConstraintSpec]:
             "upper",
             None,
             2.0e4,
-            "primer §7 cruise, decision of the project",
+            "decision of the project",
         ),
     )
     return MappingProxyType({spec.key: spec for spec in specs})
 
 
 CONSTRAINT_SPECS: Mapping[str, ConstraintSpec] = _registry()
-"""The registry, in the order of step spec #26 *Interfaces*."""
+"""The registry, in the order of 2.9-performance-constraints.md."""
 
 
 def _check_limit(key: str, kind: str, limit: object) -> Limit:

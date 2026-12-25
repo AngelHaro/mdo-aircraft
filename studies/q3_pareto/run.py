@@ -1,7 +1,7 @@
 """Fuel-time front of question 3 and the cost index of each point.
 
 Usage: ``python studies/q3_pareto/run.py [--out DIR] [--only {front,reference,nsga2,all}]``.
-Contract: ``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front (#42)*. Inputs and file names:
+Contract: ``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front*. Inputs and file names:
 ``study.yaml``. The optimisations do not depend on each other (each starts from the initial design),
 so they run in ``workers`` processes; the results are those of one process. ``--only`` writes the
 files of that part alone, without the gate: give it another ``--out``.

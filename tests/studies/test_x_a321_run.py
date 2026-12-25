@@ -1,4 +1,4 @@
-"""Study of the A321 cross-check (step spec #46). Not marked slow: the study takes seconds."""
+"""Study of the A321 cross-check. Not marked slow: the study takes seconds."""
 
 import copy
 import importlib.util
@@ -68,8 +68,8 @@ def test_outputs(out_dir):
     assert set(tree) == KEYS
     assert tree["commit"]
     assert len(tree["config_hash"]) == 64
-    assert tree["sharklet_ratio"] == pytest.approx(1.04648, abs=5e-6)  # step spec #46, Interfaces
-    assert tree["knobs"]["k_tsfc_leap"] < 1.0  # stage 2 (#97)
+    assert tree["sharklet_ratio"] == pytest.approx(1.04648, abs=5e-6)
+    assert tree["knobs"]["k_tsfc_leap"] < 1.0  # stage 2
     assert len(tree["points"]) == 9
     for point in tree["points"].values():
         assert set(point) == {"tow_kg", "zfw_kg", "payload_kg", "airbus_range_nm"}

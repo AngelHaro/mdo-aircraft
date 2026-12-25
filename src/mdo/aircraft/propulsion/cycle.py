@@ -1,7 +1,7 @@
-"""Separate-flow turbofan design-point cycle (primer §3.4).
+"""Separate-flow turbofan design-point cycle (TUM Flight Propulsion ch. 3).
 
 Ideal gas with constant cp, isentropic component efficiencies, adapted nozzles and the overall
-pressure ratio counted from the inlet, as in the primer prototype and the TUM Flight Propulsion
+pressure ratio counted from the inlet, as in the TUM Flight Propulsion
 course (stations 0, 2, 13, 3, 4, 5, 9, 19). :func:`cycle_point` evaluates one design;
 :func:`design_point` picks the fan pressure ratio that minimises TSFC.
 
@@ -20,7 +20,7 @@ from mdo.common.atmosphere import isa
 from mdo.common.constants import CP_AIR_J_KGK, GAMMA_AIR, LHV_KEROSENE_J_KG, R_AIR_J_KGK
 
 # (gamma - 1)/gamma: exponent of the isentropic T-p relation (TUM Flight Propulsion, isentropic
-# relations; primer §3.4).
+# relations).
 _GX = (GAMMA_AIR - 1.0) / GAMMA_AIR
 
 
@@ -30,7 +30,7 @@ class InfeasibleCycleError(ValueError):
 
 @dataclass(frozen=True)
 class CycleTechnology:
-    """Component technology of the cycle; the defaults are the primer §3.4 base values.
+    """Component technology of the cycle; the defaults are the 2.5-propulsion.md base values.
 
     Fields: ``eta_is_fan``, ``eta_is_comp`` and ``eta_is_turb`` (isentropic efficiencies of fan,
     core compressor and turbine), ``pi_inlet`` (inlet total-pressure recovery), ``pi_burner``
@@ -112,9 +112,9 @@ def cycle_point(
     tt4_K: float,
     tech: CycleTechnology = CycleTechnology(),
 ) -> CyclePoint:
-    """Separate-flow, constant-cp turbofan with adapted nozzles (primer §3.4).
+    """Separate-flow, constant-cp turbofan with adapted nozzles (TUM Flight Propulsion ch. 3).
 
-    Equations (primer §3.4 labels; TUM Flight Propulsion, real-cycle turbofan):
+    Equations (TUM Flight Propulsion, real-cycle turbofan):
     ``c0 = M sqrt(gamma R T0)``, ``Tt0 = T0 (1 + (gamma-1)/2 M**2)``,
     ``pt2 = pi_inlet p0 (Tt0/T0)**(1/GX)``, ``Tt13 = Tt0 (1 + (FPR**GX - 1)/eta_is_fan)``,
     ``Tt3 = Tt0 (1 + (OPR**GX - 1)/eta_is_comp)``, the fuel-air ratio (``eq:far``), the turbine
@@ -169,9 +169,9 @@ def cycle_point(
         raise InfeasibleCycleError(
             f"Tt4 <= Tt3 (far <= 0): Tt4 = {tt4_K:.1f} K, Tt3 = {tt3_K:.1f} K"
         )
-    # Combustor energy balance (primer eq:far).
+    # Combustor energy balance (TUM Flight Propulsion ch. 3).
     far = cp * (tt4_K - tt3_K) / (tech.eta_burner * LHV_KEROSENE_J_KG - cp * tt4_K)
-    # Turbine drives core compressor and fan (primer eq:turb).
+    # Turbine drives core compressor and fan (TUM Flight Propulsion ch. 3).
     tt5_K = tt4_K - cp * ((tt3_K - tt0_K) + bpr * (tt13_K - tt0_K)) / (
         tech.eta_mech * (1.0 + far) * cp
     )
@@ -192,7 +192,7 @@ def cycle_point(
     fs_m_s = ((1.0 + far) * c9_m_s + bpr * c19_m_s - (1.0 + bpr) * c0_m_s) / (1.0 + bpr)
     if fs_m_s <= 0.0:
         raise InfeasibleCycleError(f"Fs <= 0: specific thrust {fs_m_s:.2f} m/s")
-    # primer eq:tsfc_cycle
+    # TSFC from the fuel-air ratio and the specific thrust
     tsfc_kg_Ns = far / ((1.0 + bpr) * fs_m_s)
     eta_overall = fs_m_s * (1.0 + bpr) * c0_m_s / (far * LHV_KEROSENE_J_KG)
     eta_propulsive = (

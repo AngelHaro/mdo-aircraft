@@ -1,4 +1,4 @@
-"""MDF driver: optimality report, counts, labels and negative controls (spec #11 Validation)."""
+"""MDF driver: optimality report, counts, labels and negative controls."""
 
 import math
 from collections.abc import Mapping
@@ -34,7 +34,7 @@ def sellar_mdf(options: DriverOptions) -> MDF:
 
 
 def check_feasible_if_converged(result: OptResult, active_tol: float = 1e-6) -> None:
-    """Feasibility rule of spec #11: ``converged`` implies feasible scaled rows."""
+    """Feasibility rule of the design: ``converged`` implies feasible scaled rows."""
     if result.converged:
         assert max(result.g, default=-1.0) <= active_tol
         assert max(abs(result.h), default=0.0) <= active_tol
@@ -266,7 +266,7 @@ def failing_mdf() -> MDF:
     """Build the MDF of ``a = 1 + x b``, ``b = 2 + x a``, ``f = (x - 2)**2 + 1e-3 a``.
 
     Gauss-Seidel contracts by x**2, so with 100 iterations it converges at x = 0.881 and fails at
-    x = 0.948 (spec #11 Validation); x in [0, 1.5], start 0.5.
+    x = 0.948; x in [0, 1.5], start 0.5.
     """
     problem = Problem(
         [Product("a", "b", 1.0), Product("b", "a", 2.0), Shifted()],
@@ -425,7 +425,7 @@ def test_unknown_start_name() -> None:
         sellar_mdf(DriverOptions(fd_step=1e-8)).run({"y1": 1.0})
 
 
-# -- IDF (spec #12) ------------------------------------------------------------------------------
+# -- IDF ------------------------------------------------------------------------------
 
 
 def sellar_idf(options: DriverOptions | None = None) -> IDF:
@@ -569,7 +569,7 @@ def test_idf_early_stop_not_converged() -> None:
 
 def test_idf_success_but_infeasible_not_converged() -> None:
     # Feasibility clause of converged: with ftol = 10, SLSQP reports success while the
-    # consistency rows are still violated (spec #12 premise; checked in P1: max |h| = 4.34).
+    # consistency rows are still violated (the design premise; checked in P1: max |h| = 4.34).
     result = sellar_idf(DriverOptions(ftol=10.0)).run()
     assert result.message.startswith("Optimization terminated successfully")
     assert max(abs(result.h)) > 1e-3

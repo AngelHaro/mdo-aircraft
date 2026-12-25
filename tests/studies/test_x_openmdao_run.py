@@ -1,4 +1,4 @@
-"""Study of the OpenMDAO check (step spec #44): the committed ``comparison.json`` and its gate."""
+"""Study of the OpenMDAO check: the committed ``comparison.json`` and its gate."""
 
 import copy
 import importlib.util
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.slow
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 COMMITTED_DIR = REPO_DIR / "results" / "x_openmdao"
-REL_OBJECTIVE = 1e-6  # step spec #44: objectives only; designs, counts, times and differences not
+REL_OBJECTIVE = 1e-6  # the design: objectives only; designs, counts, times and differences not
 PROBLEMS = {"sellar", "open_mission", "question3"}
 OPTIMIZERS = {"SLSQP", "COBYLA"}
 TOP_KEYS = {"commit", "config_hash", "openmdao_version", "problems", "gate"}
@@ -101,7 +101,7 @@ def test_committed_reproducible(study, tmp_path, capsys):
 
 
 def test_gate(study):
-    """The committed numbers meet gate G5, recomputed here, and the bounds of the step spec."""
+    """The committed numbers meet gate G5, recomputed here, and the bounds of the design."""
     tree = _tree(COMMITTED_DIR)
     assert tree["gate"] == {"met": True, "failures": []}
     assert study.TOLERANCES == {"sellar": 1e-3, "open_mission": 5e-3, "question3": 5e-3}
@@ -118,7 +118,7 @@ def test_gate(study):
         assert problem["derivative_difference"] <= 1e-5
         assert problem["multiplier_difference"] <= 1e-4
     assert tree["problems"]["sellar"]["ours"]["objective"] == pytest.approx(3.18339, abs=1e-5)
-    # Premise of the spec: our run is the committed optimum of #40 and #41 within 1e-5.
+    # Premise of the spec: our run is the committed optimum within 1e-5.
     for name in ("open_mission", "question3"):
         assert abs(tree["problems"][name]["committed_difference"]) <= 1e-5
 

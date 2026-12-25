@@ -58,7 +58,7 @@ _SCIPY_OPTIMIZE_ALLOWED = {Path("src/mdo/core/drivers.py")}
 
 
 def test_scipy_optimize_only_in_core_drivers() -> None:
-    """No module of ``src/`` outside the core drivers imports ``scipy.optimize`` (#22 review)."""
+    """No module of ``src/`` outside the core drivers imports ``scipy.optimize``."""
     offenders = []
     for path in sorted((REPO_ROOT / "src").rglob("*.py")):
         relative = path.relative_to(REPO_ROOT)

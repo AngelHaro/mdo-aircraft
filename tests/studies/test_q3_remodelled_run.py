@@ -1,7 +1,7 @@
-"""Study of question 3 (step spec #40): exploration, final optimum and split of the gain.
+"""Study of question 3: exploration, final optimum and split of the gain.
 
 The committed ``results/q3_remodelled/`` against a fresh run, its keys, its gate and its gains
-against its own points, and the nominal optima of the margin check (#126).
+against its own points, and the nominal optima of the margin check.
 """
 
 import copy
@@ -25,7 +25,7 @@ COMMITTED_DIR = REPO_DIR / "results" / "q3_remodelled"
 FUEL = "weighted_trip_fuel_kg"
 GROUPS = ("engine", "planform", "thickness", "cruise")
 SUBSETS = ["+".join(s) for size in range(1, 5) for s in itertools.combinations(GROUPS, size)]
-# Step spec #40, Measurement: 1e-5 relative in fuel, 2e-5 absolute in each gain, 1e-4 absolute in
+# design value: 1e-5 relative in fuel, 2e-5 absolute in each gain, 1e-4 absolute in
 # each coefficient; the designs of the optima are judged by their fuel, not compared
 # (numerical-tests §13). The neo limits follow the fuel, Q2 and R2 the coefficients.
 REL_FUEL = 1e-5
@@ -231,7 +231,7 @@ def test_keys():
 
 
 def test_gate():
-    """Gate of step spec #40: ten converged starts at one fuel and the 15 subsets converged."""
+    """Gate of the design: ten converged starts at one fuel and the 15 subsets converged."""
     optimum = _tree("optimum.json")
     split = _tree("gain_split.json")
     best_kg = optimum["best"][FUEL]
@@ -273,7 +273,7 @@ def test_gains_match_points():
         assert split["first"][group] == gains[group]
         assert split["last"][group] == pytest.approx(gains[everything] - gains[others], abs=1e-15)
 
-    # Step spec #40, Measurement: the nominal case of #126 within 1e-5 relative, by both routes.
+    # design value: the nominal case within 1e-5 relative, by both routes.
     nominal = _tree("margin.json", REPO_DIR / "results" / "q3_margin")["cases"]["nominal"]
     pairs = [
         (optimum["engine_only"], "engine_only"),

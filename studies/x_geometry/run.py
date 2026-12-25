@@ -1,7 +1,7 @@
 """The A320ceo, A320neo and remodelled A320 to scale: planform, wing sections and nacelles.
 
 Usage: ``python studies/x_geometry/run.py [--out DIR]``. Contract, hypotheses and results:
-``docs/knowledge/spec/2.4-geometry.md`` (#142). Inputs and file names: ``study.yaml``.
+``docs/knowledge/spec/2.4-geometry.md``. Inputs and file names: ``study.yaml``.
 """
 
 import argparse

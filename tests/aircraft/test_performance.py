@@ -1,4 +1,4 @@
-"""Performance against the hand values of step spec #26 *Validation* (SPECIFICATIONS §2.8).
+"""Performance against the reference values of its design (SPECIFICATIONS §2.8).
 
 A320 ceo point: identity wing, CFM56-5B4 at 68.3 in, k_cd0 1, M* 1.15; MTOW 78 000 kg, MLW
 66 000 kg, ``thrust_v2_n`` 97 731.66 N, ``thrust_takeoff_static_n`` 120 100 N,
@@ -91,16 +91,16 @@ def test_stall_speed_and_speeds_a320(aero, speeds):
     assert speeds["approach_speed_mps"] / MPS_PER_KT == pytest.approx(135.772, rel=REL)
     assert speeds["cl_landing_climb"] == pytest.approx(aero["cl_max_landing"] / 1.23**2, rel=1e-14)
     # Oracle 1 (published value): Airbus A320 AC rev. May 2023, final approach speed of the ceo at
-    # MLW 66 t, 136.0 kt (as recorded in step spec #22); the model is -0.2 %.
+    # MLW 66 t, 136.0 kt (as recorded in the design); the model is -0.2 %.
     assert speeds["approach_speed_mps"] / MPS_PER_KT == pytest.approx(136.0, rel=5e-3)
     # Oracle 2 (published value): VS1g of CONF 3 at 78 t, A320 FCOM LIM-13 as stored in
-    # a320_design_data.yaml stall_speeds (125 kt); C_L,max(CONF 3) is calibrated on it (#22).
+    # a320_design_data.yaml stall_speeds (125 kt); C_L,max(CONF 3) is calibrated on it.
     stall = load(REFERENCE_DIR / "a320_design_data.yaml").stall_speeds
     assert stall_speed_mps(MTOW_KG, AREA_M2, aero["cl_max_approach"]) == pytest.approx(
         stall.vs1g_conf_3_mps, rel=1e-9
     )
     assert stall.vs1g_conf_3_mps == pytest.approx(64.3056, rel=REL)
-    # V_REF is the highlift.approach_speed_mps of #22.
+    # V_REF is the highlift.approach_speed_mps.
     tree = load(REFERENCE_DIR / "a320_identity.yaml")
     discipline = AeroDiscipline("cfm56_5b4", REFERENCE_DIR, m_star=1.15)
     a320_wing = wing(AREA_M2, ASPECT_RATIO, tree.wing.sweep_c4_rad, 0.119, discipline.identity)
@@ -214,13 +214,13 @@ def test_speeds_discipline(aero, speeds):
     assert speeds["mach_v2"] == pytest.approx(speeds["v2_mps"] / 340.294, rel=REL)
 
 
-# Placeholder constants of *Validation* (calibrated in #30): K_TO of AAF tema 7 for N_e = 2 and
+# Placeholder constants of *Validation* (calibrated on the ceo): K_TO of AAF tema 7 for N_e = 2 and
 # K_L = 1 / (g0 0.107) of Scholz eq. 5.5, both in m**3/N.
 K_TAKEOFF = 0.260
 K_LANDING = 1.0 / (G0_M_S2 * 0.107)
 THRUST_TAKEOFF_STATIC_N = 120100.0
 THRUST_MAX_CLIMB_N = 25041.15
-# TOC of point A (#25, 3 % contingency): weight, cruise L/D, Mach, altitude; buffet and cruise C_L.
+# TOC of point A (3 % contingency): weight, cruise L/D, Mach, altitude; buffet and cruise C_L.
 TOC_WEIGHT_KG = 76057.8
 TOC_LIFT_TO_DRAG = 16.0196
 CL_BUFFET = 0.832
@@ -228,7 +228,7 @@ CL_CRUISE = 0.600134
 
 
 def test_field_lengths_a320(aero):
-    """TOFL and LFL with the placeholder constants (reported; #30 calibrates K_TO and K_L)."""
+    """TOFL and LFL with the placeholder constants (reported; the calibration fits K_TO and K_L)."""
     assert pytest.approx(0.953006, rel=REL) == K_LANDING
     tofl = takeoff_field_length_m(
         MTOW_KG, AREA_M2, aero["cl_max_takeoff"], 2.0 * THRUST_TAKEOFF_STATIC_N, K_TAKEOFF
@@ -297,11 +297,11 @@ A320_PERFORMANCE_POINT = {
     "altitude_cruise_m": 10668.0,
     "cl_cruise": CL_CRUISE,
     "cl_buffet": CL_BUFFET,
-    # Point B of #25: trip + reserve = MFW.
+    # Point B: trip + reserve = MFW.
     "trip_fuel_kg": 14454.137,
     "reserve_fuel_kg": 4549.928,
     "fuel_capacity_kg": 19004.065,
-    # Landing weight of point A (#25).
+    # Landing weight of point A.
     "landing_weight_kg": 67176.180,
 }
 
@@ -432,7 +432,7 @@ def test_performance_discipline_matches_functions(aero, speeds, performance, per
 def test_performance_discipline_finite_difference_plateau(performance, performance_point, variable):
     """Central differences with steps 1e-4...1e-6 x ref agree within 1e-6 relative.
 
-    At 1e-3 x ref the central truncation of the 1/S and 1/E terms is ~1e-6 (step spec #26, P2).
+    At 1e-3 x ref the central truncation of the 1/S and 1/E terms is ~1e-6.
     A derivative that is zero by construction (``DEPENDS``) is checked as
     |d| <= 1e-9 ref(output) / ref(input).
     """

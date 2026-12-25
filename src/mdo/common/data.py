@@ -94,7 +94,7 @@ class Source:
 _M_PER_KM = 1000.0  # SI prefix kilo, exact
 _KG_NS_PER_G_KNS = 1.0e-6  # g/(kN s) -> kg/(N s): 1e-3 (g -> kg) x 1e-3 (1/kN -> 1/N), exact
 
-# Unit suffix -> (SI suffix, factor). Step spec #14, Interfaces, unit suffix table.
+# Unit suffix -> (SI suffix, factor). the design, unit suffix table.
 _SUFFIXES: dict[str, tuple[str, float]] = {
     "_nd": ("_nd", 1.0),
     "_pct": ("_nd", 0.01),

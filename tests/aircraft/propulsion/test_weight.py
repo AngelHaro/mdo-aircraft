@@ -1,4 +1,4 @@
-"""Drela's historical weight model against hand calculations (step spec #20 *Validation*).
+"""Drela's historical weight model against hand calculations.
 
 M. Drela, *Turbofan weight model from historical data*, TASOPT 2.16, 11 Nov 2016: eq. 1 and
 Table 2 (bare engine), eq. 31 (accessories), eqs. 21-30 (nacelle), eq. 32 (pylon). The hand

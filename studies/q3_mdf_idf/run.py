@@ -1,7 +1,7 @@
 """MDF against IDF: one open mission of question 3 and an analytical pair, three architectures.
 
 Usage: ``python studies/q3_mdf_idf/run.py [--out DIR] [--only {aircraft,pair,all}]
-[--n-starts N]``. Contract: ``docs/knowledge/spec/2.11-question3.md``, *MDF against IDF (#41)*.
+[--n-starts N]``. Contract: ``docs/knowledge/spec/2.11-question3.md``, *MDF against IDF*.
 Inputs and file names: ``study.yaml``. Prints the median cost of each architecture and the gate
 (on the aircraft, 10 of 10 starts of each architecture converged with KKT residual <= 1e-6 and
 every optimum within 1e-6 relative of the best).
@@ -39,7 +39,7 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 STUDY_FILE = Path(__file__).with_name("study.yaml")
 FIGURE_DPI = 150
 LABELS = {"mdf_gauss_seidel": "MDF, Gauss-Seidel", "mdf_newton": "MDF, Newton", "idf": "IDF"}
-# Gate of step spec #41, Run.
+# Gate of the study.
 GATE_STARTS = 10
 KKT_LIMIT = 1e-6
 OBJECTIVE_REL = 1e-6

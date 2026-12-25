@@ -1,10 +1,11 @@
-"""Coupled A320 model against step spec #29 *Validation*.
+"""Coupled A320 model against the reference values of its design.
 
 Reference values are hand values of the design session (17 Dec 2026) built from the reference
-files, the #20 LEAP prediction (``tests/aircraft/propulsion/test_engine.py``) and the certificate
-data of ``config/reference``; each tolerance is the one of *Validation* unless stated. The MDA
+files, the LEAP prediction of the TOC thrust (``tests/aircraft/propulsion/test_engine.py``) and the
+certificate data of ``config/reference``; each tolerance is the one of *Validation* unless stated.
+The MDA
 results of the uncalibrated model are printed (run with ``-s``), not asserted: the knobs are
-provisional until #30.
+provisional until the calibration.
 """
 
 import collections
@@ -99,8 +100,8 @@ def _feedback_names(problem, order):
 def test_geometry_discipline_a320(variant, fan_in, clearance_m, capacity_kg):
     """A320 wing: span, nacelle clearance and fuel capacity.
 
-    Span = sqrt(AR S); clearance of the real fan (#16, 3 digits); capacity = usable volume x
-    785 kg/m**3 at the A320 wing (Torenbeek ratio 1 by construction, #26).
+    Span = sqrt(AR S); clearance of the real fan (3 digits); capacity = usable volume x
+    785 kg/m**3 at the A320 wing (Torenbeek ratio 1 by construction).
     """
     w = _identity().wing
     discipline = GeometryDiscipline(variant, REFERENCE_DIR)
@@ -123,7 +124,7 @@ def test_geometry_discipline_a320(variant, fan_in, clearance_m, capacity_kg):
 
 
 def test_toc_thrust():
-    """CFM56: 5 630 lbf published (1e-9); LEAP: 4 930 +- 25 lbf, the #20 prediction."""
+    """CFM56: 5 630 lbf published (1e-9); LEAP: 4 930 +- 25 lbf, predicted."""
     assert toc_thrust_n("cfm56_5b4", REFERENCE_DIR) == pytest.approx(5630.0 * N_PER_LBF, rel=1e-9)
     assert toc_thrust_n("cfm56_5b4", REFERENCE_DIR) == pytest.approx(25043.49, abs=0.005)
     leap_lbf = toc_thrust_n("leap_1a26", REFERENCE_DIR) / N_PER_LBF
@@ -143,7 +144,7 @@ def test_propulsion_group_weight():
 
 
 def test_provisional_w_rest():
-    """The provisional w_rest literal follows #20 and the reference files (0.01 kg).
+    """The provisional w_rest literal follows the engine sizing and the reference files (0.01 kg).
 
     w_rest = chart-implied ceo OEW (MZFW - payload of A, 78 t sharklet chart) - reference wing -
     CFM56 propulsion group.
@@ -250,7 +251,7 @@ def test_points_and_design_neo():
 
 @pytest.mark.parametrize("variant", ["ceo", "neo"])
 def test_mission_consistency(variant):
-    """Mission outputs = #25 closed forms at the converged K, r and weights (1e-9).
+    """Mission outputs = closed forms at the converged K, r and weights (1e-9).
 
     At B and C the tanks are full by definition, so fuel_volume_ratio = 1 (1e-9).
     """
@@ -518,7 +519,7 @@ def test_build_with_chart_weights():
 
 
 def test_k_tsfc_leap_only_scales_leap():
-    """#97 P1: the LEAP knob leaves the ceo unchanged and scales only the neo engine TSFC."""
+    """The LEAP knob leaves the ceo unchanged and scales only the neo engine TSFC."""
     import dataclasses
 
     from mdo.aircraft.model import ModelKnobs, build_aircraft
@@ -541,9 +542,9 @@ def test_k_tsfc_leap_only_scales_leap():
 
 
 def test_build_defaults_unchanged():
-    """#36 P1: without the new arguments the neo problem is the one of #29.
+    """Without the new arguments the neo problem does not change.
 
-    Range of the provisional neo at point A: 1 396 NM, recorded in ``2.10-model.md`` by #29.
+    Range of the provisional neo at point A: 1 396 NM, recorded in ``2.10-model.md``.
     """
     problem = _build("neo", "A")
     assert problem.name == "a320neo_fixed_A"
@@ -558,7 +559,7 @@ def test_build_defaults_unchanged():
 
 
 def test_thrust_toc_design_variable():
-    """#36 P1: the TOC thrust is the last design variable, not a parameter, and it acts."""
+    """The TOC thrust is the last design variable, not a parameter, and it acts."""
     leap_n = toc_thrust_n("leap_1a26", REFERENCE_DIR)
     bounds_n = (0.85 * leap_n, 1.25 * leap_n)
     problem = _build("neo", "design", design_variables=["bpr"], thrust_toc_bounds_n=bounds_n)
@@ -569,7 +570,7 @@ def test_thrust_toc_design_variable():
     assert problem.variables["thrust_toc_n"].ref == 2.5e4
     assert "thrust_toc_n" not in problem.parameters
     # At the LEAP thrust: the state of the parameter problem. Rated thrusts are linear in the
-    # sizing flow (#20), so +10 % TOC thrust gives +10 % static take-off thrust.
+    # sizing flow, so +10 % TOC thrust gives +10 % static take-off thrust.
     fixed = solve_aircraft(_build("neo", "design")).values
     same = solve_aircraft(problem).values
     assert same["trip_fuel_kg"] == pytest.approx(fixed["trip_fuel_kg"], rel=1e-12)
@@ -579,7 +580,7 @@ def test_thrust_toc_design_variable():
 
 
 def test_fixed_values():
-    """#36 P1: a fixed BPR gives the state of the same BPR as a design variable."""
+    """A fixed BPR gives the state of the same BPR as a design variable."""
     problem = _build("neo", "design", fixed_values={"bpr": 9.0})
     assert problem.design_variables == ()
     assert problem.parameters["bpr"] == 9.0
@@ -592,7 +593,7 @@ def test_fixed_values():
 
 
 def test_new_argument_errors():
-    """#36 P1: negative controls of ``thrust_toc_bounds_n`` and ``fixed_values``."""
+    """Negative controls of ``thrust_toc_bounds_n`` and ``fixed_values``."""
     leap_n = toc_thrust_n("leap_1a26", REFERENCE_DIR)
     for bounds_n, match in (
         ((math.nan, 3e4), "must be finite"),

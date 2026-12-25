@@ -1,6 +1,6 @@
 """Calibration of the coupled model on the A320ceo (SPECIFICATIONS §2.10).
 
-Contract and data roles: ``docs/knowledge/spec/2.10-calibration.md`` (#28). Each knob of
+Contract and data roles: ``docs/knowledge/spec/2.10-calibration.md``. Each knob of
 :class:`~mdo.aircraft.model.ModelKnobs` is identified from its own datum, one block at a time, so
 the sensitivity matrix is block-triangular and nothing is iterated across blocks. The neo never
 enters the fit.
@@ -62,9 +62,9 @@ from mdo.core.variables import Value
 ChartKey = tuple[Variant, float]
 """(variant, MTOW in t) of an Airbus payload-range chart."""
 
-REPRODUCED_REL_TOL: float = 1e-9  # knobs of a fresh calibration against the file (#30)
+REPRODUCED_REL_TOL: float = 1e-9  # knobs of a fresh calibration against the file
 
-# Knobs of question 1 stage 2 (#97), kept out of the ceo calibration file.
+# Knobs of question 1 stage 2, kept out of the ceo calibration file.
 NEO_KNOBS: tuple[str, ...] = ("k_tsfc_leap",)
 
 CHARTS: Mapping[ChartKey, str] = MappingProxyType(
@@ -84,7 +84,7 @@ FENCE_CHARTS: Mapping[float, str] = MappingProxyType(
 
 SECOND_SEGMENT_MIN: float = 0.024  # CS 25.121(b), twin
 TAKEOFF_FIT_RUNWAYS_FT: tuple[float, ...] = (4000.0, 5000.0, 6000.0, 7000.0)
-CLIMB_LIMITED_RUNWAY_FT: float = 10000.0  # 83.7 t on the AC curve (#28 block 4b)
+CLIMB_LIMITED_RUNWAY_FT: float = 10000.0  # 83.7 t on the AC curve
 LANDING_FIT_WEIGHTS_T: tuple[float, ...] = (55.0, 60.0, 62.5, 65.0, 67.4, 70.0)
 GATE_G2_TOLERANCE: float = 0.03  # SPECIFICATIONS §7, gate G2
 
@@ -116,7 +116,7 @@ _VALIDATION_LANDING_WEIGHTS_T = (60.0, 65.0)
 _FT_PER_KFT = 1000.0
 _FIT_CHART_MTOW_T = 78.0  # 2.10-calibration.md, Roles of the data
 _HOLD_OUT_CHART_MTOW_T = 73.5
-_M_STAR_BRACKET = (1.15, 1.40)  # step spec #30, Interfaces
+_M_STAR_BRACKET = (1.15, 1.40)
 _M_STAR_XTOL = 1e-12
 _K_CD0_BRACKET = (0.80, 1.60)
 _KNOB_XTOL = 1e-10  # k_cd0 and v2_factor
@@ -320,7 +320,7 @@ def chart_range_m(
 
 
 def chart_apparent_k_m(chart: ChartWeights, range_a_m: float, range_b_m: float) -> float:
-    """Apparent range parameter of the A-B segment, in m (primer eq. 38; AAF tema 10).
+    """Apparent range parameter of the A-B segment, in m (AAF tema 10).
 
     Parameters
     ----------
@@ -980,7 +980,7 @@ def write_calibration(
     tree = {
         "source": {
             "document": "mdo.aircraft.calibration.calibrate() "
-            "(design: docs/knowledge/spec/2.10-calibration.md, #28)",
+            "(design: docs/knowledge/spec/2.10-calibration.md)",
             "commit": commit,
             "read_on": datetime.date.today(),
         },
@@ -1072,7 +1072,7 @@ def load_knobs(
     path : str or os.PathLike
         The ceo calibration: every knob of :class:`ModelKnobs` but those of :data:`NEO_KNOBS`.
     neo_path : str or os.PathLike or None
-        The neo calibration of question 1 stage 2 (#97), written by
+        The neo calibration of question 1 stage 2, written by
         :func:`mdo.aircraft.question1.write_neo_calibration`; None keeps ``k_tsfc_leap`` = 1
         (stage 1).
 
@@ -1130,7 +1130,7 @@ def _main(argv: Sequence[str] | None = None) -> int:
     ``--write`` it writes ``--out`` instead; the commit gets "-dirty" if tracked files changed.
     Paths default to the repository of this file, so the command works from any directory.
     """
-    parser = argparse.ArgumentParser(description="Recalibrate the model on the A320ceo (#30)")
+    parser = argparse.ArgumentParser(description="Recalibrate the model on the A320ceo")
     parser.add_argument("--write", action="store_true", help="write --out instead of comparing")
     parser.add_argument("--out", type=Path, default=_REPO_DIR / "config/calibration/ceo.yaml")
     parser.add_argument("--reference", type=Path, default=_REPO_DIR / "config/reference")

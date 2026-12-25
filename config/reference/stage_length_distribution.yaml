@@ -1,26 +1,18 @@
-# Stage-length distribution of the A320 class for question 2 on a mission mix (#105). The numbers
-# of the distribution are read from the slide; the groups, the sensitivities and the coverage are
-# project decisions (plans/105-q2-mission-mix.md). Bin i spans bin_lower_edges_nm[i] to
-# bin_upper_edges_nm[i], both included, and cumulative_pct[i] of the departures are no longer.
+# Mission mix of the A320 class (questions 1 to 3): five groups of stage lengths. The share of the
+# departures and the mean range of each group are our own aggregation of a published chart; the
+# groups, the sensitivities and the coverage are choices of the project.
 source:
-  document: "Project decision, step spec #105 (plans/105-q2-mission-mix.md)"
+  document: "Own aggregation in five groups of the stage lengths of 180-200 seat aircraft in Hornung, M., Aircraft Design Advanced, Lecture 2: Hybrid Electric Aircraft, Part 1, TUM, AY 2026, slide 35 (after ACI 2009 forecast and OAG 2010 data)"
   read_on: 2026-12-19
-stage_length_distribution:
-  source:
-    document: "Hornung, M., Aircraft Design Advanced, Lecture 2: Hybrid Electric Aircraft, Part 1, TUM, AY 2026, slide 35 'Market demand analysis: Mission range' (based on ACI 2009 forecast and OAG 2010 data)"
-    read_on: 2026-12-19
-    locator: "slide 35, cumulative bars 'Stage length for 180-200 seat A/C'"
-  status: verified
-  aircraft_class: "180-200 seats (the A320 has 150-180: a declared caveat)"
-  bin_lower_edges_nm: [1, 51, 101, 151, 201, 251, 301, 351, 401, 451, 501, 551, 601, 651, 701, 751, 801, 851, 901, 951, 1001, 1051, 1101, 1151, 1201, 1251, 1301, 1351, 1401, 1451]
-  bin_upper_edges_nm: [50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850, 900, 950, 1000, 1050, 1100, 1150, 1200, 1250, 1300, 1350, 1400, 1450, 1500]
-  cumulative_pct: [0, 1, 3, 8, 16, 24, 30, 38, 43, 49, 54, 59, 63, 68, 71, 75, 77, 79, 81, 83, 84, 85, 87, 87, 89, 90, 91, 92, 92, 93]
-  open_bin: {lower_nm: 1501, cumulative_pct: 100}  # "1500+"
+  locator: "docs/knowledge/spec/2.11-question2.md, Mission mix"
+aircraft_class: "180-200 seats (the A320 has 150-180: a declared caveat)"
 groups:
-  upper_edges_nm: [600, 900, 1400, 1500]  # closed groups; the open bin is the last group
   names: ["0-600", "600-900", "900-1400", "1400-1500", "1500+"]
-  open_bin_route: JFK-LAX  # its range: Lido ESAD of a320_design_data.yaml (A320-214 row)
-  open_bin_sensitivity_nm: [1750, 3000]
+  share_pct: [59, 20, 13, 1, 7]  # of the departures
+  upper_edges_nm: [600, 900, 1400, 1500]  # of the closed groups; the open group is the last one
+  mean_range_nm: [350.07627118644064, 728.0, 1121.6538461538462, 1475.5]  # weighted by departures
+  open_group_route: JFK-LAX  # its range: Lido ESAD of a320_design_data.yaml (A320-214 row)
+  open_group_sensitivity_nm: [1750, 3000]
 payload_route: JFK-DEN  # payload of every mission: Lido A320-214 row, as question 1
 ceiling_coverage_nm: 1500  # the ceiling is required on every flight up to here (93 %)
 design_range_mission: {variant: neo, mtow: mtow_79000, point: A}  # a320_airbus_ac.yaml payload_range

@@ -1,4 +1,4 @@
-"""Study of question 1 on the stage-length mix (step spec #106)."""
+"""Study of question 1 on the stage-length mix."""
 
 import copy
 import importlib.util
@@ -65,7 +65,7 @@ def test_outputs(out_dir):
     assert set(tree) == KEYS
     assert tree["commit"]
     assert len(tree["config_hash"]) == 64
-    assert tree["knobs"]["k_tsfc_leap"] < 1.0  # stage 2 (#97)
+    assert tree["knobs"]["k_tsfc_leap"] < 1.0  # stage 2
     assert len(tree["trip_fuel_kg"]) == 11
     assert abs(tree["closure_error_points"]) <= 1e-9  # gate: round-off only
 
@@ -144,7 +144,7 @@ def test_committed_reproducible(out_dir):
 
 
 def test_prototype_values(out_dir):
-    """Design-session prototype (step spec #106, Validation), printed to 4 decimals of a point."""
+    """Design-session prototype, printed to 4 decimals of a point."""
     tree = _tree(out_dir / "decomposition_mix.json")
     by_mission = {mission["name"]: mission["total_points"] for mission in tree["by_mission"]}
     assert by_mission == pytest.approx(
