@@ -5,7 +5,7 @@ of Transport Aircraft", J. Aircraft 46(5), 2009, 1593-1606, doi:10.2514/1.41367.
 curve C_LB(M) of a known wing is carried to the 2-D plane normal to the maximum-thickness line by
 simple sweep theory (eqs. 8-13), multiplied by the fractional-change factors of sweep, tip
 thickness and tip camber (eqs. 16-17) and carried back with the sweep of the target wing (eqs.
-18-21). The seed is the A320 curve of the FCOM buffet-onset chart (step spec #73).
+18-21). The seed is the A320 curve of the FCOM buffet-onset chart.
 """
 
 import math

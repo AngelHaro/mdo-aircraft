@@ -1,4 +1,4 @@
-"""One engine sized from its TOC thrust against step spec #20 *Validation*.
+"""One engine sized from its TOC thrust against the reference values of its design.
 
 Reference values: the design-session prototype (16 Dec 2026) and the certificate data of
 ``config/reference/engines.yaml``; each tolerance is the one of *Validation*. The LEAP-1A26 cases

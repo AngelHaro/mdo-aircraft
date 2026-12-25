@@ -32,10 +32,10 @@ extensions = [
 ]
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 templates_path = ["_templates"]  # relative to this folder (docs/sphinx/)
-# The site starts at docs/sphinx/index.md. Templates, build output, the blueprint, the
-# primer and the report (they have their own PDFs) and design backups are not pages.
+# The site starts at docs/sphinx/index.md. Templates, build output, the report and the two
+# guides in Spanish (they have their own PDFs) are not pages.
 root_doc = "sphinx/index"
-exclude_patterns = ["sphinx/_build", "sphinx/_templates", "blueprint", "design", "primer", "report"]
+exclude_patterns = ["sphinx/_build", "sphinx/_templates", "report", "theory", "walkthrough"]
 language = "en"
 
 # -- autosummary: automatic discovery of modules ----------------------------

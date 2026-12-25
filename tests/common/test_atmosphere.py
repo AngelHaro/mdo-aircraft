@@ -15,7 +15,7 @@ US76_TABLE_I = [
     (11000.0, 216.65, 22632.1, 0.36392, 295.07),
     (20000.0, 216.65, 5474.89, 0.088035, 295.07),
 ]
-# The table is given to 5-6 significant digits and the project accepts 0.1 % (step spec, Done
+# The table is given to 5-6 significant digits and the project accepts 0.1 % (Done
 # when). A wrong exponent, a missing stratosphere layer or a wrong gas constant is off by > 1 %.
 REL_TOL_US76 = 1e-3
 
@@ -72,7 +72,7 @@ def test_out_of_range_raises(h_m: float | np.ndarray) -> None:
 
 
 def test_sutherland_viscosity() -> None:
-    """US76 eq. 51: sea level 1.7894e-5 Pa s (US76 Table I); cruise point of step spec #22."""
+    """US76 eq. 51: sea level 1.7894e-5 Pa s (US76 Table I); cruise point of the design."""
     assert dynamic_viscosity_pa_s(288.15) == pytest.approx(1.7894e-5, rel=1e-4)
     t_cruise_k = isa(10668.0).temperature_K
     assert t_cruise_k == pytest.approx(218.808, rel=1e-6)

@@ -1,4 +1,4 @@
-"""MDF of a core problem in OpenMDAO: Sellar against its published values (step spec #44)."""
+"""MDF of a core problem in OpenMDAO: Sellar against its published values."""
 
 import ast
 import math

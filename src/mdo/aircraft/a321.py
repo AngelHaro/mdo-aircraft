@@ -1,4 +1,4 @@
-"""Cross-check of the A320 calibration on the A321ceo and A321neo (SPECIFICATIONS §2.11, #46).
+"""Cross-check of the A320 calibration on the A321ceo and A321neo (SPECIFICATIONS §2.11).
 
 The model of :mod:`mdo.aircraft.model` predicts the Airbus payload-range points and the Lido fuel
 of the A321 with every knob as it was fitted on the A320. One number of the model changes, the
@@ -35,7 +35,7 @@ _IDENTITY_FILE = "a320_identity.yaml"
 _VARIANTS: tuple[Variant, ...] = ("ceo", "neo")
 _CHART_MTOWS_T: tuple[float, ...] = (89.0, 93.5)
 _CHART_POINTS: tuple[str, ...] = ("A", "B", "C")
-# Chart whose point B gives the one empty weight of each variant (step spec #46, Decisions).
+# Chart whose point B gives the one empty weight of each variant.
 _OEW_CHART_MTOW_T: Mapping[Variant, float] = {"ceo": 89.0, "neo": 93.5}
 _LIDO_MTOW_KG = 93_500.0  # certificate weight of the Lido states; it enters no fuel or range
 

@@ -11,7 +11,6 @@ dist/
 # Documentation and report builds
 docs/sphinx/_build/
 docs/sphinx/api/generated/
-report/build/
 docs/walkthrough/build/
 
 # Results and data: commit only small reference summaries
@@ -25,14 +24,14 @@ results/*/raw/
 .idea/
 .DS_Store
 
-# Claude Code local settings
-.claude/settings.local.json
+# Local files of AI agents
+.claude/
+.jaro/
 
-# LaTeX builds of the knowledge primer
-docs/primer/build/
+# LaTeX builds
+docs/report/build/
 docs/theory/build/
-.jaro/runs/
-.jaro/state/
+
 .env
 
 # Copyrighted source documents kept locally next to the notes (AIAA papers, Airbus manuals): never committed

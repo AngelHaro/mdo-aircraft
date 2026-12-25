@@ -1,6 +1,6 @@
-"""Weights against the hand values of step spec #23 *Validation* (SPECIFICATIONS §2.7).
+"""Weights against the reference values of its design (SPECIFICATIONS §2.7).
 
-Expected values: design session of 16 Dec 2026 (AH), recomputed by hand. Tolerance 1e-4 relative
+Expected values: design session of 16 Dec 2026, recomputed by hand. Tolerance 1e-4 relative
 unless stated; the remodelled cases are printed to 1e-3 kg.
 """
 
@@ -133,7 +133,7 @@ def _fernandes_wing(area_m2, span_struct_m):
     ],
 )
 def test_torenbeek_published(mzfw_kg, area_m2, span_struct_m, published_kg):
-    """Wing weights computed by others with the same equation (step spec #129, Validation).
+    """Wing weights computed by others with the same equation.
 
     E. Fernandes, FH Hamburg, 8 Jan 2000, Tabelle 2.1, p. 11: n_ult 3.75, b_s / t_r = 40. 5e-4
     relative: b_s is printed to 0.01 m, and the weight goes as about b_s**0.75.

@@ -40,7 +40,7 @@ from mdo.common.data import load
 from mdo.core.discipline import Discipline
 from mdo.core.variables import Value, Variable
 
-# Field condition of the take-off and approach constraints (step spec #26, Interfaces): C_D0 of the
+# Field condition of the take-off and approach constraints: C_D0 of the
 # build-up at M 0.2, ISA sea level (Scholz, HAW Aircraft Design ch. 5.4, takes the clean C_D0 for
 # the low-speed polar).
 LOW_SPEED_MACH: float = 0.2
@@ -96,9 +96,9 @@ class AeroDiscipline(Discipline):
     reference_dir : str or os.PathLike
         Directory of the reference YAML files (``config/reference``).
     m_star : float
-        Technology factor M* of Torenbeek eq. 7-38 (calibrated in #28).
+        Technology factor M* of Torenbeek eq. 7-38 (calibrated on the ceo).
     k_cd0 : float
-        Calibration factor on C_D0 (#28).
+        Calibration factor on C_D0.
     takeoff_config, landing_config, approach_config : {"1", "1+F", "2", "3", "FULL"}
         High-lift configurations of the take-off, landing and approach-climb C_L,max.
     kappa : float or None
@@ -178,7 +178,7 @@ class AeroDiscipline(Discipline):
         self.fits: DragFactorFits = DragFactorFits.from_reference(datcom)
         self.high_lift: HighLiftModel = calibrate_high_lift(identity_tree, design_data)
         self.buffet_seed: BuffetSeed = BuffetSeed.from_reference(design_data, identity_tree)
-        # Tip t/c moves in proportion to the design mean t/c (step spec #73, Decisions).
+        # Tip t/c moves in proportion to the design mean t/c.
         self.tip_to_mean_thickness: float = float(
             identity_tree.wing.thickness_tip_nd / identity_tree.wing.thickness_mean_nd
         )

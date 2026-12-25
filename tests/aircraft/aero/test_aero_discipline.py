@@ -1,4 +1,4 @@
-"""AeroDiscipline against the module functions and the core contract (step spec #22, P4).
+"""AeroDiscipline against the module functions and the core contract.
 
 Expected values: the outputs are the functions of ``drag.py`` and ``highlift.py`` at the A320
 point (exact); finite differences check the smoothness the optimiser needs.
@@ -251,7 +251,7 @@ def test_leap_point_standalone():
 
 
 def test_approach_config_and_low_speed_cd0(cfm_discipline):
-    """CONF 3 C_L,max and the C_D0 at M 0.2, sea level (step spec #26 *Validation*).
+    """CONF 3 C_L,max and the C_D0 at M 0.2, sea level.
 
     Hand values (design session 17 Dec 2026, 1e-5 relative): C_D0 0.0151919 at M 0.2 sea level
     against 0.0171347 in cruise; C_L,max 2.467350 (CONF 3), 2.084361 (1+F), 2.677246 (FULL).

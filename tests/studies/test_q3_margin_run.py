@@ -1,4 +1,4 @@
-"""Study of the margin check of question 3 (step spec #118).
+"""Study of the margin check of question 3.
 
 The committed ``results/q3_margin/margin.json`` against a fresh run of three cases, its keys, its
 verdict against its own cases and the prototype gains of *Validation*.
@@ -20,7 +20,7 @@ REPO_DIR = Path(__file__).resolve().parents[2]
 COMMITTED_DIR = REPO_DIR / "results" / "q3_margin"
 FRESH_CASES = ("nominal", "kappa_plus", "kappa_minus")
 PROBLEMS = ("engine_only", "full", "fixed_thickness")
-# Step spec #118, Measurement: 1e-5 relative in fuel, 2e-5 absolute in each gain; the design
+# design value: 1e-5 relative in fuel, 2e-5 absolute in each gain; the design
 # position is judged by its fuel, not compared (numerical-tests §13).
 REL_FUEL = 1e-5
 ABS_GAIN = 2e-5
@@ -231,11 +231,11 @@ def test_verdict_matches_cases():
 
 
 def test_gate():
-    """Gate of step spec #118 *Run*: every optimum but torenbeek's converged, KKT <= 1e-6."""
+    """Gate of the design: every optimum but torenbeek's converged, KKT <= 1e-6."""
     cases = _tree(COMMITTED_DIR / "margin.json")["cases"]
     assert _gate_failures(cases) == []
     # The two optima within 1 m of the tropopause converge. Not asserted by which route, an ordinary
-    # start or the two-sided rule of D-AH-20261221-1500-1: it depends on the platform (#129, #141).
+    # start or the two-sided rule of ``tropopause_optimum``: it depends on the platform.
     optima = {f"{name}/{label}": case[label] for name, case in cases.items() for label in PROBLEMS}
     near = [
         key
@@ -262,7 +262,7 @@ def test_gate():
     ],
 )
 def test_prototype_values(name, gain, gain_fixed):
-    """The design-session prototype of #141 (tail arm 17.56 m), +/- 0.01 points of gain."""
+    """The design-session prototype (tail arm 17.56 m), +/- 0.01 points of gain."""
     case = _tree(COMMITTED_DIR / "margin.json")["cases"][name]
     assert case["gain"] == pytest.approx(gain, abs=1e-4)
     assert case["gain_fixed_thickness"] == pytest.approx(gain_fixed, abs=1e-4)

@@ -1,4 +1,4 @@
-% Redesigning the A320 around its engine: technical report. Outline: docs/report/outline.md
+% Redesigning the A320 around its engine: technical report
 % Build: cd docs/report && latexmk main.tex   (PDF in docs/report/build/)
 % Every result comes from generated/, written by scripts/make_artifacts.py from the committed
 % results. Never type a result by hand: input data are typed with their citation, results are \Val...
@@ -18,6 +18,7 @@
 \DeclareSIUnit\inch{in}
 \usepackage{booktabs,tabularx,array}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit}
@@ -33,7 +34,7 @@
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 
 % --- Draft marks. \draftfalse for the final version: it must then contain no pending mark.
-\newif\ifdraft\drafttrue
+\newif\ifdraft\draftfalse
 \def\pendingmark{?}  % not \newcommand: \ifx also compares \long
 \newcommand{\pendingbox}[1]{\textcolor{red!70!black}{[pending: #1]}}
 \newcommand{\draftnote}[1]{\ifdraft\par\smallskip\noindent
@@ -65,7 +66,8 @@
 
 \title{Redesigning the A320 around its engine:\\ a multidisciplinary optimisation study of the
 A320ceo, the A320neo and a remodelled A320}
-\author{Ángel Haro Solís\\\small Technical University of Munich}
+\author{Ángel Haro Solís\thanks{MSc student in Aerospace at the Technical University of Munich. This is a personal project: it is not part of a course and
+has not been reviewed by the university or by Airbus.}\\\small Technical University of Munich}
 \date{December 2026\ifdraft\ --- working draft\fi}
 
 \begin{document}

@@ -1,4 +1,4 @@
-"""Fuel-time front of question 3 against step spec #42 *Validation*.
+"""Fuel-time front of question 3 against the reference values of its design.
 
 Oracles: a two-variable problem whose front is known by hand, the mean time by hand from the
 mission mix, the envelope theorem and the prototype of the design session.
@@ -25,8 +25,8 @@ from mdo.core.variables import Variable
 
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 REFERENCE_DIR = CONFIG_DIR / "reference"
-NEO_BLOCK_TIME_S = 19617.15  # step spec #42, Validation
-REL_FUEL = 1e-5  # step spec #42, Validation and Measurement
+NEO_BLOCK_TIME_S = 19617.15  # design value
+REL_FUEL = 1e-5  # design value
 REL_PROTOTYPE_COST_INDEX = 5e-3
 FRONT = {  # prototype: time factor -> fuel (kg), cost index (kg/min)
     0.985: (3288.692, 25.80),

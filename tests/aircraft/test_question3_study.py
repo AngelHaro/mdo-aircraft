@@ -1,4 +1,4 @@
-"""Exploration, ranking and split of the gain of question 3 against step spec #40 *Validation*.
+"""Exploration, ranking and split of question 3 against the reference values of its design.
 
 Oracles: functions whose regression is known in closed form, explicit refits for the
 leave-one-out residuals, a toy problem with counted failures, and the prototype values of the
@@ -159,7 +159,7 @@ def test_sample_in_the_box(box):
     fractions["aspect_ratio"] = (columns["aspect_ratio"] - 8.4) / (ar_max - 8.4)
     for name, u in fractions.items():
         assert sorted(numpy.floor(u * n)) == list(range(n)), name
-    # Step spec #40, Data contracts: the area and the aspect ratio are correlated.
+    # the design: the area and the aspect ratio are correlated.
     correlation = numpy.corrcoef(columns["wing_area_m2"], columns["aspect_ratio"])[0, 1]
     assert correlation == pytest.approx(-0.61, abs=0.005)
     assert not numpy.allclose(sample, q3s.sample_designs(box, THRUST_BOUNDS_N, n, seed=1))

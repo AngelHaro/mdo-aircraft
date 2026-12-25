@@ -1,4 +1,4 @@
-"""One engine sized from its top-of-climb thrust (SPECIFICATIONS §2.5; step spec #20).
+"""One engine sized from its top-of-climb thrust (SPECIFICATIONS §2.5).
 
 The chain: design-point cycle at top of climb (TOC) -> mass flow -> fan diameter (continuity,
 times the factor ``k_D``) -> Drela weights -> cruise TSFC and the thrust available at the maximum
@@ -33,9 +33,9 @@ FPR_TOL: float = 1e-10
 STATIC_MACH: float = 1e-4
 """Mach number of the "static" take-off rating; ``cycle_point`` rejects ``mach = 0``."""
 
-_TAKEOFF_TT4_BRACKET_K: tuple[float, float] = (0.0, 400.0)  # step spec #20, Delta Tt4 search
+_TAKEOFF_TT4_BRACKET_K: tuple[float, float] = (0.0, 400.0)  # the design, Delta Tt4 search
 _TAKEOFF_TT4_TOL_K: float = 1e-9
-_BASE_TECH = CycleTechnology()  # primer §3.4 base technology, default of the lapse ratio
+_BASE_TECH = CycleTechnology()  # 2.5-propulsion.md base technology, default of the lapse ratio
 
 
 def _check_name(name: str) -> None:
@@ -401,7 +401,7 @@ def size_engine(
     sizing: SizingCondition,
     calibration: PropulsionCalibration,
 ) -> EngineSizing:
-    """Size one engine from its TOC thrust: the whole chain of step spec #20.
+    """Size one engine from its TOC thrust: the whole chain of the design.
 
     Cycle at the sizing condition (climb rating) -> ``m_dot_TOC = F_TOC / Fs`` -> ``D_fan = k_D
     D_raw`` -> corrected core flow -> Drela engine (times ``k_W``), nacelle and pylon weights;

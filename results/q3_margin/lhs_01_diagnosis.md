@@ -105,7 +105,7 @@ objective and two active rows have a kink at the optimum. Hypothesis: the finite
 gradients across the kink are what keeps the KKT residual at 3e-4 to 1.3e-3; check: the KKT
 residual with one-sided differences on the side of the final altitude (about one minute).
 
-## Resolution (review of 21 Dec 2026, D-AH-20261221-1500-1)
+## Resolution (review of 21 Dec 2026)
 
 The hypothesis holds. `question3.tropopause_optimum` solves each side of 11 000 m. Two hypercube
 starts per side besides the first one (at the neo, its altitude moved to the side), on Linux:

@@ -1,4 +1,4 @@
-"""Study of the geometry figures (step spec #142). Not marked slow: the study takes seconds."""
+"""Study of the geometry figures. Not marked slow: the study takes seconds."""
 
 import copy
 import importlib.util
@@ -15,7 +15,7 @@ import yaml
 REPO_DIR = Path(__file__).resolve().parents[2]
 COMMITTED = REPO_DIR / "results" / "x_geometry" / "geometry.json"
 FIGURES = ("planform.png", "sections.png", "nacelles.png")
-# Step spec #142, P3: closed-form geometry at 1e-9 relative; the neo fan comes from an MDA solved to
+# design value: closed-form geometry at 1e-9 relative; the neo fan comes from an MDA solved to
 # 1e-8, and the width, length and clearance of its nacelle derive from it.
 REL_GEOMETRY = 1e-9
 REL_NEO = {
@@ -243,7 +243,7 @@ def test_equal_axes(study, scene):
 
 
 def test_page_figures():
-    """Page 2.4 shows the three committed figures (and those of other studies, #143)."""
+    """Page 2.4 shows the three committed figures (and those of other studies)."""
     page = REPO_DIR / "docs" / "knowledge" / "spec" / "2.4-geometry.md"
     links = re.findall(r"!\[[^\]]+\]\(([^)]+)\)", page.read_text(encoding="utf-8"))
     shown = [(page.parent / link).resolve() for link in links]

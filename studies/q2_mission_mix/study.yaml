@@ -1,8 +1,8 @@
-# Question 2 on the stage-length mix (SPECIFICATIONS §2.11, #105): inputs and outputs of run.py.
+# Question 2 on the stage-length mix (SPECIFICATIONS §2.11): inputs and outputs of run.py.
 # Paths from the repository root. The mix is config/reference/stage_length_distribution.yaml.
 reference_dir: config/reference
 calibration: config/calibration/ceo.yaml
-neo_calibration: config/calibration/neo.yaml  # k_tsfc_leap of question 1 stage 2 (#97)
+neo_calibration: config/calibration/neo.yaml  # k_tsfc_leap of question 1 stage 2
 outputs:
   directory: results/q2_mission_mix
   optimum: optimum.json

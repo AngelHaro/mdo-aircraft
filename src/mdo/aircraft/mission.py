@@ -4,7 +4,7 @@ The fuel chain follows the flight phases of the UPM course notes (Aeronaves de A
 tema 8): engine start, taxi, take-off, climb, cruise, descent, landing and taxi-in, with the short
 segments charged by the Roskam (1986) weight fractions of ``mission.yaml`` and the cruise by the
 Breguet range equation at constant lift coefficient and Mach number (cruise climb, AAF tema 6;
-primer eq. 2). The reserves follow the EASA basic fuel scheme chosen in #24 (contingency as a
+Breguet, AAF tema 6). The reserves follow the EASA basic fuel scheme (contingency as a
 fraction of trip fuel, 200 NM alternate, 30 min final hold), computed with the same model in the
 phase order of AAF tema 8. Everything is in closed form, so it is smooth for SLSQP. Weights are in
 kg: every relation is homogeneous in weight, so g0 cancels. Derivation and hypotheses:
@@ -105,7 +105,7 @@ class MissionFractions:
 
 @dataclass(frozen=True)
 class ReservesPolicy:
-    """EASA AMC1 CAT.OP.MPA.181 basic scheme as stored in mission.yaml (#24).
+    """EASA AMC1 CAT.OP.MPA.181 basic scheme as stored in mission.yaml.
 
     Raises
     ------
@@ -162,7 +162,7 @@ def true_airspeed_mps(mach: float, altitude_m: float) -> float:
 def range_parameter_m(
     mach: float, altitude_m: float, lift_to_drag: float, tsfc_kg_ns: float
 ) -> float:
-    """Breguet range parameter K = V (L/D) / (g0 TSFC) (AAF tema 6; primer eq. 2). m.
+    """Breguet range parameter K = V (L/D) / (g0 TSFC) (AAF tema 6). m.
 
     Raises
     ------
@@ -286,7 +286,7 @@ def mission_range(
     """Range for a given TOW and ZFW: R = K ln(TOW * fractions.trip / LW).
 
     The whole stage distance is flown in the Breguet cruise; the short segments only charge their
-    fuel (AAF tema 10; primer eqs. 36-38).
+    fuel (AAF tema 10).
 
     Raises
     ------
@@ -367,7 +367,7 @@ def block_time_s(range_m: float, mach: float, altitude_m: float) -> float:
 def range_parameter_from_points(
     range_1_m: float, payload_1_kg: float, range_2_m: float, payload_2_kg: float, oew_kg: float
 ) -> float:
-    """K = (R2 - R1) / ln((OEW + PL1) / (OEW + PL2)) (primer eq. 38; AAF tema 10). m.
+    """K = (R2 - R1) / ln((OEW + PL1) / (OEW + PL2)) (AAF tema 10). m.
 
     Raises
     ------
@@ -388,7 +388,7 @@ def fuel_capacity_kg(usable_fuel_m3: float, density_kg_m3: float) -> float:
     return usable_fuel_m3 * density_kg_m3
 
 
-# Discipline variables (step spec #25, Interfaces); ref of each in the spec table.
+# Discipline variables; ref of each in the spec table.
 _COMMON_INPUTS: tuple[Variable, ...] = (
     Variable("oew_kg", "kg", ref=4.5e4),
     Variable("lift_to_drag", "1", ref=18.0),
@@ -448,7 +448,7 @@ class MissionDiscipline(Discipline):
         Directory of ``mission.yaml``; a relative path is resolved against the current working
         directory.
     k_reserve : float
-        Factor on the reserve fuel (1: the EASA reserves of the model; calibrated in #28).
+        Factor on the reserve fuel (1: the EASA reserves of the model; calibrated on the ceo).
     k_short_segments : float
         Factor on the fuel of every short segment, :meth:`MissionFractions.scaled`; applied in
         the trip and in the reserve chain.

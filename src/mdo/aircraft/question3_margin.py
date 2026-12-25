@@ -41,7 +41,7 @@ WING_WEIGHT_RANGE: tuple[float, float] = (0.8, 1.2)
 """Factor on the wing-weight change: Sforza's two Torenbeek factors (2.7-weights.md)."""
 
 CLIMB_THRUST_RANGE: tuple[float, float] = (0.95, 1.05)
-"""Factor on the climb thrust of the ceiling at fixed take-off thrust (D-AH-20261219-0100-1)."""
+"""Factor on the climb thrust of the ceiling at fixed take-off thrust."""
 
 FIXED_THICKNESS: float = 0.119
 """Mean t/c of the A320 wing (``a320_identity.yaml``), held in the t/c-fixed problem."""
@@ -189,7 +189,7 @@ def solve_case(
 ) -> MarginResult:
     """Solve one case: the neo limits, then the engine-only, full and t/c-fixed optima.
 
-    Each optimum is :func:`~mdo.aircraft.question3.optimise_q3` with the balance rows of #117
+    Each optimum is :func:`~mdo.aircraft.question3.optimise_q3` with the balance rows
     and :func:`~mdo.aircraft.question3.best_q3` of ``n_starts`` under ``case.settings``; one that
     does not converge from the neo is solved again from :data:`RETRY_STARTS` starts, and from both
     sides of the tropopause if it stops there. A gain

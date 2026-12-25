@@ -4,7 +4,7 @@ Method of the course notes (UPM *Aeronaves de Ala Fija*, AAF, tema 13, slides 23
 value scales with cos L_c4 (the AAF table normalises C_L,max by cos L), and each device adds
 ``0.92 cos L_c4 (S_fw/S) Delta c_l,max``. The chord ratio c'/c, the Fowler motion and the
 deflection effect of the A320 devices are not public, so one lumped factor K per configuration is
-calibrated on the A320 1-g stall speeds VS1g (step spec #22, Decisions).
+calibrated on the A320 1-g stall speeds VS1g.
 """
 
 import math
@@ -17,11 +17,11 @@ from mdo.common.constants import G0_M_S2
 
 HighLiftConfig = Literal["1", "1+F", "2", "3", "FULL"]
 WING_TRANSFER: float = 0.92  # AAF tema 13 slide 23
-DELTA_CL_FOWLER: float = 1.3  # AAF tema 13 slide 24, times c'/c (c'/c = 1, step spec #22)
-DELTA_CL_SLAT: float = 0.4  # AAF tema 13 slide 24, times c'/c (c'/c = 1, step spec #22)
+DELTA_CL_FOWLER: float = 1.3  # AAF tema 13 slide 24, times c'/c (c'/c = 1)
+DELTA_CL_SLAT: float = 0.4  # AAF tema 13 slide 24, times c'/c (c'/c = 1)
 APPROACH_FACTOR: float = 1.23  # V_REF = 1.23 V_SR, CS 25.125
 
-# Configuration -> key of a320_design_data.yaml stall_speeds (step spec #22, Data contracts).
+# Configuration -> key of a320_design_data.yaml stall_speeds.
 _VS1G_KEYS: dict[str, str] = {
     "1": "vs1g_conf_1_mps",
     "1+F": "vs1g_conf_1f_mps",

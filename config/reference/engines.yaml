@@ -1,21 +1,21 @@
-# Engines of the reference pair (primer Table 10). Units in the key suffix: _in inches,
+# Engines of the reference pair. Units in the key suffix: _in inches,
 # _kg kilograms, _dan decanewtons, _lbf pound-force, _m metres, _K kelvin, _ft feet,
 # _nd dimensionless. `status` is block-level: every value with its own status sits in its own
 # block, with its own `source`.
 
 cfm56_5b4:
   source:
-    document: EASA TCDS E.003; Aircraft Commerce 2019 (primer Table 10)
+    document: EASA TCDS E.003; Aircraft Commerce 2019
     read_on: 2026-12-14
   bpr_nd: 5.7
   fan_diameter_in: 68.3
   dry_weight_kg: 2454.8              # dry (TCDS E.003)
   takeoff_thrust_dan: 12010          # -5B4/P
   max_climb:
-    # Accepted 16 Dec 2026 (AH, preflight #20 q1): no authority document gives climb thrust (the TCDS
+    # Accepted 16 Dec 2026: no authority document gives climb thrust (the TCDS
     # lists take-off and max continuous only) and manufacturer data disagree within 1.6 %:
     # 5,630 lbf (older CFM fact sheet, kept), 5,705 lbf (current Safran CFM56-5B datasheet),
-    # 5,616 lbf (CFMI training manual 2009, variant not stated). Kept so the #20 validation values
+    # 5,616 lbf (CFMI training manual 2009, variant not stated). Kept so the validation values
     # (k_D 1.0837, Delta Tt4 160.9 K, LEAP 81.3 in) stay valid; both engines are sized at the same
     # thrust, so the LEAP prediction is insensitive to this choice to first order.
     source:
@@ -33,7 +33,7 @@ cfm56_5b4:
     max_width_m: 2.1                 # section A-A (inlet) width
     overall_height_m: 2.3            # side-view height
     inlet:
-      # Verified 16 Dec 2026 (AH, preflight #22 q2): vector text in the AC PDF, not a screen reading;
+      # Verified 16 Dec 2026: vector text in the AC PDF, not a screen reading;
       # inner diameter of the inlet lip, normal to the 6 deg drooped inlet axis. Only the rounding
       # remains (+-0.05 m, t_lip 0.25 +- 0.025 m): nacelle form factor 1.0546-1.0582, about 3e-6 in C_D0.
       source:
@@ -45,8 +45,8 @@ cfm56_5b4:
       highlight_diameter_m: 1.6
   icao_eedb:
     # Sea-level static, uninstalled certification data (ICAO Annex 16 Vol II LTO modes: take-off
-    # 100 %, climb-out 85 % of rated thrust). Used only as an independent check of the cycle
-    # (decision D-AH-20261218-1330-1-eedb-engine-check); no model input reads this block.
+    # 100 %, climb-out 85 % of rated thrust). Used only as an independent check of the cycle; no
+    # model input reads this block.
     source:
       document: ICAO Aircraft Engine Emissions Databank, issue 32B (EASA), edb-emissions-databank_v32B__web_.xlsx
       read_on: 2026-12-18
@@ -60,7 +60,7 @@ cfm56_5b4:
     fuel_flow_climb_out_kg_s: 0.935
   cycle:
     source:
-      document: Primer (docs/primer/primer.tex), Table 3
+      document: Project estimate of the order of magnitude, no public cruise data
       read_on: 2026-12-15
     status: estimate
     opr_nd: 32.0
@@ -71,7 +71,7 @@ cfm56_5b4:
 
 leap_1a26:
   source:
-    document: Aircraft Commerce 2019; CFM International product page (primer Table 10)
+    document: Aircraft Commerce 2019; CFM International product page
     read_on: 2026-12-14
   bpr_nd: 11.0
   fan_diameter_in: 78.0
@@ -90,7 +90,7 @@ leap_1a26:
     max_width_m: 2.60                # view A width
     overall_height_m: 2.52           # from nacelle bottom to top
   certificate_weight:
-    # Verified 16 Dec 2026 (AH, preflight #20 q1): EASA TCDS E.110 Issue 14 (11 May 2026), section 5
+    # Verified 16 Dec 2026: EASA TCDS E.110 Issue 14 (11 May 2026), section 5
     # "Weight": 2,990 kg with fluids (oil, fuel) for LEAP-1A..G01, 3,008 kg for G02 and up; JCAB TADS
     # No. 778 rev. 2 gives the same 6,591 lb. G01 is the A320neo reference standard; k_W LEAP 1.102.
     source:
@@ -99,11 +99,11 @@ leap_1a26:
       locator: section 5 "Weight"
     status: verified
     weight_kg: 2990.0
-    note: "basic engine incl. accessories, oil and fuel; not homogenised (#19); G01; G02+ is 3,008 kg"
+    note: "basic engine incl. accessories, oil and fuel; not homogenised; G01; G02+ is 3,008 kg"
   icao_eedb:
     # Sea-level static, uninstalled certification data (ICAO Annex 16 Vol II LTO modes: take-off
-    # 100 %, climb-out 85 % of rated thrust). Used only as an independent check of the cycle
-    # (decision D-AH-20261218-1330-1-eedb-engine-check); no model input reads this block.
+    # 100 %, climb-out 85 % of rated thrust). Used only as an independent check of the cycle; no
+    # model input reads this block.
     source:
       document: ICAO Aircraft Engine Emissions Databank, issue 32B (EASA), edb-emissions-databank_v32B__web_.xlsx
       read_on: 2026-12-18
@@ -118,7 +118,7 @@ leap_1a26:
     fuel_flow_climb_out_kg_s: 0.71
   cycle:
     source:
-      document: Primer (docs/primer/primer.tex), Table 3, "+2 points" column
+      document: "Project estimate, no public cruise data: higher OPR and Tt4 than the CFM56 and 2 points more of component efficiency"
       read_on: 2026-12-15
     status: estimate
     opr_nd: 40.0
@@ -129,7 +129,7 @@ leap_1a26:
 
 common_cycle:
   source:
-    document: Primer (docs/primer/primer.tex), §3.4 (TUM Flight Propulsion assumptions)
+    document: "TUM Flight Propulsion 1 and Gas Turbines, ch. 3, usual assumptions of the real cycle"
     read_on: 2026-12-15
   status: estimate
   pi_inlet_nd: 0.99
@@ -139,7 +139,7 @@ common_cycle:
 
 sizing:
   source:
-    document: docs/knowledge/spec/2.5-propulsion.md (#19)
+    document: docs/knowledge/spec/2.5-propulsion.md
     read_on: 2026-12-15
   status: estimate
   toc_mach_nd: 0.80

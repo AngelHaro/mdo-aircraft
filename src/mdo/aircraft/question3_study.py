@@ -41,10 +41,10 @@ SEEDS: tuple[int, int] = (0, 1)
 """Seeds of the two hypercubes; the ranking must be the same in both."""
 
 N_STARTS: int = 10
-"""Starts of the final optimum (the rule of question 2, AH)."""
+"""Starts of the final optimum (the rule of question 2)."""
 
 Q2_MIN: float = 0.95
-"""Smallest leave-one-out Q² of the quadratic model for a valid ranking (AH, 21 Dec 2026)."""
+"""Smallest leave-one-out Q² of the quadratic model for a valid ranking."""
 
 RANK_TIE: float = 0.05
 """Two coefficients closer than this in absolute value in both seeds have no order to compare."""
@@ -55,7 +55,7 @@ GROUPS: Mapping[str, tuple[str, ...]] = {
     "thickness": ("thickness_mean",),
     "cruise": ("mach_cruise", "altitude_cruise_m"),
 }
-"""Groups of the split of the gain; t/c apart because it stops at a validity limit (AH)."""
+"""Groups of the split of the gain; t/c apart because it stops at a validity limit."""
 
 MDA_TOL: float = 1e-8
 """Relative tolerance of the MDA of each point (SPECIFICATIONS §6, as question 3)."""

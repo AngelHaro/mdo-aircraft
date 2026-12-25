@@ -4,7 +4,7 @@ Only the cycles of the coupling graph are iterated. The disciplines are grouped 
 (strongly connected components of the graph "an output of d is an input of e"); the blocks run
 in a topological order, the smallest given index first when several are ready. A block of one
 discipline is evaluated once; a block of two or more is solved by the MDA's iteration on its
-internal couplings (contract 2.2 §Multidisciplinary analysis and the MDA semantics of step #9).
+internal couplings (contract 2.2 §Multidisciplinary analysis and the MDA semantics).
 """
 
 from __future__ import annotations

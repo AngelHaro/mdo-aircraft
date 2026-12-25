@@ -1,4 +1,4 @@
-"""Calibration on the A320ceo against step spec #30 *Validation* and *Data contracts*.
+"""Calibration on the A320ceo against the reference values of its design.
 
 Expected values are hand values of the design session (17 Dec 2026) from the Airbus AC charts, or
 definitions recomputed here from the model outputs and ``config/reference``.
@@ -545,7 +545,7 @@ def test_calibrate_gate_g2(result):
 def test_grid_calibrated():
     """Gate G2, second half: the 282 remodelled-neo MDAs converge with the committed knobs.
 
-    Grid, design mission (17 205 kg, 5 431 916 m) and solver settings of #29.
+    Grid, design mission (17 205 kg, 5 431 916 m) and solver settings of the model tests.
     """
     problem = build_aircraft(
         "neo",
@@ -572,7 +572,7 @@ def test_grid_calibrated():
 
 
 def test_load_knobs_neo(tmp_path):
-    """#97 P1: the ceo file gives k_tsfc_leap = 1; the neo file sets it and nothing else."""
+    """The ceo file gives k_tsfc_leap = 1; the neo file sets it and nothing else."""
     ceo = cal.load_knobs()
     assert ceo.k_tsfc_leap == 1.0
     assert "k_tsfc_leap" not in Path("config/calibration/ceo.yaml").read_text(encoding="utf-8")
@@ -586,7 +586,7 @@ def test_load_knobs_neo(tmp_path):
 
 
 def test_load_knobs_neo_errors(tmp_path):
-    """#97 P1: the neo file must hold exactly {k_tsfc_leap: finite number > 0}."""
+    """The neo file must hold exactly {k_tsfc_leap: finite number > 0}."""
     neo = tmp_path / "neo.yaml"
     for text in (
         "knobs:\n  k_tsfc_leap: 0.0\n",
@@ -603,7 +603,7 @@ def test_load_knobs_neo_errors(tmp_path):
 
 
 def test_command_reproduces(tmp_path):
-    """#129: the command itself, from another folder, reproduces the committed file."""
+    """The command itself, from another folder, reproduces the committed file."""
     before = CEO_YAML.read_bytes()
     done = subprocess.run(
         [sys.executable, "-m", "mdo.aircraft.calibration"],
@@ -645,7 +645,7 @@ def _edited_copy(tmp_path, old, new):
     ],
 )
 def test_command_reports_a_difference(monkeypatch, capsys, tmp_path, result, old, new, names):
-    """#129: each kind of difference is named with exit 1, and the file is left as it was."""
+    """Each kind of difference is named with exit 1, and the file is left as it was."""
     monkeypatch.setattr(cal, "calibrate", lambda reference_dir: result)
     path = _edited_copy(tmp_path, old, new)
     before = path.read_bytes()
@@ -657,7 +657,7 @@ def test_command_reports_a_difference(monkeypatch, capsys, tmp_path, result, old
 
 
 def test_command_writes_only_on_request(monkeypatch, capsys, tmp_path, result):
-    """#129: a missing file is an error without --write, and is written with it."""
+    """A missing file is an error without --write, and is written with it."""
     monkeypatch.setattr(cal, "calibrate", lambda reference_dir: result)
     monkeypatch.setattr(cal, "git_commit", lambda repo_dir: "abc-dirty")
     path = tmp_path / "new" / "ceo.yaml"
@@ -676,7 +676,7 @@ def test_command_writes_only_on_request(monkeypatch, capsys, tmp_path, result):
 
 @pytest.mark.parametrize("text", ["gate_g2: true\n", "knobs: [\n"])
 def test_command_refuses_an_unreadable_file(monkeypatch, tmp_path, text):
-    """#129: not a calibration file: a usage error (exit 2, not 1 = differs) before calibrating."""
+    """Not a calibration file: a usage error (exit 2, not 1 = differs) before calibrating."""
     monkeypatch.setattr(cal, "calibrate", lambda reference_dir: pytest.fail("calibrated"))
     path = tmp_path / "bad.yaml"
     path.write_text(text, encoding="utf-8")

@@ -2,7 +2,7 @@
 
 OpenVSP 3.57.1 is a program outside the Python environment, found by ``OPENVSP_DIR``; this module
 imports it only inside :func:`load_openvsp`. The API never raises: its errors are read from a queue.
-The calls and their order are those of the step spec #143, *Interfaces*. Lengths in m; no number of
+The calls and their order are those of the design. Lengths in m; no number of
 the model comes from here.
 """
 

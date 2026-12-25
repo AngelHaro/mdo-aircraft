@@ -1,4 +1,4 @@
-# Balance data of question 3 (step spec #117, 2.11-question3.md *Balance*). Outside
+# Balance data of question 3 (2.11-question3.md *Balance*). Outside
 # config/reference/ on purpose: the studies of questions 1 and 2 hash every YAML of that folder.
 # Units in the key suffix: _m metres, _kg kilograms, _pct percent, _nd dimensionless.
 # Lengths in m from the nose datum unless stated; "MAC" here is the certified reference chord.
@@ -8,7 +8,6 @@ certified_cg:
     document: "Airbus, Getting to Grips with Weight and Balance"
     read_on: 2026-12-21
     locator: "p. 177, A320-200 take-off forward limits; p. 139, A320 example"
-    url: https://theairlinepilots.com/forumarchive/concepts-procedures/weight-and-balance-airbus.pdf
   status: verified
   reference_chord_m: 4.1935
   lemac_station_m: 17.8015
@@ -41,7 +40,7 @@ engine_position:
   wheelbase_m: 12.64
   # Balance datum ahead of the nose: the main gear is at 17.71 m from the nose and at
   # x_cg + 12.64 (1 - f), f the share of weight on the main gear; seven weight variants of AC 7-2-0
-  # and 7-3-0 give 2.527-2.561 m (design session of #39), so 2.53 m.
+  # and 7-3-0 give 2.527-2.561 m (design session of question 3), so 2.53 m.
   nose_station_m: 2.53
 
 tail_position:
@@ -68,7 +67,7 @@ flap_moment:
   flap_centre_of_pressure_nd: 0.44    # Fowler or slotted flaps
 
 estimates:
-  source: {document: "design session of #39", read_on: 2026-12-21, locator: "2.11-question3.md, Open"}
+  source: {document: "design session of question 3", read_on: 2026-12-21, locator: "2.11-question3.md, Open"}
   status: estimate
   wing_cg_chord_nd: 0.40             # wing-structure CG, fraction of the MAC
   tail_efficiency_nd: 0.9            # Scholz ch. 11 eq. 11.6

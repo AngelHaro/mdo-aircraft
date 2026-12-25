@@ -1,6 +1,6 @@
-"""Mission mix and ``MissionSet`` against step spec #105 *Validation*.
+"""Mission mix and ``MissionSet`` against the reference values of its design.
 
-The expected mix is the hand calculation of the spec from slide 35 of Hornung; the outputs of
+The expected mix is the one stated in ``2.11-question2.md``, *Mission mix*; the outputs of
 ``MissionSet`` are compared with aircraft built and solved one by one (round-off: 1e-12).
 """
 
@@ -69,7 +69,7 @@ def _independent(knobs, payload_kg, range_m):
 
 
 def test_load_mission_mix_values(mix):
-    """Hand calculation from slide 35; e.g. 900-1400: 13 % at 1 121.65 NM."""
+    """Shares and mean ranges of the groups; e.g. 900-1400: 13 % at 1 121.65 NM."""
     assert [m.name for m in mix.missions] == ["0-600", "600-900", "900-1400", "1400-1500", "1500+"]
     assert [m.weight for m in mix.missions] == pytest.approx(
         [0.59, 0.20, 0.13, 0.01, 0.07], rel=REL
@@ -90,12 +90,12 @@ def test_weights_sum_to_one(mix):
 
 
 def test_tail_and_coverage_overrides(mix):
-    """The tail moves only the open bin; the coverage only the requirement mission."""
+    """The tail moves only the open group; the coverage only the requirement mission."""
     tail = load_mission_mix(REFERENCE_DIR, tail_range_nm=1750.0)
     assert tail.missions[:-1] == mix.missions[:-1]
     assert tail.missions[-1] == dataclasses.replace(mix.missions[-1], range_m=1750.0 * M_PER_NM)
     assert dataclasses.replace(tail, missions=mix.missions) == mix
-    for coverage_nm in (1400.0, 2397.0):  # the second is the range of the open bin itself
+    for coverage_nm in (1400.0, 2397.0):  # the second is the range of the open group itself
         covered = load_mission_mix(REFERENCE_DIR, ceiling_coverage_nm=coverage_nm)
         requirement_m = coverage_nm * M_PER_NM
         assert covered == dataclasses.replace(mix, requirement_range_m=requirement_m)
@@ -120,20 +120,14 @@ def _set(*keys, value):
     return edit
 
 
-HORNUNG = "stage_length_distribution"
-
-
 @pytest.mark.parametrize(
     ("edit", "message"),
     [
-        (_set(HORNUNG, "cumulative_pct", 29, value=92), "up to 1500 NM has zero weight"),
-        (_set(HORNUNG, "cumulative_pct", 5, value=15), "percentages decrease"),
-        (_set(HORNUNG, "open_bin", "cumulative_pct", value=99), "not at 100"),
-        (_set(HORNUNG, "cumulative_pct", 29, value=100), "open bin has zero weight"),
-        (_set(HORNUNG, "bin_lower_edges_nm", 3, value=152), "not contiguous at 150 NM"),
-        (_set(HORNUNG, "open_bin", "lower_nm", value=1502), "not contiguous at 1500 NM"),
-        (_set(HORNUNG, "cumulative_pct", value=[50, 100]), "differ in number"),
-        (_set("groups", "upper_edges_nm", 3, value=1450), "no group holds the bin up to 1500 NM"),
+        (_set("groups", "share_pct", 0, value=58), "add up to 99 %"),
+        (_set("groups", "share_pct", value=[59, 20, 14, 0, 7]), "no departures"),
+        (_set("groups", "share_pct", value=[59, 41]), "different names and shares"),
+        (_set("groups", "mean_range_nm", 1, value=950.0), "group 600-900 is outside it"),
+        (_set("groups", "mean_range_nm", value=[350.0]), "need 4 mean ranges"),
         (_set("groups", "upper_edges_nm", 1, value=600), "edges do not increase"),
         (_set("groups", "names", 1, value="0-600"), "different names"),
     ],
@@ -147,7 +141,7 @@ def test_bad_distribution_raises(tmp_path, edit, message):
 
 def test_bad_overrides_raise():
     for tail_nm in (1500.0, 800.0, math.nan, math.inf):
-        with pytest.raises(ValueError, match="open bin needs a finite range above 1500 NM"):
+        with pytest.raises(ValueError, match="open group needs a finite range above 1500 NM"):
             load_mission_mix(REFERENCE_DIR, tail_range_nm=tail_nm)
     for coverage_nm in (0.0, -1.0, math.nan, math.inf, 2397.5):
         with pytest.raises(ValueError, match="ceiling_coverage_nm must be in"):

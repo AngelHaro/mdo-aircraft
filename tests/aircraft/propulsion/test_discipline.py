@@ -1,4 +1,4 @@
-"""PropulsionDiscipline against size_engine and the core contract (step spec #20, P4).
+"""PropulsionDiscipline against size_engine and the core contract.
 
 Expected values: the CFM56-5B4 point is the calibration point, so its outputs are the published
 data by construction (spec *Validation*, 1e-9). The finite-difference plateau checks the

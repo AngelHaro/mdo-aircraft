@@ -1,4 +1,4 @@
-"""Study of question 1 (step specs #32 and #33, P3)."""
+"""Study of question 1."""
 
 import dataclasses
 import importlib.util
@@ -179,7 +179,7 @@ def test_committed_decomposition_reproducible(decomposition_dir):
 
 
 def test_all_outputs(study, tmp_path):
-    """The default (all, both stages) writes both halves of both stages (#97)."""
+    """The default (all, both stages) writes both halves of both stages."""
     study.main(["--out", str(tmp_path)])
     assert {path.name for path in tmp_path.iterdir()} == {
         "prediction.json",
@@ -223,14 +223,14 @@ COMMITTED_DECOMPOSITION_STAGE2 = COMMITTED.with_name("decomposition_stage2.json"
 
 @pytest.fixture(scope="session")
 def stage2_dir(study, tmp_path_factory):
-    """One stage-2 run (prediction and decomposition) for the whole session (#97)."""
+    """One stage-2 run (prediction and decomposition) for the whole session."""
     out = tmp_path_factory.mktemp("q1_stage2") / "new"
     study.main(["--out", str(out), "--stage", "2"])
     return out
 
 
 def test_stage2_outputs(stage2_dir):
-    """#97 P3: stage 2 uses the neo.yaml knob, keeps every key, and gate G3 holds on the charts."""
+    """Stage 2 uses the neo.yaml knob, keeps every key, and gate G3 holds on the charts."""
     assert {path.name for path in stage2_dir.iterdir()} == {
         "prediction_stage2.json",
         "payload_range_stage2.png",
@@ -260,7 +260,7 @@ def test_stage2_outputs(stage2_dir):
 
 
 def test_committed_stage2_reproducible(stage2_dir):
-    """#97 P3: the committed stage-2 files equal a fresh run, the commit apart."""
+    """The committed stage-2 files equal a fresh run, the commit apart."""
     for committed_path, name in (
         (COMMITTED_STAGE2, "prediction_stage2.json"),
         (COMMITTED_DECOMPOSITION_STAGE2, "decomposition_stage2.json"),
@@ -288,7 +288,7 @@ def stage2_prediction(study):
     [((), "met"), (("chart_neo_79_C",), "not met (chart_neo_79_C)")],
 )
 def test_stage2_verdict(study, tmp_path, monkeypatch, capsys, stage2_prediction, failures, verdict):
-    """#97 review R4: the printed stage-2 verdict follows gate_g3_failures."""
+    """The printed stage-2 verdict follows gate_g3_failures."""
     result = dataclasses.replace(stage2_prediction, gate_g3_failures=failures)
     monkeypatch.setattr(study, "predict_neo", lambda *_: result)
     study.main(["--out", str(tmp_path), "--only", "prediction", "--stage", "2"])

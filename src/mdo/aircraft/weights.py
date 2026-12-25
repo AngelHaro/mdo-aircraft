@@ -196,10 +196,10 @@ def remodelled_wing(
 
     Solves W_w = Torenbeek(wing, MZFW) with
     MZFW = ref.mzfw_kg + (W_w - ref.wing_weight_kg) + (prop_weight_kg - prop_weight_ref_kg)
-    and (t/c)_root = ref.root_to_mean_thickness * wing.thickness_mean (step spec #23,
+    and (t/c)_root = ref.root_to_mean_thickness * wing.thickness_mean (the design,
     *Decisions*), by bisection on [0.3, 3] x ref.wing_weight_kg to 1e-9 kg. With
     ``k_wing_weight`` != 1 it solves W_w = ref.wing_weight_kg + k (Torenbeek(wing, MZFW) -
-    ref.wing_weight_kg) instead, the same bisection (step spec #116, *Interfaces*): the factor
+    ref.wing_weight_kg) instead, the same bisection: the factor
     scales the change of the wing weight from the A320 wing.
 
     Parameters
@@ -236,7 +236,7 @@ def remodelled_wing(
         torenbeek_kg = wing_weight_torenbeek_kg(wing, root_ratio, offset_kg + wing_kg, ref.n_ult)
         return wing_kg - ref.wing_weight_kg - k_wing_weight * (torenbeek_kg - ref.wing_weight_kg)
 
-    if k_wing_weight != 1.0:  # k = 1 keeps the residual of #23, so its numbers keep every digit
+    if k_wing_weight != 1.0:  # k = 1 keeps every digit of the plain equation
         residual = residual_scaled
 
     lo = _BRACKET[0] * ref.wing_weight_kg
@@ -330,7 +330,7 @@ class WeightsDiscipline(Discipline):
         Directory of ``a320_identity.yaml``, ``a320ceo.yaml`` and ``a320neo.yaml``; a relative
         path is resolved against the current working directory.
     w_rest_kg : float
-        OEW minus wing and propulsion group, calibrated on the ceo (#28).
+        OEW minus wing and propulsion group, calibrated on the ceo.
     variant : {"ceo", "neo"}
         Certificate weights of the fixed mode.
     prop_weight_ref_kg : float or None

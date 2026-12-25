@@ -1,4 +1,4 @@
-"""Study of question 2 on the stage-length mix (step spec #105).
+"""Study of question 2 on the stage-length mix.
 
 The pattern is that of ``test_q2_run.py``: one unstubbed run of the study per session.
 """
@@ -20,13 +20,13 @@ CEILING = "thrust_ceiling_ratio_requirement:lower"
 TOFL = "takeoff_field_length_m:upper"
 COMMITTED_DIR = REPO_DIR / "results" / "q2_mission_mix"
 JSON_FILES = ("optimum.json", "clearance_sweep.json", "bpr_sweep.json", "sensitivities.json")
-# The trip fuel and the plain numbers of a fresh run hold the 1e-6 of step spec #105. The position
+# The trip fuel and the plain numbers of a fresh run hold the 1e-6 of the design. The position
 # of the optimum gets 1e-5, the smallest power of ten that passes on Linux, as in test_q2_run.py
-# (answers to the blocks of #104 and #105). Linux run of 20 Dec 2026 against the committed
+# (answers to the design questions). Linux run of 20 Dec 2026 against the committed
 # (Windows) files: only `sensitivities.json`, case `ceiling_all_missions` (one active row, KKT
 # residual 2e-8 to 6e-8), differs at 1e-6: ceiling multiplier 1.6e-6, nacelle clearance 1.3e-6,
 # second-segment gradient 1.2e-6, bypass ratio 1.1e-6. The optimum, both sweeps and the other three
-# cases agree at 1e-6. See decisions/D-AH-20261220-2135-1-q2-mix-rel-position.md.
+# cases agree at 1e-6.
 REL_VALUE = 1e-6
 REL_POSITION = 1e-5
 POSITION_KEYS = {"bpr", "thrust_toc_n", "outputs", "sensitivities", "clearance_at_best_m"}
@@ -312,7 +312,7 @@ def test_committed_reproducible(all_dir):
 
 
 def test_prototype_values():
-    """The design-session prototype (spec #105 *Validation*), an independent implementation."""
+    """The design-session prototype, an independent implementation."""
     optimum = _tree(COMMITTED_DIR / "optimum.json")
     cases = _tree(COMMITTED_DIR / "sensitivities.json")
     leap_n = optimum["neo_as_built"]["thrust_toc_n"]

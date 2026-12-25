@@ -2,9 +2,9 @@
 
 The epsilon-constraint front of the remodelled A320: the problem of
 :mod:`mdo.aircraft.question3` solved again with the block-time limit moved around the neo's. The
-multiplier of that row is minus the slope of the front (primer §8, *Condiciones de optimalidad y
-multiplicadores*: df*/dc = -lambda), so it gives the cost index of each point. Contract:
-``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front (#42)*.
+multiplier of that row is minus the slope of the front (Martins and Ning, ch. 5:
+df*/dc = -lambda), so it gives the cost index of each point. Contract:
+``docs/knowledge/spec/2.11-question3.md``, *Fuel-time front*.
 """
 
 from __future__ import annotations
@@ -75,12 +75,12 @@ OPERATION_VARIABLES: tuple[str, ...] = ("mach_cruise", _ALTITUDE)
 
 _TIME = "block_time_s"
 _TIME_ROW = f"{_TIME}:upper"
-_FD_STEP = 1e-6  # fraction of each range, step spec #42
+_FD_STEP = 1e-6  # fraction of each range, the design
 _S_PER_MIN = 60.0
 _FAILED_FUEL_KG = 1e6  # finite objectives and rows of an individual whose MDA fails
 _FAILED_TIME_FACTOR = 10.0
 _FAILED_ROW = 1e3
-_POLISH_REL = 1e-5  # gate of step spec #42, Run
+_POLISH_REL = 1e-5  # gate of the study
 _BELOW_FRONT_REL = 1e-3
 _SLOPE_REL = 1e-2
 _ECON_MDA_TOL = 1e-10  # relative, below the fuel difference of MACH_HALF_STEP (about 1e-4)
@@ -182,8 +182,7 @@ def cost_index_kg_per_min(problem: Problem, result: OptResult, mix: MissionMix) 
 
     lambda x 60 x design range / weighted mean range, with lambda [kg/s] the multiplier of
     ``block_time_s:upper`` times the objective ``ref`` over the constraint ``ref``: the fuel saved
-    per second of block time allowed (envelope theorem; primer §8, *Condiciones de optimalidad y
-    multiplicadores*: df*/dc = -lambda).
+    per second of block time allowed (envelope theorem; Martins and Ning, ch. 5: df*/dc = -lambda).
 
     Parameters
     ----------
@@ -254,7 +253,8 @@ def pareto_front(
     """Return the fuel-time front by the epsilon-constraint method.
 
     One optimisation per factor, from the problem's initial design, with the block-time limit
-    multiplied by the factor (primer §8, epsilon-constraint; no continuation between points).
+    multiplied by the factor (epsilon-constraint, Martins and Ning, ch. 9; no continuation
+    between points).
     Each follows the rules of :func:`~mdo.aircraft.question3.solve_starts`.
 
     Parameters

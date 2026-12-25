@@ -1,4 +1,4 @@
-"""Commit and configuration hash recorded by the studies (step spec #32, *Interfaces*)."""
+"""Commit and configuration hash recorded by the studies."""
 
 import hashlib
 import re

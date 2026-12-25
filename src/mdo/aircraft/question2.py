@@ -2,7 +2,7 @@
 
 The A320neo with LEAP-1A26 technology and a rubber engine: the bypass ratio and the TOC thrust are
 free, the trip fuel on Lido JFK-DEN is minimised under the CS-25, ceiling, take-off and nacelle
-clearance constraints. Contract: ``docs/knowledge/spec/2.11-question2.md`` (#35); study:
+clearance constraints. Contract: ``docs/knowledge/spec/2.11-question2.md``; study:
 ``studies/q2_bpr/run.py``.
 """
 
@@ -299,8 +299,8 @@ def question2_problem(
 def _sensitivity(label: str, multiplier: float, problem: Problem) -> float:
     """Return d(objective*)/d(limit) of an active row or bound, unscaled.
 
-    Multipliers belong to the scaled problem, and df*/dc = -lambda for ``g <= c`` (primer §8,
-    *Condiciones de optimalidad y multiplicadores*): raising a lower limit tightens it (+),
+    Multipliers belong to the scaled problem, and df*/dc = -lambda for ``g <= c`` (Martins and
+    Ning, ch. 5): raising a lower limit tightens it (+),
     raising an upper limit relaxes it (-).
     """
     name, side = label.rsplit(":", 1)
@@ -524,9 +524,10 @@ def clearance_sweep(
 def envelope_checks(sweep: Sequence[Q2Point]) -> tuple[EnvelopeCheck, ...]:
     """Compare the clearance multiplier with the slope of the optimum trip fuel.
 
-    Envelope theorem (primer §8, df*/dc = -lambda). A point of the sweep, sorted by ``h_min_m``,
-    is checked only if the clearance is active there, its two neighbours are 0.01 m away, the
-    three converged (the theorem holds at optima) and the three share the same ``active`` tuple:
+    Envelope theorem (Martins and Ning, ch. 5, df*/dc = -lambda). A point of the sweep, sorted
+    by ``h_min_m``, is checked only if the clearance is active there, its two neighbours are 0.01 m
+    away, the three converged (the theorem holds at optima) and the three share the same ``active``
+    tuple:
     across a change of active set the slope has a kink.
 
     Parameters

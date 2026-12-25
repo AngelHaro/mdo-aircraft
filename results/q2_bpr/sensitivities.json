@@ -1,6 +1,6 @@
 {
-  "commit": "fc42d3de29ea94edf564414a5e3bb674f3040c0a",
-  "config_hash": "d942a22e37f3a9896d3a94bdb6a4dd3d8dc49cd46faeb75711b693d2aea9c9fc",
+  "commit": "b26c146cf79407a48577aa5b51a748f52d46ca1a",
+  "config_hash": "56ff8fb8c1c211b25179d864fcc0c456503e2f306fff74ffeb483a0001a56ebe",
   "stage1": {
     "active": [
       "thrust_ceiling_ratio:lower"

@@ -1,6 +1,6 @@
-"""Drag build-up, Oswald factor, drag divergence, wave drag and polar (step spec #22).
+"""Drag build-up, Oswald factor, drag divergence, wave drag and polar.
 
-Expected values: step spec #22 *Validation* (design-session script of 16 Dec 2026 with the
+Expected values: hand calculations of the design (design-session script of 16 Dec 2026 with the
 formulas of *Interfaces*), A320 point at M 0.78, 10 668 m ISA. Tolerance 2e-3 relative unless
 stated: the *Validation* values are printed to 5-6 significant digits.
 """
@@ -176,7 +176,7 @@ def test_a320_cruise_cd0_components(a320, fits, cfm_cd0):
 
 
 def test_a320_cd0_in_aaf_range(cfm_cd0):
-    """AAF tema 5 typical C_D0 of transports, 0.014-0.020 (primer Table 4)."""
+    """AAF tema 5 typical C_D0 of transports, 0.014-0.020."""
     assert 0.014 <= cfm_cd0.total <= 0.020
 
 

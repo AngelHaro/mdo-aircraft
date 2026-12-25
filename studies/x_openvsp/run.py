@@ -3,7 +3,7 @@
 Usage: ``python studies/x_openvsp/run.py [--openvsp DIR] [--out DIR]``. Needs OpenVSP 3.57.1, in the
 folder of ``--openvsp`` or of the variable ``OPENVSP_DIR``; without it, exit code 2, and
 1 if a build fails. Contract,
-hypotheses and results: ``docs/knowledge/spec/2.4-geometry.md`` (#143). Inputs: ``study.yaml``.
+hypotheses and results: ``docs/knowledge/spec/2.4-geometry.md``. Inputs: ``study.yaml``.
 """
 
 import argparse

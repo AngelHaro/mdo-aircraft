@@ -1,4 +1,4 @@
-"""Our MDF beside OpenMDAO: the open mission of #41 and the negative controls (step spec #44)."""
+"""Our MDF beside OpenMDAO: the open mission and the negative controls."""
 
 import dataclasses
 import json
@@ -68,7 +68,7 @@ def test_open_mission(mission):
     assert 0.0 < mission.multiplier_difference <= 1e-4
     assert mission.ours_wall_time_s == mission.ours.wall_time_s
     assert gate_failures(mission, AIRCRAFT_TOLERANCE) == []
-    # Premise: our run is the committed optimum of #41 within 1e-5 relative.
+    # Premise: our run is the committed optimum within 1e-5 relative.
     path = REPO_DIR / "results" / "q3_mdf_idf" / "comparison.json"
     committed = json.loads(path.read_text(encoding="utf-8"))["aircraft"]["mdf_gauss_seidel"]
     assert mission.ours.objective == pytest.approx(min(committed["objective"]), rel=1e-5)

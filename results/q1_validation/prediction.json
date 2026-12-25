@@ -61,8 +61,8 @@
     "takeoff_neo_sl_7000ft": -0.0021915163501685653,
     "vapp_neo": 0.043381787149451734
   },
-  "commit": "fc42d3de29ea94edf564414a5e3bb674f3040c0a",
-  "config_hash": "a678e5027eb005d940f75b3b6a8d18f55bc944a89539549a1e22850a54b042e3",
+  "commit": "b26c146cf79407a48577aa5b51a748f52d46ca1a",
+  "config_hash": "3843593eb8bc8ba3e0f65ad9e003eb81fa6a84fbc861f9ba83de25992c333424",
   "gate_g3_failures": [
     "chart_neo_79_A",
     "k_ratio"

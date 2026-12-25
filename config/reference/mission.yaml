@@ -1,9 +1,9 @@
 # Mission assumptions with a source. Units in the key suffix: _nd dimensionless, _fl flight
-# level. Reserves are not here: they come from the Airbus AC with step #24.
+# level. Reserves are not here: they are in their own block below.
 
 segment_weight_fractions:      # W_end / W_start of each short segment, jet transport
   source:
-    document: Roskam 1986, via UPM Aeronaves de Ala Fija (primer §5.1)
+    document: Roskam 1986, via UPM Aeronaves de Ala Fija
     read_on: 2026-12-15
   status: verified
   engine_start_nd: 0.990
@@ -13,21 +13,21 @@ segment_weight_fractions:      # W_end / W_start of each short segment, jet tran
   descent_nd: 0.990
   landing_taxi_nd: 0.992
 
-reference_cruise:              # t_ref is taken at M 0.78 (blueprint decision 5)
+reference_cruise:              # t_ref is taken at M 0.78
   source:
-    document: SPECIFICATIONS.md §1.5, class B (blueprint decision 5)
+    document: SPECIFICATIONS.md §1.5, class B
     read_on: 2026-12-15
   mach_nd: 0.78
   altitude_fl: 350
 
 reserves:                      # fuel on board at the end of the trip, not burned on the design mission
   # Airbus does not state the reserves of its payload-range charts (AC rev. May 2023, 3-2-1: no
-  # text; figures: "given for information only"). Policy chosen by AH (#24): EASA basic fuel scheme
+  # text; figures: "given for information only"). Policy of the project: EASA basic fuel scheme
   # (conservative choice) with an Airbus-style 200 nm alternate. Mission segments follow the UPM
   # notes (AAF tema 8: missed-approach climb, cruise to alternate, descent, hold, landing; reserves
   # as a fraction of landing weight); the 30 min final reserve is also in AAF tema 21. The reserves
-  # fraction is refitted by the ceo calibration (#28, #30); these values are its starting structure.
-  # Contingency (AH, #25, 17 Dec 2026): 3 % of trip fuel instead of the 5 % of the basic scheme,
+  # fraction is refitted by the ceo calibration; these values are its starting structure.
+  # Contingency: 3 % of trip fuel instead of the 5 % of the basic scheme,
   # because the Airbus payload-range charts are computed with the "JAR3% flight profile, 200nm
   # alternate" (Airbus A320 Family technical appendices, May 2009, range-capability charts); the 3 %
   # option is the JAR-OPS contingency with an en-route alternate (Airbus, Getting to Grips with
@@ -39,7 +39,7 @@ reserves:                      # fuel on board at the end of the trip, not burne
     url: https://www.easa.europa.eu/en/downloads/136239/en
     locator: "AMC1 CAT.OP.MPA.181(c)(1)-(5); Airbus 2009 deck pp. 30-34; Getting to Grips with Fuel Economy, contingency fuel section"
   status: estimate
-  contingency_trip_fraction_nd: 0.03   # 3 % of trip fuel (Airbus "JAR3%" chart profile; #25)
+  contingency_trip_fraction_nd: 0.03   # 3 % of trip fuel (Airbus "JAR3%" chart profile)
   contingency_min_hold_min: 5          # at least 5 min holding at 1500 ft above destination
   alternate_distance_nm: 200           # Airbus brochures; not a regulatory value
   final_reserve_hold_min: 30           # turbine aeroplanes, holding speed, 1500 ft, ISA

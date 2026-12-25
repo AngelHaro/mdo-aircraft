@@ -3,7 +3,7 @@
 :func:`load_mission_mix` reads the representative missions of
 ``config/reference/stage_length_distribution.yaml`` and :class:`MissionSet` solves one coupled
 aircraft per mission inside a single discipline, so an optimiser sees the trip fuel averaged over
-the departures. Contract: ``docs/knowledge/spec/2.11-question2.md``, *Mission mix (#105)*.
+the departures. Contract: ``docs/knowledge/spec/2.11-question2.md``, *Mission mix*.
 """
 
 from __future__ import annotations
@@ -63,9 +63,8 @@ PER_MISSION_OUTPUTS: tuple[str, ...] = (
 )
 """Outputs given per mission of the mix, as ``"<name>_missions"``, in mix order."""
 
-_BIN_STEP_M = M_PER_NM  # the bins are whole nautical miles: the next one starts 1 NM later
-_LENGTH_TOL_M = 1e-6  # round-off of the NM to m conversion
 _PCT_DECIMALS = 9  # undoes the round-off of the loader's % to fraction conversion
+_PCT_TOL = 1e-6  # of the sum of the shares, %
 _WEIGHT_REF_KG = 5.0e3  # weighted trip fuel: about 3.3 t
 
 
@@ -104,44 +103,24 @@ def _lido_plan(route: str, directory: Path) -> tuple[float, float]:
     return float(plans.a320_214.payload_kg[i]), float(plans.a320_214.esad_m[i])
 
 
-def _bin_percentages(distribution: Any) -> list[float]:
-    """Check the bins and return the % of the departures in each, the open bin last."""
-    lower_m = distribution.bin_lower_edges_m
-    upper_m = distribution.bin_upper_edges_m
-    cumulative = (*distribution.cumulative_nd, distribution.open_bin.cumulative_nd)
-    if not len(lower_m) == len(upper_m) == len(cumulative) - 1:
-        raise ValueError("the bin edges and the cumulative percentages differ in number")
-    starts_m = (*lower_m[1:], distribution.open_bin.lower_m)
-    for low_m, high_m, next_m in zip(lower_m, upper_m, starts_m, strict=True):
-        if not (low_m < high_m and abs(next_m - high_m - _BIN_STEP_M) <= _LENGTH_TOL_M):
-            raise ValueError(f"bins not contiguous at {high_m / M_PER_NM:g} NM")
-    cumulative_pct = [0.0, *(round(100.0 * value, _PCT_DECIMALS) for value in cumulative)]
-    steps_pct = [after - before for before, after in itertools.pairwise(cumulative_pct)]
-    if not all(step >= 0.0 for step in steps_pct):
-        raise ValueError("the cumulative percentages decrease")
-    if cumulative_pct[-1] != 100.0:
-        raise ValueError(f"the cumulative percentages end at {cumulative_pct[-1]}, not at 100")
-    return steps_pct
-
-
-def _closed_groups(
-    distribution: Any, bins_pct: Sequence[float], edges_m: Sequence[float]
-) -> list[tuple[float, float]]:
-    """Return the % and the departure-weighted mean of the bin midpoints (m) of each group."""
-    members: list[list[tuple[float, float]]] = [[] for _ in edges_m]
-    edges = zip(distribution.bin_lower_edges_m, distribution.bin_upper_edges_m, strict=True)
-    for (low_m, high_m), pct in zip(edges, bins_pct, strict=False):  # the open bin is not here
-        group = next((i for i, edge_m in enumerate(edges_m) if high_m <= edge_m), None)
-        if group is None:
-            raise ValueError(f"no group holds the bin up to {high_m / M_PER_NM:g} NM")
-        members[group].append((pct, (low_m + high_m) / 2.0))
-    groups = []
-    for edge_m, bins in zip(edges_m, members, strict=True):
-        total_pct = sum(pct for pct, _ in bins)
-        if not total_pct > 0.0:
-            raise ValueError(f"the group up to {edge_m / M_PER_NM:g} NM has zero weight")
-        groups.append((total_pct, sum(pct * middle_m for pct, middle_m in bins) / total_pct))
-    return groups
+def _group_shares(groups: Any) -> list[float]:
+    """Check the groups and return the % of the departures in each, the open group last."""
+    names, edges_m, means_m = groups.names, groups.upper_edges_m, groups.mean_range_m
+    shares_pct = [round(100.0 * share, _PCT_DECIMALS) for share in groups.share_nd]
+    if not len(names) == len(set(names)) == len(shares_pct) == len(edges_m) + 1:
+        raise ValueError(f"the groups need {len(edges_m) + 1} different names and shares")
+    if len(means_m) != len(edges_m):
+        raise ValueError(f"the closed groups need {len(edges_m)} mean ranges")
+    if any(after <= before for before, after in itertools.pairwise(edges_m)):
+        raise ValueError("the group edges do not increase")
+    for name, low_m, mean_m, high_m in zip(names, (0.0, *edges_m), means_m, edges_m, strict=False):
+        if not low_m < mean_m <= high_m:
+            raise ValueError(f"the mean range of the group {name} is outside it")
+    if not all(share > 0.0 for share in shares_pct):
+        raise ValueError("a group has no departures")
+    if abs(math.fsum(shares_pct) - 100.0) > _PCT_TOL:
+        raise ValueError(f"the shares add up to {math.fsum(shares_pct):g} %, not to 100 %")
+    return shares_pct
 
 
 def load_mission_mix(
@@ -151,15 +130,15 @@ def load_mission_mix(
 ) -> MissionMix:
     """Return the representative missions of ``stage_length_distribution.yaml``.
 
-    The weight of a group is its fraction of the departures and its range the mean of its bin
-    midpoints weighted by departures. Every mission, the requirement one too, has the Lido payload.
+    The weight of a group is its fraction of the departures and its range the mean of its
+    flights. Every mission, the requirement one too, has the Lido payload.
 
     Parameters
     ----------
     reference_dir : str or os.PathLike
         Directory of the reference YAML files.
     tail_range_nm : float or None
-        Range of the open bin, NM; None: the ESAD of its Lido route.
+        Range of the open group, NM; None: the ESAD of its Lido route.
     ceiling_coverage_nm : float or None
         Range of the requirement mission, NM; None: the value of the file (1 500 NM).
 
@@ -170,31 +149,24 @@ def load_mission_mix(
     Raises
     ------
     ValueError
-        A group of zero weight, cumulative percentages that decrease or do not end at 100, bins
-        not contiguous or outside the groups, group names that do not match the groups,
-        ``tail_range_nm`` not finite or not above the closed bins, ``ceiling_coverage_nm`` not
-        finite, not positive or above the range of the open bin.
+        Groups that do not match in number, repeat a name, do not increase, have no departures or
+        a mean range outside them, or whose shares do not add up to 100 %; ``tail_range_nm`` not
+        finite or not above the closed groups; ``ceiling_coverage_nm`` not finite, not positive or
+        above the range of the open group.
     """
     directory = Path(reference_dir)
     tree = load(directory / REFERENCE_FILE)
-    distribution, groups = tree.stage_length_distribution, tree.groups
-    edges_m = groups.upper_edges_m
-    if any(after <= before for before, after in itertools.pairwise(edges_m)):
-        raise ValueError("the group edges do not increase")
-    if len(set(groups.names)) != len(groups.names) or len(groups.names) != len(edges_m) + 1:
-        raise ValueError(f"the groups need {len(edges_m) + 1} different names, got {groups.names}")
-    bins_pct = _bin_percentages(distribution)
-    if not bins_pct[-1] > 0.0:
-        raise ValueError("the open bin has zero weight")
+    groups = tree.groups
+    shares_pct = _group_shares(groups)
 
-    last_m = distribution.bin_upper_edges_m[-1]
+    last_m = groups.upper_edges_m[-1]
     if tail_range_nm is None:
-        tail_m = _lido_plan(groups.open_bin_route, directory)[1]
+        tail_m = _lido_plan(groups.open_group_route, directory)[1]
     else:
         tail_m = float(tail_range_nm) * M_PER_NM
     if not (math.isfinite(tail_m) and tail_m > last_m):
         raise ValueError(
-            f"the open bin needs a finite range above {last_m / M_PER_NM:g} NM, "
+            f"the open group needs a finite range above {last_m / M_PER_NM:g} NM, "
             f"got tail_range_nm = {tail_range_nm!r}"
         )
     if ceiling_coverage_nm is None:
@@ -208,11 +180,10 @@ def load_mission_mix(
         )
 
     payload_kg = _lido_plan(tree.payload_route, directory)[0]
-    closed = _closed_groups(distribution, bins_pct, edges_m)
     missions = tuple(
-        MixMission(name=name, range_m=range_m, payload_kg=payload_kg, weight=pct / 100.0)
-        for name, (pct, range_m) in zip(
-            groups.names, [*closed, (bins_pct[-1], tail_m)], strict=True
+        MixMission(name=name, range_m=range_m, payload_kg=payload_kg, weight=share / 100.0)
+        for name, share, range_m in zip(
+            groups.names, shares_pct, (*groups.mean_range_m, tail_m), strict=True
         )
     )
     design = tree.design_range_mission

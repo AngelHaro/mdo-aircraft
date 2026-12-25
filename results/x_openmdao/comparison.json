@@ -1,6 +1,6 @@
 {
- "commit": "adcbdb058cbb9419b37cfed92b0ba2f30be389ad",
- "config_hash": "ede8971bf73c58839393d07dec387025aa568d9b41445740d6d16e7f41838851",
+ "commit": "ef941654a5eb5f0a1cb5ef09eb0485bf1adebb0f",
+ "config_hash": "1625b5f7f8006809e48a16341d3d4f15581e67770b7387b2e7cb3e988a322b9a",
  "gate": {
   "failures": [],
   "met": true
@@ -8,14 +8,14 @@
  "openmdao_version": "3.45.2",
  "problems": {
   "open_mission": {
-   "committed_difference": 4.691802502065912e-13,
-   "committed_objective": 6778.15604868839,
-   "derivative_difference": 3.5152965434381844e-08,
-   "multiplier_difference": 1.6424960075367423e-07,
+   "committed_difference": 4.241051954068098e-13,
+   "committed_objective": 6778.156048688506,
+   "derivative_difference": 4.575553044089409e-08,
+   "multiplier_difference": 1.528164620956396e-07,
    "name": "open_mission",
    "objective_difference": {
-    "COBYLA": 1.4056089625569257e-10,
-    "SLSQP": 1.3887979655180516e-10
+    "COBYLA": 1.406401661796508e-10,
+    "SLSQP": 1.3890444350295184e-10
    },
    "ours": {
     "active": [
@@ -28,14 +28,14 @@
     ],
     "converged": true,
     "design": {
-     "altitude_cruise_m": 10739.91831681198,
-     "aspect_ratio": 9.403332949657315,
-     "bpr": 11.033035695675421,
-     "mach_cruise": 0.7808345470867192,
-     "sweep_c4_rad": 0.4505728207001807,
+     "altitude_cruise_m": 10739.918341887791,
+     "aspect_ratio": 9.403333026149955,
+     "bpr": 11.033035648177014,
+     "mach_cruise": 0.7808345473781667,
+     "sweep_c4_rad": 0.4505728056815798,
      "thickness_mean": 0.109,
-     "thrust_toc_n": 21817.92029991998,
-     "wing_area_m2": 123.73188381469203
+     "thrust_toc_n": 21817.92034834837,
+     "wing_area_m2": 123.73188280817415
     },
     "evaluations": {
      "AeroDiscipline": 594,
@@ -46,14 +46,14 @@
      "SpeedsDiscipline": 594,
      "WeightsDiscipline": 594
     },
-    "kkt_residual": 5.974494290093835e-08,
+    "kkt_residual": 6.191568841310002e-08,
     "multipliers": {
      "altitude_cruise_m:lb": 0.0,
      "altitude_cruise_m:ub": 0.0,
      "approach_speed_mps:upper": 0.0,
      "aspect_ratio:lb": 0.0,
      "aspect_ratio:ub": 0.0,
-     "block_time_s:upper": 0.34282996921599845,
+     "block_time_s:upper": 0.3428300009378764,
      "bpr:lb": 0.0,
      "bpr:ub": 0.0,
      "buffet_margin_ratio:lower": 0.0,
@@ -61,63 +61,63 @@
      "gradient_approach_climb:lower": 0.0,
      "gradient_landing_climb:lower": 0.0,
      "gradient_second_segment:lower": 0.0,
-     "landing_field_length_m:upper": 0.05836306918943282,
+     "landing_field_length_m:upper": 0.0583630595257401,
      "landing_weight_ratio:upper": 0.0,
      "mach_cruise:lb": 0.0,
      "mach_cruise:ub": 0.0,
      "nacelle_clearance_m:lower": 0.0,
-     "span_total_m:upper": 0.320860297955407,
+     "span_total_m:upper": 0.3208602973235447,
      "sweep_c4_rad:lb": 0.0,
      "sweep_c4_rad:ub": 0.0,
-     "takeoff_field_length_m:upper": 0.020902572374015913,
-     "thickness_mean:lb": 0.03244298831785542,
+     "takeoff_field_length_m:upper": 0.020902578684163793,
+     "thickness_mean:lb": 0.03244300383384467,
      "thickness_mean:ub": 0.0,
-     "thrust_ceiling_ratio:lower": 0.061220675381949016,
+     "thrust_ceiling_ratio:lower": 0.06122067048441015,
      "thrust_toc_n:lb": 0.0,
      "thrust_toc_n:ub": 0.0,
      "wing_area_m2:lb": 0.0,
      "wing_area_m2:ub": 0.0
     },
-    "objective": 6778.15604869157
+    "objective": 6778.15604869138
    },
-   "ours_wall_time_s": 0.8159145000390708,
+   "ours_wall_time_s": 0.702665369999977,
    "runs": {
     "COBYLA": {
      "design": {
-      "altitude_cruise_m": 10739.921278200809,
-      "aspect_ratio": 9.403331666016054,
-      "bpr": 11.033027802810015,
-      "mach_cruise": 0.7808345815062333,
-      "sweep_c4_rad": 0.45057313584292735,
+      "altitude_cruise_m": 10739.920969116372,
+      "aspect_ratio": 9.40333102633256,
+      "bpr": 11.033028455283944,
+      "mach_cruise": 0.7808345779138289,
+      "sweep_c4_rad": 0.4505732595858169,
       "thickness_mean": 0.109,
-      "thrust_toc_n": 21817.925544557256,
-      "wing_area_m2": 123.73190070545937
+      "thrust_toc_n": 21817.9249616276,
+      "wing_area_m2": 123.73190912261003
      },
      "evaluations": {
-      "AeroDiscipline": 908,
-      "GeometryDiscipline": 908,
-      "MissionDiscipline": 908,
-      "PerformanceDiscipline": 908,
-      "PropulsionDiscipline": 908,
-      "SpeedsDiscipline": 908,
-      "WeightsDiscipline": 908
+      "AeroDiscipline": 889,
+      "GeometryDiscipline": 889,
+      "MissionDiscipline": 889,
+      "PerformanceDiscipline": 889,
+      "PropulsionDiscipline": 889,
+      "SpeedsDiscipline": 889,
+      "WeightsDiscipline": 889
      },
-     "max_violation": 3.2318592246838307e-13,
-     "objective": 6778.156049644313,
+     "max_violation": 4.6074255521944e-13,
+     "objective": 6778.156049644662,
      "optimizer": "COBYLA",
      "success": true,
-     "wall_time_s": 2.5507737000007182
+     "wall_time_s": 2.516915069999868
     },
     "SLSQP": {
      "design": {
-      "altitude_cruise_m": 10739.919212069146,
-      "aspect_ratio": 9.403332595138133,
-      "bpr": 11.033033314675325,
-      "mach_cruise": 0.7808345574920637,
-      "sweep_c4_rad": 0.45057290920028326,
-      "thickness_mean": 0.10900000000000001,
-      "thrust_toc_n": 21817.92188857741,
-      "wing_area_m2": 123.73188847955161
+      "altitude_cruise_m": 10739.919212094364,
+      "aspect_ratio": 9.403332599952158,
+      "bpr": 11.033033315674176,
+      "mach_cruise": 0.7808345574923569,
+      "sweep_c4_rad": 0.45057290822611745,
+      "thickness_mean": 0.109,
+      "thrust_toc_n": 21817.92188884541,
+      "wing_area_m2": 123.73188841620735
      },
      "evaluations": {
       "AeroDiscipline": 234,
@@ -128,23 +128,23 @@
       "SpeedsDiscipline": 194,
       "WeightsDiscipline": 214
      },
-     "max_violation": 9.634845810069236e-12,
-     "objective": 6778.156049632918,
+     "max_violation": 9.63507318374468e-12,
+     "objective": 6778.156049632897,
      "optimizer": "SLSQP",
      "success": true,
-     "wall_time_s": 0.6990275999996811
+     "wall_time_s": 0.4954311480000797
     }
    }
   },
   "question3": {
-   "committed_difference": -3.4370284396345596e-12,
-   "committed_objective": 3260.5696962936454,
-   "derivative_difference": 3.45418128128161e-08,
-   "multiplier_difference": 1.955709423295815e-07,
+   "committed_difference": -3.160471884200433e-12,
+   "committed_objective": 3260.5696962935103,
+   "derivative_difference": 2.1385669971007992e-08,
+   "multiplier_difference": 1.8759910140608849e-07,
    "name": "question3",
    "objective_difference": {
-    "COBYLA": 3.4523495173743868e-12,
-    "SLSQP": 4.2543746303636e-13
+    "COBYLA": 3.2513991499172334e-12,
+    "SLSQP": 1.56097357262297e-13
    },
    "ours": {
     "active": [
@@ -157,27 +157,27 @@
     ],
     "converged": true,
     "design": {
-     "altitude_cruise_m": 10852.68189479866,
-     "aspect_ratio": 9.40352084731145,
-     "bpr": 10.741219517182836,
-     "mach_cruise": 0.7821484763600893,
-     "sweep_c4_rad": 0.4526521843468195,
-     "thickness_mean": 0.10900000000000006,
-     "thrust_toc_n": 22023.954024816238,
-     "wing_area_m2": 123.72941144992679
+     "altitude_cruise_m": 10852.682253099983,
+     "aspect_ratio": 9.403520550847695,
+     "bpr": 10.741218535058373,
+     "mach_cruise": 0.7821484805455906,
+     "sweep_c4_rad": 0.45265225067518594,
+     "thickness_mean": 0.10900000000000015,
+     "thrust_toc_n": 22023.95466683172,
+     "wing_area_m2": 123.72941535075016
     },
     "evaluations": {
      "BalanceDiscipline": 99,
      "MissionSet": 99
     },
-    "kkt_residual": 5.574417672946086e-08,
+    "kkt_residual": 7.23162827884205e-08,
     "multipliers": {
      "altitude_cruise_m:lb": 0.0,
      "altitude_cruise_m:ub": 0.0,
      "approach_speed_mps:upper": 0.0,
      "aspect_ratio:lb": 0.0,
      "aspect_ratio:ub": 0.0,
-     "block_time_s:upper": 0.29621492036496067,
+     "block_time_s:upper": 0.29621474493520145,
      "bpr:lb": 0.0,
      "bpr:ub": 0.0,
      "buffet_margin_ratio_missions[0]:lower": 0.0,
@@ -194,7 +194,7 @@
      "gradient_approach_climb:lower": 0.0,
      "gradient_landing_climb:lower": 0.0,
      "gradient_second_segment:lower": 0.0,
-     "landing_field_length_m:upper": 0.0769357346267921,
+     "landing_field_length_m:upper": 0.07693575088873932,
      "landing_weight_ratio_missions[0]:upper": 0.0,
      "landing_weight_ratio_missions[1]:upper": 0.0,
      "landing_weight_ratio_missions[2]:upper": 0.0,
@@ -203,76 +203,76 @@
      "mach_cruise:lb": 0.0,
      "mach_cruise:ub": 0.0,
      "nacelle_clearance_m:lower": 0.0,
-     "span_total_m:upper": 0.42154241905159856,
+     "span_total_m:upper": 0.42154244574458927,
      "static_margin_change_cruise:lower": 0.0,
      "static_margin_change_low:lower": 0.0,
      "sweep_c4_rad:lb": 0.0,
      "sweep_c4_rad:ub": 0.0,
      "tail_load_ratio:upper": 0.0,
-     "takeoff_field_length_m:upper": 0.030261760476841777,
-     "thickness_mean:lb": 0.04360120539495537,
+     "takeoff_field_length_m:upper": 0.030261752869529313,
+     "thickness_mean:lb": 0.04360116549585127,
      "thickness_mean:ub": 0.0,
-     "thrust_ceiling_ratio_requirement:lower": 0.08449398268403442,
+     "thrust_ceiling_ratio_requirement:lower": 0.08449398724982786,
      "thrust_toc_n:lb": 0.0,
      "thrust_toc_n:ub": 0.0,
      "wing_area_m2:lb": 0.0,
      "wing_area_m2:ub": 0.0
     },
-    "objective": 3260.5696962824386
+    "objective": 3260.5696962832053
    },
-   "ours_wall_time_s": 5.486324700003024,
+   "ours_wall_time_s": 4.368491180000092,
    "runs": {
     "COBYLA": {
      "design": {
-      "altitude_cruise_m": 10852.682806627383,
-      "aspect_ratio": 9.403520356848807,
-      "bpr": 10.741217059978881,
-      "mach_cruise": 0.7821484870117876,
-      "sweep_c4_rad": 0.45265230008950325,
+      "altitude_cruise_m": 10852.684730665518,
+      "aspect_ratio": 9.403520062426365,
+      "bpr": 10.741211994737082,
+      "mach_cruise": 0.7821485094874385,
+      "sweep_c4_rad": 0.4526523955953716,
       "thickness_mean": 0.109,
-      "thrust_toc_n": 22023.955682148633,
-      "wing_area_m2": 123.72941790385991
+      "thrust_toc_n": 22023.959243621615,
+      "wing_area_m2": 123.72942177780479
      },
      "evaluations": {
-      "BalanceDiscipline": 267,
-      "MissionSet": 267
+      "BalanceDiscipline": 289,
+      "MissionSet": 289
      },
-     "max_violation": 1.5654144647214707e-14,
-     "objective": 3260.569696293695,
+     "max_violation": 1.1975013573343555e-14,
+     "objective": 3260.569696293807,
      "optimizer": "COBYLA",
      "success": true,
-     "wall_time_s": 16.362459099967964
+     "wall_time_s": 14.55836562200011
     },
     "SLSQP": {
      "design": {
-      "altitude_cruise_m": 10852.682785883148,
-      "aspect_ratio": 9.403520198082274,
-      "bpr": 10.74121708884386,
-      "mach_cruise": 0.7821484867693189,
-      "sweep_c4_rad": 0.45265233161204366,
-      "thickness_mean": 0.10900000000000003,
-      "thrust_toc_n": 22023.955629211952,
-      "wing_area_m2": 123.72941999234938
+      "altitude_cruise_m": 10852.682703465603,
+      "aspect_ratio": 9.403520233543746,
+      "bpr": 10.741217309492265,
+      "mach_cruise": 0.7821484858065573,
+      "sweep_c4_rad": 0.4526523229306895,
+      "thickness_mean": 0.1090000000000001,
+      "thrust_toc_n": 22023.955478659067,
+      "wing_area_m2": 123.72941952575187
      },
      "evaluations": {
       "BalanceDiscipline": 163,
       "MissionSet": 183
      },
-     "max_violation": 1.9489107216941192e-11,
-     "objective": 3260.5696962838256,
+     "max_violation": 1.962814621947473e-11,
+     "objective": 3260.5696962837146,
      "optimizer": "SLSQP",
      "success": true,
-     "wall_time_s": 11.555831699981354
+     "wall_time_s": 8.308589413999925
     }
    }
   },
   "sellar": {
-   "derivative_difference": 2.4945315288960046e-06,
-   "multiplier_difference": 9.693920767783921e-06,
+   "derivative_difference": 2.4945321399627574e-06,
+   "multiplier_difference": 9.693914851421903e-06,
    "name": "sellar",
    "objective_difference": {
-    "COBYLA": 5.511630707388804e-09,
-    "SLSQP": 2.9370061938038816e-11
+    "COBYLA": 2.6691981958038014e-12,
+    "SLSQP": 2.9295010861574156e-11
    },
    "ours": {
     "active": [
@@ -282,10 +282,10 @@
     ],
     "converged": true,
     "design": {
-     "x": 5.263266222545889e-15,
+     "x": 0.0,
      "z": [
-      1.9776388837298142,
-      0.0
+      1.9776388837286618,
+      3.1386660315973815e-15
      ]
     },
     "evaluations": {
@@ -295,43 +295,43 @@
     },
     "kkt_residual": 4.440892098500626e-16,
     "multipliers": {
-     "g1:upper": 0.9868402112601001,
+     "g1:upper": 0.9868402112663456,
      "g2:upper": 0.0,
-     "x:lb": 0.006239313426025667,
+     "x:lb": 0.006239313420112774,
      "x:ub": 0.0,
      "z[0]:lb": 0.0,
      "z[0]:ub": 0.0,
-     "z[1]:lb": 0.9815896637996813,
+     "z[1]:lb": 0.981589663794951,
      "z[1]:ub": 0.0
     },
-    "objective": 3.1833939516374805
+    "objective": 3.1833939516334375
    },
-   "ours_wall_time_s": 0.008413799980189651,
+   "ours_wall_time_s": 0.013911897000070894,
    "runs": {
     "COBYLA": {
      "design": {
-      "x": -1.2388068722963862e-22,
+      "x": 2.502235360184357e-26,
       "z": [
-       1.9776388884632363,
-       -1.3586656230134194e-22
+       1.9776388834635739,
+       1.4040741560816998e-27
       ]
      },
      "evaluations": {
-      "SellarDis2": 255,
-      "SellarObjective": 255,
-      "dis1": 255
+      "SellarDis2": 232,
+      "SellarObjective": 232,
+      "dis1": 232
      },
-     "max_violation": 1.3586656230134194e-22,
-     "objective": 3.1833939691831725,
+     "max_violation": 0.0,
+     "objective": 3.1833939516419347,
      "optimizer": "COBYLA",
      "success": true,
-     "wall_time_s": 0.1328615000238642
+     "wall_time_s": 0.15026129300008506
     },
     "SLSQP": {
      "design": {
-      "x": 1.2059938806693476e-14,
+      "x": 0.0,
       "z": [
-       1.9776388834882812,
+       1.977638883487064,
        0.0
       ]
      },
@@ -341,10 +341,10 @@
       "dis1": 53
      },
      "max_violation": 0.0,
-     "objective": 3.1833939517309773,
+     "objective": 3.1833939517266954,
      "optimizer": "SLSQP",
      "success": true,
-     "wall_time_s": 0.07126689999131486
+     "wall_time_s": 0.018842116000087117
     }
    }
   }

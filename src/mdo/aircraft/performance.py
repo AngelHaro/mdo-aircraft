@@ -1,9 +1,9 @@
 """Low-speed performance: certification speeds and climb gradients (SPECIFICATIONS §2.8).
 
 Every field quantity is at ISA sea level, where the calibrated airspeeds of the certification
-basis equal the true airspeeds. Thrusts are per engine, as the propulsion discipline gives them
-(step spec #20); the one-engine-out cases use one engine and the all-engines cases two.
-OEI windmilling drag and trim drag are not modelled (form of AAF tema 7; step spec #26).
+basis equal the true airspeeds. Thrusts are per engine, as the propulsion discipline gives
+them; the one-engine-out cases use one engine and the all-engines cases two. OEI windmilling drag
+and trim drag are not modelled (form of AAF tema 7).
 
 Two disciplines split the chain so that the MDA sees no false cycle: :class:`SpeedsDiscipline`
 gives V2 and its Mach number to propulsion, whose ``thrust_v2_n`` feeds the gradients of
@@ -28,7 +28,7 @@ FLAP_DRAG_SLOPE: float = 0.05  # dC_D,flap = 0.05 C_L - 0.055, Scholz eq. 5.21b 
 FLAP_DRAG_OFFSET: float = 0.055
 GEAR_DRAG: float = 0.015  # dC_D,gear with the gear down, Scholz ch. 5.4
 CEILING_CLIMB_RATE_MPS: float = 300.0 * M_PER_FT / S_PER_MIN  # 1.524 m/s; Airbus GtG §G.2.1.3
-BUFFET_LOAD_FACTOR: float = 1.3  # 1.3 g margin (primer Table tab:crucero; Airbus GtG §F.3.3.2.3)
+BUFFET_LOAD_FACTOR: float = 1.3  # 1.3 g margin (Airbus GtG §F.3.3.2.3)
 
 _SEA_LEVEL = isa(0.0)
 _RHO0_KG_M3: float = float(_SEA_LEVEL.density_kg_m3)
@@ -48,7 +48,7 @@ def stall_speed_mps(weight_kg: float, wing_area_m2: float, cl_max: float) -> flo
     weight_kg : float
     wing_area_m2 : float
     cl_max : float
-        Maximum lift coefficient on the VS1g basis (step spec #22).
+        Maximum lift coefficient on the VS1g basis.
 
     Returns
     -------
@@ -107,7 +107,7 @@ def low_speed_drag_coefficient(
 
 
 def climb_gradient(thrust_n: float, weight_kg: float, lift_to_drag: float) -> float:
-    """Climb gradient ``gamma = T / (W g0) - 1 / E`` (small angles; AAF tema 7, primer eq. 2seg).
+    """Climb gradient ``gamma = T / (W g0) - 1 / E`` (small angles; AAF tema 7).
 
     Parameters
     ----------
@@ -150,7 +150,7 @@ def takeoff_field_length_m(
     thrust_takeoff_total_n : float
         Static take-off thrust of all engines.
     k_takeoff : float
-        K_TO in m**3/N (W in N); calibrated in #30.
+        K_TO in m**3/N (W in N); calibrated on the ceo.
     density_ratio : float
         sigma = rho / rho0 at the airport.
 
@@ -196,7 +196,7 @@ def landing_field_length_m(
     wing_area_m2 : float
     cl_max_landing : float
     k_landing : float
-        K_L in m**3/N (W in N); calibrated in #30.
+        K_L in m**3/N (W in N); calibrated on the ceo.
     density_ratio : float
         sigma = rho / rho0 at the airport.
 
@@ -317,7 +317,7 @@ class SpeedsDiscipline(Discipline):
     Parameters
     ----------
     v2_factor : float
-        V2 / VS1g; calibrated in #28/#30.
+        V2 / VS1g; calibrated on the ceo.
     name : str or None
         Discipline name; default: the class name.
 
@@ -416,7 +416,7 @@ class PerformanceDiscipline(Discipline):
     ``thrust_v2_n``, MLW, E(``cl_approach_climb``, gear up)); ``gradient_landing_climb`` =
     climb_gradient(2 x ``thrust_v2_n``, MLW, E(``cl_landing_climb``, gear down)), with E of
     :func:`low_speed_drag_coefficient`; the go-around thrust is the take-off rating at V2 (step
-    spec #26, Decisions). Field lengths at MTOW with 2 x ``thrust_takeoff_static_n`` and at MLW,
+    the design, Decisions). Field lengths at MTOW with 2 x ``thrust_takeoff_static_n`` and at MLW,
     sigma = 1. ``thrust_ceiling_ratio`` with 2 x ``k_climb_thrust`` x
     ``thrust_max_climb_cruise_n`` at ``toc_weight_kg``, ``lift_to_drag`` and the cruise TAS.
     ``fuel_volume_ratio`` = (trip + reserve) / ``fuel_capacity_kg``; ``landing_weight_ratio`` =
@@ -425,7 +425,7 @@ class PerformanceDiscipline(Discipline):
     Parameters
     ----------
     k_takeoff, k_landing : float
-        K_TO and K_L of AAF tema 7, m**3/N; calibrated in #30 (no default).
+        K_TO and K_L of AAF tema 7, m**3/N; calibrated on the ceo (no default).
     k_climb_thrust : float
         Factor on the climb thrust of the ceiling only (question 3, margin check of
         ``2.11-question3.md``); 1 by default.

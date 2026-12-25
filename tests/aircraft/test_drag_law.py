@@ -1,4 +1,4 @@
-"""The two drag-divergence laws against step spec #145, *Validation*.
+"""The two drag-divergence laws against the reference values of its design.
 
 Independent oracles: the fit Ciornei (2005) publishes for his form of Torenbeek's law, and the
 closed-form least squares of Korn's equation, linear in kappa. The other numbers are those of the
@@ -43,18 +43,18 @@ LISTS = (
     "mach_dd_nd",
 )
 LAWS = ("torenbeek", "korn", "torenbeek_1988")
-ABS_FIT = 1e-5  # step spec #145, P1; the table is printed to 1e-6
-# Step spec #145, Validation: constants in the order of CLASSES, RMS, slope, standard error.
+ABS_FIT = 1e-5  # design value; the table is printed to 1e-6
+# design value: constants in the order of CLASSES, RMS, slope, standard error.
 FITS = {
     "torenbeek": ((1.032751, 1.238067, 1.166740, 1.231900), 0.054176, -0.053640, 0.014291),
     "korn": ((0.848324, 0.912514, 0.893657, 0.912988), 0.037937, -0.006153, 0.012567),
     "torenbeek_1988": ((0.997621, 1.168151, 1.112302, 1.156163), 0.043754, -0.029636, 0.013251),
 }
-ABS_ERROR = 1e-6  # step spec #145, Decisions: errors, as fractions, and the KKT residual
-REL_POSITION = 1e-5  # same: position of the optimum, Windows against Linux (D-AH-20261220-2135-1)
+ABS_ERROR = 1e-6  # design value: errors, as fractions, and the KKT residual
+REL_POSITION = 1e-5  # same: position of the optimum, Windows against Linux
 REL_VALUE = 1e-6  # same: every other number
-ABS_PERCENT = 1e-3  # step spec #145, Validation
-# Step spec #145, Validation, Korn: chart errors in percent.
+ABS_PERCENT = 1e-3  # design value
+# design value, Korn: chart errors in percent.
 KORN_NEO = {
     "stage1": {
         "79_A": -5.2017,
@@ -104,7 +104,7 @@ def test_data_file(aircraft):
 
 @pytest.mark.parametrize("law", LAWS)
 def test_fit_values(law, aircraft):
-    """The table of the step spec, and the RMS that belongs to the reported errors."""
+    """The table of the design, and the RMS that belongs to the reported errors."""
     fit = fit_law(law, aircraft)
     constants, rms_error, slope, slope_se = FITS[law]
     expected = dict(zip(CLASSES, constants, strict=True))
@@ -195,11 +195,11 @@ def test_korn_closed_form(aircraft):
         members = np.array(aircraft.airfoil_class) == name
         c = cos_sweep[members]
         kappa = (y[members] / c).sum() / (1.0 / c**2).sum()
-        assert fit.constants[name] == pytest.approx(kappa, rel=1e-7)  # step spec, Validation
+        assert fit.constants[name] == pytest.approx(kappa, rel=1e-7)  # design value
 
 
 def test_datum_constants():
-    """Each constant gives M_DD 0.82 at C_L 0.46 on the A320 wing; values of the step spec."""
+    """Each constant gives M_DD 0.82 at C_L 0.46 on the A320 wing; values of the design."""
     constants = {law: datum_constant(law, REFERENCE_DIR) for law in LAWS}
     knobs = load_knobs(CALIBRATION_DIR / "ceo.yaml")
     assert constants["torenbeek"] == pytest.approx(knobs.m_star, rel=1e-9)
@@ -311,7 +311,7 @@ def test_torenbeek_is_committed(knobs):
 
 @pytest.mark.slow
 def test_korn_values(knobs):
-    """Korn with the frozen knobs: the values of the step spec, and the same conclusions."""
+    """Korn with the frozen knobs: the values of the design, and the same conclusions."""
     settings = RemodelSettings(kappa=datum_constant("korn", REFERENCE_DIR))
     for stage in ("stage1", "stage2"):
         errors = chart_errors(knobs[stage], settings, REFERENCE_DIR)

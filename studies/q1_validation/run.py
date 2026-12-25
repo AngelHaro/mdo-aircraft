@@ -2,7 +2,7 @@
 
 Usage: ``python studies/q1_validation/run.py [--out DIR] [--only {prediction,decomposition,all}]
 [--stage {1,2,both}]``. Stage 1 is the pure prediction (knobs of ``ceo.yaml``); stage 2 adds the
-LEAP knob of ``neo.yaml`` fitted on the Lido flight plans (#97) and writes ``*_stage2`` files.
+LEAP knob of ``neo.yaml`` fitted on the Lido flight plans and writes ``*_stage2`` files.
 Contract: ``docs/knowledge/spec/2.11-question1.md``. Inputs and file names: ``study.yaml``.
 """
 

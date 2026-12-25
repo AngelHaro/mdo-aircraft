@@ -68,7 +68,7 @@ def test_gauss_seidel_reference() -> None:
     result = GaussSeidel(sellar_problem()).solve(X_REF)
     check_reference_state(result.values)
     assert result.converged
-    # Iterations from the design-session prototype (spec #9 Validation), tol 1e-8.
+    # Iterations from the design-session prototype, tol 1e-8.
     assert result.iterations == 7
     assert len(result.residual_history) == 7
     assert result.residual_history[-1] <= 1e-8 < result.residual_history[-2]
@@ -78,18 +78,18 @@ def test_gauss_seidel_reference() -> None:
 def test_jacobi_reference() -> None:
     result = Jacobi(sellar_problem()).solve(X_REF)
     check_reference_state(result.values)
-    # Iterations from the design-session prototype (spec #9 Validation), tol 1e-8.
+    # Iterations from the design-session prototype, tol 1e-8.
     assert result.iterations == 11
     assert result.n_evaluations == {"dis1": 11, "SellarDis2": 11, "SellarObjective": 1}
 
 
-# Partials check points of spec #10 Validation: the MDA reference and the second local optimum
-# of #11.
+# Partials check points of the design: the MDA reference and the second local optimum
+# of the driver.
 PARTIALS_POINTS = [
     {"z": numpy.array([5.0, 2.0]), "x": 1.0, "y1": Y1_REF, "y2": Y2_REF},
     {"z": numpy.array([-1.71714, 0.13846]), "x": 0.11276, "y1": 3.16, "y2": 0.19895},
 ]
-FD_STEP = 1e-7  # relative forward-difference step of spec #10 Validation
+FD_STEP = 1e-7  # relative forward-difference step of the design
 PARTIALS_ABS_TOL = 1e-6
 
 
@@ -155,7 +155,7 @@ def test_newton_reference() -> None:
     newton = Newton(sellar_problem()).solve(X_REF)
     check_reference_state(newton.values)
     assert newton.converged
-    # Iterations from the design-session prototype (spec #10 Validation), tol 1e-8.
+    # Iterations from the design-session prototype, tol 1e-8.
     assert newton.iterations == 4
     assert len(newton.residual_history) == 4
     assert newton.residual_history[-1] <= 1e-8 < newton.residual_history[-2]
@@ -168,7 +168,7 @@ def test_broyden_reference() -> None:
     broyden = Broyden(sellar_problem()).solve(X_REF)
     check_reference_state(broyden.values)
     assert broyden.converged
-    # Iterations from the design-session prototype (spec #10 Validation), tol 1e-8.
+    # Iterations from the design-session prototype, tol 1e-8.
     assert broyden.iterations == 5
     assert broyden.residual_history[-1] <= 1e-8 < broyden.residual_history[-2]
     assert broyden.iterations < GaussSeidel(sellar_problem()).solve(X_REF).iterations
@@ -176,7 +176,7 @@ def test_broyden_reference() -> None:
     assert broyden.n_evaluations == {"dis1": 6, "SellarDis2": 6, "SellarObjective": 1}
 
 
-# Sellar optimum of spec #11 Validation (design-session prototype, numpy 2.5.3, scipy 1.18.1);
+# Sellar optimum of the design (design-session prototype, numpy 2.5.3, scipy 1.18.1);
 # tolerances of SPECIFICATIONS §7: 1e-4 relative on f*, 1e-3 absolute on the design.
 F_STAR = 3.1833939516
 Z_STAR = (1.97764, 0.0)
@@ -244,7 +244,7 @@ def test_multistart_sellar() -> None:
     assert any(abs(result.objective - F_STAR) <= 1e-6 for result in results)
 
 
-# IDF of spec #12 Validation (design-session prototype, numpy 2.5.3, scipy 1.18.1): the same
+# IDF of the design (design-session prototype, numpy 2.5.3, scipy 1.18.1): the same
 # optimum, active set and inequality multipliers as MDF, from the YAML start with copies = 1.
 Y2_STAR = 3.75528
 MULTIPLIERS_STAR = {"g1:upper": 0.98684, "z[1]:lb": 0.98159, "x:lb": 0.00623}
@@ -286,7 +286,7 @@ def test_idf_consistency_and_multipliers() -> None:
     assert idf.h.shape == (2,)  # consistency rows y1:cons, y2:cons (Sellar has no h rows)
     assert max(abs(idf.h)) <= 1e-6
     assert set(idf.active) == set(mdf.active) == set(MULTIPLIERS_STAR)
-    # Multipliers are sensitivities of the same optimum: equal to MDF's (spec #12 Validation).
+    # Multipliers are sensitivities of the same optimum: equal to MDF's.
     for label, expected in MULTIPLIERS_STAR.items():
         tolerance = MULTIPLIER_TOL[label]
         assert idf.multipliers[label] == pytest.approx(expected, abs=tolerance), label
@@ -299,7 +299,7 @@ def test_idf_consistency_and_multipliers() -> None:
     assert idf.kkt_residual <= 1e-6
 
 
-INTERIOR_F = 4.1307589  # second local optimum (spec #11/#12 Validation)
+INTERIOR_F = 4.1307589  # second local optimum (design values)
 
 
 def test_idf_interior_optimum() -> None:
@@ -370,7 +370,7 @@ def test_idf_start10_stationary_by_central_fd() -> None:
 
 
 def test_mdf_idf_evaluation_report() -> None:
-    # Learning output for #41: discipline calls of the whole run from the YAML start, step study
+    # discipline calls of the whole run from the YAML start, step study
     # included in both (default options).
     problem = Problem.from_yaml(SELLAR_YAML)
     mdf = MDF(problem, GaussSeidel(problem)).run()

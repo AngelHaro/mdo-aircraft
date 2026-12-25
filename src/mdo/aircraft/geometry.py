@@ -22,8 +22,8 @@ _SFORZA_HT_EXP = 0.91
 _SFORZA_VT_RATIO = 0.41  # S_wet = 0.41 S (eq. 14)
 _SFORZA_NACELLES_RATIO = 0.4  # both nacelles, BPR 4-8: S_wet = 0.4 S (eq. 21)
 
-_THICKNESS_MAX = 0.3  # upper bound of the mean t/c accepted (step spec #16, *Errors*)
-_SWEEP_MAX_RAD = math.radians(60.0)  # sweep accepted in [0, 60 deg) (step spec #16, *Errors*)
+_THICKNESS_MAX = 0.3  # upper bound of the mean t/c accepted
+_SWEEP_MAX_RAD = math.radians(60.0)  # sweep accepted in [0, 60 deg)
 
 
 def _require_positive(name: str, value: float) -> None:
@@ -85,7 +85,7 @@ def _sweep_at(x_chord: float, sweep_c4_rad: float, aspect_ratio: float, taper: f
     """Sweep of the chord line at fraction ``x_chord`` of a straight-tapered wing.
 
     tan L_x = tan L_c4 - 4/AR (x - 1/4) (1 - l)/(1 + l) (TUM equation list, sweep conversion of a
-    trapezoidal wing; step spec #16 *Interfaces*).
+    trapezoidal wing).
     """
     tan_x = math.tan(sweep_c4_rad) - 4.0 / aspect_ratio * (x_chord - 0.25) * (1.0 - taper) / (
         1.0 + taper
@@ -97,7 +97,7 @@ def sweep_at_chord(x_chord: float, sweep_c4_rad: float, aspect_ratio: float, tap
     """Sweep of the chord line at fraction ``x_chord`` of a straight-tapered surface.
 
     tan L_x = tan L_c4 - 4/AR (x - 1/4) (1 - l)/(1 + l) (TUM equation list, sweep conversion of a
-    trapezoidal wing; step spec #16 *Interfaces*). Public form of the helper :func:`wing` uses.
+    trapezoidal wing). Public form of the helper :func:`wing` uses.
 
     Parameters
     ----------
@@ -268,11 +268,11 @@ def _mean_mrw_clearance_m(airbus_ac: Any, engine: EngineName) -> float:
 def installation_from_reference(
     airbus_ac: Any, engines: Any, engine: EngineName
 ) -> EngineInstallation:
-    """Measured installation of ``engine`` from the loaded reference files (#15).
+    """Measured installation of ``engine`` from the loaded reference files.
 
     Ratio = ``nacelle.max_width_m / fan_diameter_m``; axis height = mean MRW N1 clearance (ceo:
     ``mrw_range_m``; neo: ``mrw_fwd_cg_m`` and ``mrw_aft_cg_m``) + ``max_width_m / 2``, the
-    inverse of primer eq. 44.
+    inverse of the clearance equation of 2.4-geometry.md.
 
     Parameters
     ----------
@@ -303,7 +303,7 @@ def installation_from_reference(
 
 @dataclass(frozen=True)
 class NacelleCalibration:
-    """Nacelle length per fan diameter, calibrated once on the ceo (decision 13)."""
+    """Nacelle length per fan diameter, calibrated once on the ceo."""
 
     length_ratio: float  # L_nac / D_fan
 
@@ -339,7 +339,7 @@ class Nacelle:
     diameter_m: float  # nacelle_diameter_ratio * D_fan
     length_m: float  # length_ratio * D_fan
     wetted_area_m2: float  # one nacelle: pi D_nac L_nac
-    ground_clearance_m: float  # axis_height - D_nac / 2 (primer eq. 44), at MRW
+    ground_clearance_m: float  # axis_height - D_nac / 2 (2.4-geometry.md), at MRW
 
 
 def nacelle(
@@ -373,7 +373,7 @@ def nacelle(
         diameter_m=diameter_m,
         length_m=length_m,
         wetted_area_m2=math.pi * diameter_m * length_m,  # cylinder side surface
-        ground_clearance_m=installation.axis_height_m - diameter_m / 2.0,  # primer eq. 44
+        ground_clearance_m=installation.axis_height_m - diameter_m / 2.0,  # 2.4-geometry.md
     )
 
 

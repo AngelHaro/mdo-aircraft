@@ -1,6 +1,6 @@
 """Orthographic images of triangle meshes, with numpy only.
 
-Draws the views of the 3D model (step spec #143) from the triangles that OpenVSP exports: a
+Draws the views of the 3D model from the triangles that OpenVSP exports: a
 z-buffer keeps the nearest triangle at each pixel. Axes as in :mod:`mdo.aircraft.model3d`: x aft,
 y to the right, z up; lengths in m.
 """

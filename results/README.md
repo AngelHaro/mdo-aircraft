@@ -1,15 +1,14 @@
 # Study results
 
-Each study writes its outputs to its own folder, `results/<study>/`, where `<study>` is one of
-the studies of SPECIFICATIONS §2.11: `q1_validation`, `q2_bpr`, `q3_remodelled` and `x_a321`
-(questions 1–3 and the A321 cross-check; each has its script in `studies/<study>/`).
+Each study of `studies/<study>/` writes to `results/<study>/`: small JSON or CSV files with the numbers
+and the figures drawn from them. Every JSON records the commit of the code and a hash of the input data.
+Intermediate files go to `results/<study>/raw/`, which Git ignores; run the study again to get them.
 
-Inside each study folder:
-
-- `summary.csv` or `summary.json` — the small summary of the study (under 1 MB). It records the
-  git commit the study ran from and the hash of its configuration. **Committed.**
-- `figures/` — the figures of the study. **Committed.**
-- `raw/` — raw sweeps and intermediate data. **Ignored by git** (rule `results/*/raw/` in
-  `.gitignore`); regenerate it by running the study again.
-
-Each study creates its own folder; this README is the only file committed here until then.
+| Folder | What it answers |
+|---|---|
+| `q1_validation`, `q1_mission_mix` | Question 1: does the model predict the A320neo, and where does its gain come from? |
+| `q2_bpr`, `q2_mission_mix` | Question 2: the best bypass ratio for the A320 airframe, on one route and on the mission mix |
+| `q3_margin`, `q3_remodelled` | Question 3: uncertainty of the gain; exploration, optimum and split of the gain |
+| `q3_mdf_idf`, `q3_pareto` | Question 3: two MDO architectures compared; front of fuel against time |
+| `x_a321`, `x_openmdao`, `x_drag_law` | Checks: the A321, OpenMDAO and the two drag-divergence laws |
+| `x_geometry`, `x_openvsp` | Drawings and 3D model of the three aircraft |

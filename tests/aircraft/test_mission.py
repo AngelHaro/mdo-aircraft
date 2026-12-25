@@ -1,6 +1,6 @@
-"""Mission against the hand values of step spec #25 *Validation* (SPECIFICATIONS §2.8).
+"""Mission against the reference values of its design (SPECIFICATIONS §2.8).
 
-Expected values: design session of 17 Dec 2026 (AH-agent, independent script), recomputed by hand
+Expected values: design session of 17 Dec 2026, recomputed by hand
 in the build session. Tolerance 1e-6 relative unless stated; the A320 points are printed to
 1e-3 kg / 1e-3 NM.
 """
@@ -122,7 +122,7 @@ def test_breguet_limit_without_reserves(policy):
 
 
 def test_aaf_alpha_limit():
-    """AAF tema 10 / primer eq. 36: reserves alpha = 7 % of LW -> R_A = K ln(MTOW(1-a)/MZFW)."""
+    """AAF tema 10: reserves alpha = 7 % of LW -> R_A = K ln(MTOW(1-a)/MZFW)."""
     alpha = 0.07
     policy = ReservesPolicy(0.0, 200 * M_PER_NM, 1800.0)
     k_reserve = alpha / (1.0 - alpha) / (1.0 / R_HAND - 1.0)
@@ -187,8 +187,8 @@ def test_contingency_exceeds_five_minute_hold(chain, fractions, policy):
             assert contingency_kg < hold_kg
 
 
-def test_primer_k_from_points():
-    """Primer eq. 38 on the 73.5 t charts: K = 12 391 NM (ceo) and 15 017 NM (neo), +-1 NM."""
+def test_apparent_k_from_points():
+    """AAF tema 10 on the 73.5 t charts: K = 12 391 NM (ceo) and 15 017 NM (neo), +-1 NM."""
     charts = load(REFERENCE_DIR / "a320_airbus_ac.yaml").payload_range
     for curve, mzfw_kg, k_nm in (
         (charts.ceo_sharklet.mtow_73500, 60500.0, 12391.0),

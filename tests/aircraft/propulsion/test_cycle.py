@@ -1,8 +1,7 @@
-"""Turbofan design-point cycle against primer Table 3 and the prototype (primer §3.4).
+"""Turbofan design-point cycle against a prototype (TUM Flight Propulsion ch. 3).
 
-Expected values: step spec #18 *Validation*, recomputed in the design session from the primer
-prototype ``docs/primer/scripts/make_artifacts.py`` (``turbofan``) with a golden-section FPR;
-the looser Done-when tolerances are primer Table 3 as printed (3 significant digits).
+Expected values: a prototype written before the module, with a golden-section FPR; the looser
+tolerances are those of its table as printed (3 significant digits).
 """
 
 import math
@@ -51,7 +50,7 @@ TOL_TSFC_G_KN_S = 0.01
 TOL_FPR = 0.002
 TOL_FS_M_S = 0.3
 TOL_ETA = 0.002
-# Done when (primer Table 3, 3 significant digits).
+# Table of the prototype, 3 significant digits.
 TOL_TABLE3_TSFC_G_KN_S = 0.1
 TOL_TABLE3_FPR = 0.02
 
@@ -84,7 +83,7 @@ def test_cycle_point_matches_prototype(
 
 @pytest.mark.parametrize(("name", "engine", "tech", "fpr"), [r[:4] for r in VALIDATION], ids=IDS)
 def test_efficiency_identities(name, engine, tech, fpr) -> None:
-    """eta_0 = c0 / (TSFC LHV) and eta_th eta_p = eta_0, to round-off (definitions, primer §3.4).
+    """eta_0 = c0 / (TSFC LHV) and eta_th eta_p = eta_0, to round-off (definitions).
 
     Catches an eta_overall written with a different flow basis than TSFC (factor 1 + BPR).
     """
@@ -162,7 +161,7 @@ def test_invalid_inputs_raise(kwargs) -> None:
     ids=IDS,
 )
 def test_design_point_table3(name, engine, tech, fpr, tsfc, fs, eta0, etap, t3_tsfc, t3_fpr):
-    """Primer Table 3: FPR* and TSFC of the three engines (Done when) and *Validation* values."""
+    """FPR* and TSFC of the three engines, as printed and with every digit of the prototype."""
     bpr, opr, tt4_K = engine
     point = cycle.design_point(MACH, H_FL350_M, bpr, opr, tt4_K, tech)
     assert point.tsfc_kg_Ns * G_PER_KN_S == pytest.approx(t3_tsfc, abs=TOL_TABLE3_TSFC_G_KN_S)
@@ -201,7 +200,7 @@ def test_tsfc_smooth_in_bpr() -> None:
     """TSFC(BPR) of design_point is smooth, so finite differences in BPR are usable.
 
     Envelope theorem: at the optimum dTSFC/dFPR = 0, so d TSFC*/d BPR equals the partial
-    derivative of cycle_point at fixed FPR* (preflight: -0.13476 g/(kN s) per unit BPR). The
+    derivative of cycle_point at fixed FPR* (-0.13476 g/(kN s) per unit BPR). The
     negative control shows the check can fail: the prototype's quantised 251-point grid gives
     -0.13088 (2.9 % off).
     """
@@ -227,7 +226,7 @@ def test_tsfc_smooth_in_bpr() -> None:
     partial = (tsfc_fixed_fpr(bpr0 + h) - tsfc_fixed_fpr(bpr0 - h)) / (2.0 * h)
     for d in derivs:
         assert d == pytest.approx(partial, rel=1e-4)
-    assert partial * G_PER_KN_S == pytest.approx(-0.13476, rel=1e-3)  # preflight value
+    assert partial * G_PER_KN_S == pytest.approx(-0.13476, rel=1e-3)
 
     # Negative control: the 251-point grid misses the derivative by more than 1 %.
     h_grid = 1e-2
@@ -289,7 +288,7 @@ def test_infeasible_fpr_inside_bracket_counts_as_inf() -> None:
 
 
 # --- Independent oracles (review of queue A) ---------------------------------------------------
-# The tests above compare with the primer prototype, which shares the equations of the module.
+# The tests above compare with the prototype, which shares the equations of the module.
 # These use analytical results of the ideal cycle instead (Mattingly, *Elements of Gas Turbine
 # Propulsion*, ch. 5 ideal cycle analysis; Cumpsty, *Jet Propulsion*, ch. 5).
 

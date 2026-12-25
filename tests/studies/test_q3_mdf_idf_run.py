@@ -1,4 +1,4 @@
-"""Study of MDF against IDF (step spec #41): the committed ``comparison.json`` and its gate."""
+"""Study of MDF against IDF: the committed ``comparison.json`` and its gate."""
 
 import copy
 import importlib.util
@@ -12,7 +12,7 @@ from mdo.aircraft.question3_architectures import ARCHITECTURES, COUPLING_STRENGT
 
 REPO_DIR = Path(__file__).resolve().parents[2]
 COMMITTED_DIR = REPO_DIR / "results" / "q3_mdf_idf"
-REL_OBJECTIVE = 1e-6  # step spec #41: objectives only; designs, counts and times are not compared
+REL_OBJECTIVE = 1e-6  # the design: objectives only; designs, counts and times are not compared
 TOP_KEYS = {"commit", "config_hash", "aircraft", "pair", "mda_iterations_at_neo", "gate"}
 RUN_KEYS = {
     "architecture",
@@ -153,7 +153,7 @@ def test_no_starts_refused(study, tmp_path):
 
 
 def test_pair_converged():
-    """Step spec #129, P4: with ftol 1e-12 only Gauss-Seidel at strong coupling misses a start."""
+    """With ftol 1e-12 only Gauss-Seidel at strong coupling misses a start."""
     pair = _tree(COMMITTED_DIR)["pair"]
     for k in COUPLING_STRENGTHS:
         runs = pair[str(k)]

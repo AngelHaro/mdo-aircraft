@@ -1,7 +1,7 @@
 """A321ceo and A321neo predicted with the calibration of the A320, nothing retuned.
 
 Usage: ``python studies/x_a321/run.py [--out DIR]``. Contract, results and limits:
-``docs/knowledge/spec/2.11-a321.md`` (#46). Inputs and file names: ``study.yaml``.
+``docs/knowledge/spec/2.11-a321.md``. Inputs and file names: ``study.yaml``.
 """
 
 import argparse

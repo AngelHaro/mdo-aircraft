@@ -1,4 +1,4 @@
-"""Export to OpenVSP (step spec #143). The tests that build need the program (``OPENVSP_DIR``)."""
+"""Export to OpenVSP. The tests that build need the program (``OPENVSP_DIR``)."""
 
 import itertools
 import os

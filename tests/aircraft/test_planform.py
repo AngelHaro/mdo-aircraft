@@ -1,4 +1,4 @@
-"""Drawn cranked wing and sections (step spec #142, *Validation*).
+"""Drawn cranked wing and sections.
 
 Oracles: the dimensions printed on the Airbus AC figures (``config/geometry/a320_drawing.yaml``,
 ``wing_check``), which the construction does not use; hand integration of a trapezoid; numerical
@@ -25,7 +25,7 @@ from mdo.common.data import load
 REPO_DIR = Path(__file__).resolve().parents[2]
 CONFIG_DIR = REPO_DIR / "config"
 ABS_A320_M = 1e-5  # the design-session values are given to 1e-6 m
-ABS_REMODELLED_M = 1e-4  # the optimum is solved again by #141 and its starts scatter by 2e-6 m
+ABS_REMODELLED_M = 1e-4  # the optimum is solved again and its starts scatter by 2e-6 m
 ABS_THICKNESS_M = 1e-4  # 0.1 mm
 ABS_AIRBUS_M = 0.02  # the figures print 0.01 m; two dimensions add their rounding
 ABS_SWEEP_DEG = 1e-5  # given to 1e-6 deg
@@ -56,7 +56,7 @@ def a320(identity, reference):
 
 @pytest.fixture(scope="module")
 def best():
-    """Design of the committed optimum of question 3 (#40, run again in #141)."""
+    """Design of the committed optimum of question 3."""
     path = REPO_DIR / "results" / "q3_remodelled" / "optimum.json"
     return json.loads(path.read_text(encoding="utf-8"))["best"]["design"]
 
@@ -75,7 +75,7 @@ def test_kink_station(identity, reference):
     """The kink closes the published area; by hand (S - 2.31 r - 5.26 h)/4.57 = 6.270120 m."""
     assert reference.side_y_m == pytest.approx(1.975, rel=1e-12)  # half of 3.95 m
     assert reference.kink_y_m == pytest.approx(6.270120, abs=ABS_A320_M)
-    # 17.8015 + 4.1935/4 - 2.53 (step spec #142, Interfaces)
+    # 17.8015 + 4.1935/4 - 2.53
     assert reference.quarter_chord_x_m == pytest.approx(16.319875, rel=1e-12)
     # A made-up wing: 4 x 1 + 3 (k - 1) + 1.5 (5 - k) = 26/2, so k = 3.
     assert kink_station_m(26.0, 10.0, 1.0, 4.0, 2.0, 1.0) == pytest.approx(3.0, rel=1e-12)
@@ -217,7 +217,7 @@ def test_bad_arguments_raise(a320, reference):
 
 
 def test_remodelled_wing(remodelled):
-    """The remodelled column of the design session: #141 kept the design of #40."""
+    """The remodelled column of the design session."""
     wing = remodelled
     assert wing.y_m == pytest.approx((0.0, 1.975, 6.270120, 17.055), abs=ABS_REMODELLED_M)
     assert wing.chord_m == pytest.approx(

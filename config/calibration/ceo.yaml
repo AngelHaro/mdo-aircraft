@@ -1,5 +1,5 @@
 source:
-  document: 'mdo.aircraft.calibration.calibrate() (design: docs/knowledge/spec/2.10-calibration.md, #28)'
+  document: 'mdo.aircraft.calibration.calibrate() (design: docs/knowledge/spec/2.10-calibration.md)'
   commit: c52694562ef5340775277db8acf4eebbf3e005b6
   read_on: 2026-12-18
 knobs:

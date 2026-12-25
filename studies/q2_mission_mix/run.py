@@ -1,7 +1,7 @@
 """Question 2 on the stage-length mix: optimum bypass ratio for the fuel of the whole fleet.
 
 Usage: ``python studies/q2_mission_mix/run.py [--out DIR] [--only {optimum,bpr,sensitivities,all}]
-[--n-starts N]``. Contract: ``docs/knowledge/spec/2.11-question2.md``, *Mission mix (#105)*.
+[--n-starts N]``. Contract: ``docs/knowledge/spec/2.11-question2.md``, *Mission mix*.
 Inputs and file names: ``study.yaml``.
 """
 
@@ -106,7 +106,7 @@ def optimum_tree(
 ) -> dict[str, Any]:
     """Return the content of ``optimum.json``, provenance apart."""
     best = base.best
-    tail = len(mix.missions) - 1  # the open bin is the last mission
+    tail = len(mix.missions) - 1  # the open group is the last mission
     return {
         "knobs": knobs,
         "mix": mix,
@@ -184,16 +184,16 @@ def plot_bpr_trade(
 
 
 def sensitivity_mixes(reference_dir: Path) -> dict[str, MissionMix]:
-    """Return the mix of each sensitivity case: range of the open bin and ceiling coverage."""
+    """Return the mix of each sensitivity case: range of the open group and ceiling coverage."""
     groups = load(reference_dir / REFERENCE_FILE).groups
-    tails_nm = [range_m / M_PER_NM for range_m in groups.open_bin_sensitivity_m]
-    open_bin_nm = load_mission_mix(reference_dir).missions[-1].range_m / M_PER_NM
+    tails_nm = [range_m / M_PER_NM for range_m in groups.open_group_sensitivity_m]
+    open_group_nm = load_mission_mix(reference_dir).missions[-1].range_m / M_PER_NM
     return {
         **{
             f"tail_{tail_nm:.0f}": load_mission_mix(reference_dir, tail_range_nm=tail_nm)
             for tail_nm in tails_nm
         },
-        "ceiling_all_missions": load_mission_mix(reference_dir, ceiling_coverage_nm=open_bin_nm),
+        "ceiling_all_missions": load_mission_mix(reference_dir, ceiling_coverage_nm=open_group_nm),
         f"ceiling_up_to_{SHORT_COVERAGE_NM:.0f}": load_mission_mix(
             reference_dir, ceiling_coverage_nm=SHORT_COVERAGE_NM
         ),

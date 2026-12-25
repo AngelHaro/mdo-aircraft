@@ -1,6 +1,6 @@
-"""Buffet onset by the Bérard-Isikveren transfer of the A320 FCOM curve (step spec #73).
+"""Buffet onset by the Bérard-Isikveren transfer of the A320 FCOM curve.
 
-Expected values come from the *Validation* section of ``plans/73-buffet-onset.md``: the worked
+Expected values come from the *Validation* section of the design of the method: the worked
 example and the generic wing of Bérard and Isikveren, J. Aircraft 46(5) 2009, Tables 1-3, 7 and 8,
 and the A320 trends computed in the design session (16 Dec 2026).
 """
