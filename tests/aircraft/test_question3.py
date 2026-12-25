@@ -70,7 +70,7 @@ def test_neo_reproduces_question2(knobs, mix, neo_design):
     committed = json.loads(
         (REPO_DIR / "results" / "q2_mission_mix" / "optimum.json").read_text(encoding="utf-8")
     )["neo_as_built"]["trip_fuel_kg"]
-    assert committed == NEO_AS_BUILT_KG
+    assert committed == pytest.approx(NEO_AS_BUILT_KG, rel=1e-12)  # round-off of the platform
     values = _neo_values(knobs, mix, RemodelSettings(), neo_design)
     fuel_kg = float(values["weighted_trip_fuel_kg"])
     print(f"\nanchored neo: {fuel_kg!r} kg")

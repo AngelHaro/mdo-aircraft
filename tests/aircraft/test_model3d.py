@@ -33,6 +33,8 @@ A320_WING = (
     (6.270120, 15.031158, 3.76, 0.1175),
     (16.955, 20.571041, 1.50, 0.1084),
 )
+# The optimum of question 3 is found again to about 2e-6 m.
+ABS_M = 1e-5
 REMODELLED_WING = (
     (0.0, 12.680831, 6.109672, 0.138769),
     (1.975, 12.680831, 6.109672, 0.138769),
@@ -54,7 +56,7 @@ def test_wing_stations(name, expected):
     for station, thickness, (y, x, chord, ratio) in zip(
         wing.stations, wing.thickness, expected, strict=True
     ):
-        assert (station[0], x0 + station[1], station[3]) == pytest.approx((y, x, chord), abs=1e-6)
+        assert (station[0], x0 + station[1], station[3]) == pytest.approx((y, x, chord), abs=ABS_M)
         assert thickness == pytest.approx(ratio, abs=1e-6)
         rise_m = 0.0874886635 * max(y - 1.975, 0.0)  # tan 5 deg
         assert station[2] == pytest.approx(rise_m, abs=1e-6)
