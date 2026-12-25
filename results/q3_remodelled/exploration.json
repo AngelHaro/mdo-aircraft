@@ -1,6 +1,6 @@
 {
- "commit": "b9b3c140191533cad4fdfff325fbf67dddf0a462",
- "config_hash": "6440bbf2933cb179a9095fc61ff5b069d47cd794deeafdc9f328d65964b1f032",
+ "commit": "b26c146cf79407a48577aa5b51a748f52d46ca1a",
+ "config_hash": "d8b0d61fc1d7e6ad5b391d43997ae62f6d2cecf64680b3ff87c4a4ab5c5565fd",
  "ranking_failures": [],
  "ranking_valid": true,
  "seeds": {
@@ -9,18 +9,18 @@
    "n_feasible": 0,
    "regression": {
     "coefficients": {
-     "altitude_cruise_m": -0.1040625624404423,
-     "aspect_ratio": -0.5814110961696458,
-     "bpr": -0.14193432432676048,
-     "mach_cruise": 0.31460212229080264,
-     "sweep_c4_rad": -0.21593578695069512,
-     "thickness_mean": 0.22786071086062298,
-     "thrust_toc_n": 0.6410632098251259,
-     "wing_area_m2": -0.4558935029980662
+     "altitude_cruise_m": -0.1040625624404437,
+     "aspect_ratio": -0.5814110961696446,
+     "bpr": -0.1419343243267593,
+     "mach_cruise": 0.3146021222908032,
+     "sweep_c4_rad": -0.21593578695069365,
+     "thickness_mean": 0.22786071086062265,
+     "thrust_toc_n": 0.6410632098251263,
+     "wing_area_m2": -0.45589350299806664
     },
-    "q2_linear": 0.8584573196593192,
-    "q2_quadratic": 0.9964111601129703,
-    "r2_linear": 0.8642089789682695
+    "q2_linear": 0.8584573196593184,
+    "q2_quadratic": 0.9964111601129702,
+    "r2_linear": 0.8642089789682688
    },
    "violated_share": {
     "approach_speed_mps:upper": 0.022,
@@ -59,18 +59,18 @@
    "n_feasible": 0,
    "regression": {
     "coefficients": {
-     "altitude_cruise_m": -0.1197177639558021,
-     "aspect_ratio": -0.5468939141424428,
-     "bpr": -0.14097318979400653,
-     "mach_cruise": 0.35637609296709893,
-     "sweep_c4_rad": -0.2068080957082391,
-     "thickness_mean": 0.2642443654314638,
-     "thrust_toc_n": 0.6524223149092679,
-     "wing_area_m2": -0.4610017985798958
+     "altitude_cruise_m": -0.1197177639558025,
+     "aspect_ratio": -0.5468939141424415,
+     "bpr": -0.14097318979400703,
+     "mach_cruise": 0.35637609296709943,
+     "sweep_c4_rad": -0.206808095708239,
+     "thickness_mean": 0.2642443654314664,
+     "thrust_toc_n": 0.6524223149092673,
+     "wing_area_m2": -0.4610017985798948
     },
-    "q2_linear": 0.8543006701216839,
-    "q2_quadratic": 0.9964519006909427,
-    "r2_linear": 0.8600996645351515
+    "q2_linear": 0.8543006701216841,
+    "q2_quadratic": 0.9964519006909429,
+    "r2_linear": 0.8600996645351516
    },
    "violated_share": {
     "approach_speed_mps:upper": 0.024,
