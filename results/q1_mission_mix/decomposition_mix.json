@@ -3,11 +3,11 @@
     {
       "nacelle_proportions_points": 0.36743975673951557,
       "name": "0-600",
-      "range_nm": 350.0762711864407,
+      "range_nm": 350.07627118644064,
       "shapley_points": {
-        "nacelle_drag": 0.7224134982642842,
-        "propulsion_weight": 1.205639221885807,
-        "tsfc": -15.195894029471846
+        "nacelle_drag": 0.7224134982643982,
+        "propulsion_weight": 1.2056392218855791,
+        "tsfc": -15.195894029471733
       },
       "total_points": -12.900401552582242,
       "trip_fuel_kg": {
@@ -21,9 +21,9 @@
       "name": "600-900",
       "range_nm": 728.0,
       "shapley_points": {
-        "nacelle_drag": 0.7817830961103746,
-        "propulsion_weight": 1.2045488974773055,
-        "tsfc": -16.795452369793512
+        "nacelle_drag": 0.7817830961104044,
+        "propulsion_weight": 1.2045488974773353,
+        "tsfc": -16.795452369793573
       },
       "total_points": -14.411470633617519,
       "trip_fuel_kg": {
@@ -37,8 +37,8 @@
       "name": "900-1400",
       "range_nm": 1121.6538461538462,
       "shapley_points": {
-        "nacelle_drag": 0.7974258269789084,
-        "propulsion_weight": 1.2358736898351763,
+        "nacelle_drag": 0.7974258269790273,
+        "propulsion_weight": 1.2358736898350575,
         "tsfc": -17.529385864299527
       },
       "total_points": -15.090635068137404,
@@ -49,41 +49,41 @@
       "weight": 0.13
     },
     {
-      "nacelle_proportions_points": 0.40700653085615585,
+      "nacelle_proportions_points": 0.40700653085615507,
       "name": "1400-1500",
       "range_nm": 1475.5,
       "shapley_points": {
-        "nacelle_drag": 0.80106484720158,
-        "propulsion_weight": 1.2730728682422991,
-        "tsfc": -17.98948376053004
+        "nacelle_drag": 0.8010648472014574,
+        "propulsion_weight": 1.2730728682422665,
+        "tsfc": -17.989483760530035
       },
-      "total_points": -15.508339514230007,
+      "total_points": -15.508339514230162,
       "trip_fuel_kg": {
-        "ceo": 8015.742067886968,
+        "ceo": 8015.742067886982,
         "neo": 6772.633573414096
       },
       "weight": 0.01
     },
     {
-      "nacelle_proportions_points": 0.4038480142370995,
+      "nacelle_proportions_points": 0.40384801423715394,
       "name": "1500+",
       "range_nm": 2397.0,
       "shapley_points": {
-        "nacelle_drag": 0.7978887487256374,
-        "propulsion_weight": 1.39114190294802,
-        "tsfc": -19.00918862588091
+        "nacelle_drag": 0.7978887487255809,
+        "propulsion_weight": 1.3911419029479628,
+        "tsfc": -19.009188625880878
       },
-      "total_points": -16.416309959970153,
+      "total_points": -16.416309959970178,
       "trip_fuel_kg": {
-        "ceo": 13195.699642756328,
-        "neo": 11029.452688014775
+        "ceo": 13195.69964275635,
+        "neo": 11029.45268801479
       },
       "weight": 0.07
     }
   ],
-  "closure_error_points": 1.3322676295501878e-15,
-  "commit": "9bd5f619afd4a30cb82c744b3409d171383bba4e",
-  "config_hash": "d942a22e37f3a9896d3a94bdb6a4dd3d8dc49cd46faeb75711b693d2aea9c9fc",
+  "closure_error_points": -2.4980018054066022e-15,
+  "commit": "4f13a95b3e505c1832d15ee71a138a858bdfee07",
+  "config_hash": "56ff8fb8c1c211b25179d864fcc0c456503e2f306fff74ffeb483a0001a56ebe",
   "jfk_den_total_points": -15.646240032988901,
   "knobs": {
     "k_cd0": 1.1032285668421538,
@@ -104,7 +104,7 @@
       {
         "name": "0-600",
         "payload_kg": 16031.31513291,
-        "range_m": 648341.2542372881,
+        "range_m": 648341.254237288,
         "weight": 0.59
       },
       {
@@ -116,7 +116,7 @@
       {
         "name": "900-1400",
         "payload_kg": 16031.31513291,
-        "range_m": 2077302.923076923,
+        "range_m": 2077302.9230769232,
         "weight": 0.13
       },
       {
@@ -135,24 +135,24 @@
     "requirement_payload_kg": 16031.31513291,
     "requirement_range_m": 2778000.0
   },
-  "nacelle_proportions_points": 0.3911187480729764,
+  "nacelle_proportions_points": 0.39111874807297625,
   "shapley_points": {
-    "nacelle_drag": 0.7699677096000604,
-    "propulsion_weight": 1.257318200400058,
-    "tsfc": -16.980328828061765
+    "nacelle_drag": 0.769967709600115,
+    "propulsion_weight": 1.2573182003999537,
+    "tsfc": -16.98032882806173
   },
-  "total_points": -14.561924169988671,
+  "total_points": -14.561924169988682,
   "trip_fuel_kg": {
-    "": 3868.6803550185195,
-    "ceo": 3868.6803550185195,
-    "hybrid_all": 3290.1949211699807,
-    "nacelle_drag": 3901.39020861452,
+    "": 3868.6803550185214,
+    "ceo": 3868.6803550185214,
+    "hybrid_all": 3290.1949211699816,
+    "nacelle_drag": 3901.3902086145235,
     "nacelle_drag+propulsion_weight": 3955.1502811025925,
-    "nacelle_drag+propulsion_weight+tsfc": 3290.1949211699807,
-    "nacelle_drag+tsfc": 3246.5977030070944,
-    "neo": 3305.3260553414743,
-    "propulsion_weight": 3922.3566458101263,
-    "propulsion_weight+tsfc": 3263.3393312068197,
-    "tsfc": 3219.796688290182
+    "nacelle_drag+propulsion_weight+tsfc": 3290.1949211699816,
+    "nacelle_drag+tsfc": 3246.597703007105,
+    "neo": 3305.3260553414752,
+    "propulsion_weight": 3922.3566458101277,
+    "propulsion_weight+tsfc": 3263.33933120682,
+    "tsfc": 3219.796688290183
   }
 }
