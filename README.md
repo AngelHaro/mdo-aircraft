@@ -66,9 +66,5 @@ model can judge, and trim drag, aeroelasticity and development cost are not mode
 A personal learning project of Ángel Haro Solís, MSc student in Aerospace at the Technical University of Munich. It is not part of a course
 and it is not affiliated with or endorsed by Airbus, the engine manufacturers or the university. Product names belong to their owners.
 
-**Use of AI.** Most of the code, the tests and the drafts of the documents were written by AI agents (Claude, from Anthropic). Ángel set the
-questions and the rules, decided between the alternatives at each design step, approved the specification of every part and reviewed the
-results.
-
 **Data.** The values in `config/` come from public documents of Airbus, EASA, the FAA and ICAO, from the literature and from course notes,
 each cited next to its value. Their rights belong to their owners.
